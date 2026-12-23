@@ -356,20 +356,23 @@ APPARATUS["spring_scale"] = svg_art(
     '<stop offset="0" stop-color="#F8FAFC"/><stop offset="1" stop-color="#E2E8F0"/></linearGradient>',
 )
 
-_battery_cell = """
+def _battery_cell(x0: int) -> str:
+    cx = x0 + 21
+    return f"""
   <rect x="{x0}" y="44" width="42" height="90" rx="10" fill="url(#cell)" stroke="#B45309" stroke-width="2.4"/>
   <rect x="{x0}" y="58" width="42" height="11" fill="#FEF3C7"/>
   <rect x="{x0}" y="58" width="42" height="2" fill="#F59E0B" fill-opacity="0.5"/>
-  <rect x="{x0}+13" y="33" width="16" height="14" rx="3.5" fill="#475569"/>
-  <path d="M{x0}+21 84h0" stroke="#FFFFFF"/>
-  <path d="M{x0}+15 86h12M{x0}+21 80v12" stroke="#FFFFFF" stroke-width="3" stroke-linecap="round" opacity="0.9"/>
-  <path d="M{x0}+7 46v74" stroke="#FFFFFF" stroke-opacity="0.35" stroke-width="2.4" stroke-linecap="round"/>
+  <rect x="{x0 + 13}" y="33" width="16" height="14" rx="3.5" fill="#475569"/>
+  <path d="M{cx - 6} 86h12M{cx} 80v12" stroke="#FFFFFF" stroke-width="3" stroke-linecap="round" opacity="0.9"/>
+  <path d="M{x0 + 7} 46v74" stroke="#FFFFFF" stroke-opacity="0.35" stroke-width="2.4" stroke-linecap="round"/>
 """
+
+
 APPARATUS["battery"] = svg_art(
     f"""
   {SHADOW}
-{_battery_cell.format(x0=26)}
-{_battery_cell.format(x0=86)}
+{_battery_cell(26)}
+{_battery_cell(86)}
   <path d="M60 96h26" stroke="#92400E" stroke-width="3" stroke-linecap="round" stroke-opacity="0.55"/>
 """,
     '<linearGradient id="cell" x1="0" y1="0" x2="0" y2="1">'

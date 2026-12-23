@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="320" height="320" viewBox="0 0 160 160">
+  <defs><linearGradient id="wood" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#E2B277"/><stop offset="1" stop-color="#BC7C3F"/></linearGradient></defs>
+
+  <ellipse cx="80" cy="140" rx="56" ry="6" fill="#0F1B2D" fill-opacity="0.10"/>
+  <path d="M18 132 L140 132 L140 52 Z" fill="url(#wood)" stroke="#9A6430" stroke-width="2.6" stroke-linejoin="round"/>
+  <path d="M18 132 L140 52" stroke="#F6D5A6" stroke-width="2.2" stroke-opacity="0.8" stroke-linecap="round"/>
+  <path d="M124 132 L124 66" stroke="#8A5A2B" stroke-width="2" stroke-opacity="0.35"/>
+  <path d="M40 132 A24 24 0 0 0 32.5 113.5" fill="none" stroke="#2563EB" stroke-width="3" stroke-linecap="round"/>
+  <circle cx="28" cy="127" r="2.6" fill="#2563EB"/>
+  <rect x="130" y="124" width="22" height="12" rx="3" fill="#64748B"/>
+  <path d="M9 136h142" stroke="#94A3B8" stroke-width="3" stroke-linecap="round"/>
+
+</svg>

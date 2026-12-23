@@ -1,0 +1,23 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="320" height="320" viewBox="0 0 160 160">
+  <defs><linearGradient id="cell" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#FCD34D"/><stop offset="1" stop-color="#F59E0B"/></linearGradient></defs>
+
+  <ellipse cx="80" cy="140" rx="56" ry="6" fill="#0F1B2D" fill-opacity="0.10"/>
+
+  <rect x="26" y="44" width="42" height="90" rx="10" fill="url(#cell)" stroke="#B45309" stroke-width="2.4"/>
+  <rect x="26" y="58" width="42" height="11" fill="#FEF3C7"/>
+  <rect x="26" y="58" width="42" height="2" fill="#F59E0B" fill-opacity="0.5"/>
+  <rect x="39" y="33" width="16" height="14" rx="3.5" fill="#475569"/>
+  <path d="M41 86h12M47 80v12" stroke="#FFFFFF" stroke-width="3" stroke-linecap="round" opacity="0.9"/>
+  <path d="M33 46v74" stroke="#FFFFFF" stroke-opacity="0.35" stroke-width="2.4" stroke-linecap="round"/>
+
+
+  <rect x="86" y="44" width="42" height="90" rx="10" fill="url(#cell)" stroke="#B45309" stroke-width="2.4"/>
+  <rect x="86" y="58" width="42" height="11" fill="#FEF3C7"/>
+  <rect x="86" y="58" width="42" height="2" fill="#F59E0B" fill-opacity="0.5"/>
+  <rect x="99" y="33" width="16" height="14" rx="3.5" fill="#475569"/>
+  <path d="M101 86h12M107 80v12" stroke="#FFFFFF" stroke-width="3" stroke-linecap="round" opacity="0.9"/>
+  <path d="M93 46v74" stroke="#FFFFFF" stroke-opacity="0.35" stroke-width="2.4" stroke-linecap="round"/>
+
+  <path d="M60 96h26" stroke="#92400E" stroke-width="3" stroke-linecap="round" stroke-opacity="0.55"/>
+
+</svg>
