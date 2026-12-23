@@ -161,12 +161,12 @@ def gen_icons() -> None:
     # 滑块手柄（18 逻辑像素 / 36 输出）
     write(
         "assets/icons/slider_grabber.svg",
-        '<svg xmlns="http://www.w3.org/2000/svg" width="36" height="36" viewBox="0 0 18 18">'
+        '<svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 18 18">'
         '<circle cx="9" cy="9" r="7.5" fill="#FFFFFF" stroke="#F59E0B" stroke-width="2.5"/></svg>',
     )
     write(
         "assets/icons/slider_grabber_hl.svg",
-        '<svg xmlns="http://www.w3.org/2000/svg" width="36" height="36" viewBox="0 0 18 18">'
+        '<svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 18 18">'
         '<circle cx="9" cy="9" r="7.5" fill="#FFFFFF" stroke="#D97706" stroke-width="2.5"/></svg>',
     )
 
