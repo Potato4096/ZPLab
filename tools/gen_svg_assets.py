@@ -1,0 +1,541 @@
+#!/usr/bin/env python3
+"""生成 ZPLab 自绘视觉资源（UI 线性图标、品牌 Logo、Hero 插画、器材插画）。
+
+所有 SVG 均以 2x 光栅尺寸导出（width/height = 2 × viewBox），保证放大清晰。
+运行： python tools/gen_svg_assets.py
+"""
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+
+
+def write(rel: str, content: str) -> None:
+    path = ROOT / rel
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(content.strip() + "\n", encoding="utf-8")
+
+
+# --------------------------------------------------------------------------
+# 1. UI 线性图标（24 网格 / 白描边 / 48px 输出，运行时 modulate 着色）
+# --------------------------------------------------------------------------
+GEAR = (
+    '<path d="M12 15.5a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7z"/>'
+    '<path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06'
+    'a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09'
+    'a1.65 1.65 0 0 0-1.08-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83'
+    'l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09'
+    'a1.65 1.65 0 0 0 1.51-1.08 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83'
+    'l.06.06a1.65 1.65 0 0 0 1.82.33h.01a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09'
+    'a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83'
+    'l-.06.06a1.65 1.65 0 0 0-.33 1.82v.01a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4'
+    'h-.09a1.65 1.65 0 0 0-1.51 1z"/>'
+)
+
+ICONS = {
+    "home": '<path d="M3 10.5 12 3l9 7.5V20a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/>',
+    "library": (
+        '<rect x="3.5" y="3.5" width="7" height="7" rx="1.6"/>'
+        '<rect x="13.5" y="3.5" width="7" height="7" rx="1.6"/>'
+        '<rect x="3.5" y="13.5" width="7" height="7" rx="1.6"/>'
+        '<rect x="13.5" y="13.5" width="7" height="7" rx="1.6"/>'
+    ),
+    "atom": (
+        '<circle cx="12" cy="12" r="1.6" fill="#FFFFFF" stroke="none"/>'
+        '<ellipse cx="12" cy="12" rx="10" ry="4.2"/>'
+        '<ellipse cx="12" cy="12" rx="10" ry="4.2" transform="rotate(60 12 12)"/>'
+        '<ellipse cx="12" cy="12" rx="10" ry="4.2" transform="rotate(-60 12 12)"/>'
+    ),
+    "flask": (
+        '<path d="M9 3h6M10 3v5.6L4.7 18.2A2 2 0 0 0 6.5 21h11a2 2 0 0 0 1.8-2.8L14 8.6V3"/>'
+        '<path d="M7.3 15h9.4"/>'
+    ),
+    "sparkles": (
+        '<path d="M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9z"/>'
+        '<path d="M19 15l.8 2.2L22 18l-2.2.8L19 21l-.8-2.2L16 18l2.2-.8z"/>'
+    ),
+    "compass": (
+        '<circle cx="12" cy="12" r="9"/>'
+        '<path d="M15.5 8.5l-2 5-5 2 2-5z"/>'
+    ),
+    "arrow_left": '<path d="M19 12H5M11 6l-6 6 6 6"/>',
+    "chevron_right": '<path d="M9 5l7 7-7 7"/>',
+    "chevron_down": '<path d="M5 9l7 7 7-7"/>',
+    "undo": '<path d="M9 14L4 9l5-5"/><path d="M4 9h10a6 6 0 0 1 0 12h-3"/>',
+    "redo": '<path d="M15 14l5-5-5-5"/><path d="M20 9H10a6 6 0 0 0 0 12h3"/>',
+    "save": (
+        '<path d="M5 3h11l4 4v13a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1z"/>'
+        '<path d="M8 3v5h7V3"/><path d="M7 21v-7h10v7"/>'
+    ),
+    "folder": (
+        '<path d="M3 7a1 1 0 0 1 1-1h5l2 2h8a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1H4'
+        'a1 1 0 0 1-1-1z"/>'
+    ),
+    "play": '<path d="M7 4.5v15l12-7.5z" fill="#FFFFFF" stroke="none"/>',
+    "pause": (
+        '<rect x="6.5" y="5" width="4" height="14" rx="1" fill="#FFFFFF" stroke="none"/>'
+        '<rect x="13.5" y="5" width="4" height="14" rx="1" fill="#FFFFFF" stroke="none"/>'
+    ),
+    "reset": (
+        '<path d="M3 10V4"/><path d="M3 10h6"/>'
+        '<path d="M3.51 15a9 9 0 1 0 2.13-9.36L1 10"/>'
+    ),
+    "fullscreen": (
+        '<path d="M4 9V5a1 1 0 0 1 1-1h4M20 9V5a1 1 0 0 0-1-1h-4'
+        'M4 15v4a1 1 0 0 0 1 1h4M20 15v4a1 1 0 0 1-1 1h-4"/>'
+    ),
+    "settings": GEAR,
+    "search": '<circle cx="11" cy="11" r="7"/><path d="M21 21l-4.3-4.3"/>',
+    "close": '<path d="M6 6l12 12M18 6L6 18"/>',
+    "trash": '<path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v6M14 11v6"/>',
+    "info": (
+        '<circle cx="12" cy="12" r="9"/><path d="M12 11v6"/>'
+        '<circle cx="12" cy="7.5" r="1" fill="#FFFFFF" stroke="none"/>'
+    ),
+    "check": '<path d="M5 12.5l4.5 4.5L19 7"/>',
+    "plus": '<path d="M12 5v14M5 12h14"/>',
+    "minus": '<path d="M5 12h14"/>',
+    "zoom_in": '<circle cx="11" cy="11" r="7"/><path d="M21 21l-4.3-4.3M8 11h6M11 8v6"/>',
+    "zoom_out": '<circle cx="11" cy="11" r="7"/><path d="M21 21l-4.3-4.3M8 11h6"/>',
+    "fit": (
+        '<path d="M4 9V5a1 1 0 0 1 1-1h4M20 9V5a1 1 0 0 0-1-1h-4'
+        'M4 15v4a1 1 0 0 0 1 1h4M20 15v4a1 1 0 0 1-1 1h-4"/>'
+        '<rect x="9" y="9" width="6" height="6" rx="1"/>'
+    ),
+    "grid": (
+        '<rect x="3.5" y="3.5" width="17" height="17" rx="2"/>'
+        '<path d="M3.5 9.5h17M3.5 15h17M9.5 3.5v17M15 3.5v17"/>'
+    ),
+    "sliders": (
+        '<path d="M4 7h9M17 7h3M4 17h3M11 17h9"/>'
+        '<circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/>'
+    ),
+    "steps": (
+        '<path d="M8 6h12M8 12h12M8 18h12"/>'
+        '<circle cx="4" cy="6" r="1" fill="#FFFFFF" stroke="none"/>'
+        '<circle cx="4" cy="12" r="1" fill="#FFFFFF" stroke="none"/>'
+        '<circle cx="4" cy="18" r="1" fill="#FFFFFF" stroke="none"/>'
+    ),
+    "records": (
+        '<path d="M9 4h6a1 1 0 0 1 1 1v1H8V5a1 1 0 0 1 1-1z"/>'
+        '<path d="M8 6H6a1 1 0 0 0-1 1v13a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V7a1 1 0 0 0-1-1h-2"/>'
+        '<path d="M9 11h6M9 15h4"/>'
+    ),
+    "move": (
+        '<path d="M12 3v18M3 12h18"/>'
+        '<path d="M9 6l3-3 3 3M9 18l3 3 3-3M6 9l-3 3 3 3M18 9l3 3-3 3"/>'
+    ),
+    "cursor": '<path d="M4 4l7.07 17 2.51-7.39L21 11.07z"/>',
+    "copy": (
+        '<rect x="8" y="8" width="12" height="12" rx="2"/>'
+        '<path d="M16 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h2"/>'
+    ),
+    "book": (
+        '<path d="M4 5a2 2 0 0 1 2-2h13v15H6a2 2 0 0 0-2 2z"/>'
+        '<path d="M6 20h13"/>'
+    ),
+    "clock": '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3.5 2"/>',
+    "star": '<path d="M12 3l2.7 5.6 6.1.9-4.4 4.3 1 6.1L12 17l-5.4 2.9 1-6.1L3.2 9.5l6.1-.9z"/>',
+    "lightbulb": (
+        '<path d="M9 18h6M10 21h4"/>'
+        '<path d="M12 3a6 6 0 0 0-4 10.5c.7.6 1 1.4 1 2.5h6c0-1.1.3-1.9 1-2.5A6 6 0 0 0 12 3z"/>'
+    ),
+    "layers": '<path d="M12 3l9 5-9 5-9-5z"/><path d="M3 13l9 5 9-5"/>',
+    "download": '<path d="M12 4v11M7.5 10.5L12 15l4.5-4.5M5 20h14"/>',
+    "image": (
+        '<rect x="3.5" y="4.5" width="17" height="15" rx="2.5"/>'
+        '<circle cx="9" cy="10" r="1.6"/>'
+        '<path d="M4 17l5-5 4 4 3-3 4.5 4.5"/>'
+    ),
+}
+
+ICON_TPL = (
+    '<svg xmlns="http://www.w3.org/2000/svg" width="48" height="48" viewBox="0 0 24 24" '
+    'fill="none" stroke="#FFFFFF" stroke-width="2" stroke-linecap="round" '
+    'stroke-linejoin="round">{}</svg>'
+)
+
+
+def gen_icons() -> None:
+    for name, inner in ICONS.items():
+        write(f"assets/icons/{name}.svg", ICON_TPL.format(inner))
+    # 滑块手柄（18 逻辑像素 / 36 输出）
+    write(
+        "assets/icons/slider_grabber.svg",
+        '<svg xmlns="http://www.w3.org/2000/svg" width="36" height="36" viewBox="0 0 18 18">'
+        '<circle cx="9" cy="9" r="7.5" fill="#FFFFFF" stroke="#F59E0B" stroke-width="2.5"/></svg>',
+    )
+    write(
+        "assets/icons/slider_grabber_hl.svg",
+        '<svg xmlns="http://www.w3.org/2000/svg" width="36" height="36" viewBox="0 0 18 18">'
+        '<circle cx="9" cy="9" r="7.5" fill="#FFFFFF" stroke="#D97706" stroke-width="2.5"/></svg>',
+    )
+
+
+# --------------------------------------------------------------------------
+# 2. 品牌 Logo 与 Hero 插画
+# --------------------------------------------------------------------------
+def gen_brand() -> None:
+    write(
+        "assets/brand/logo.svg",
+        """
+<svg xmlns="http://www.w3.org/2000/svg" width="128" height="128" viewBox="0 0 64 64">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#243C61"/><stop offset="1" stop-color="#0F1B2D"/>
+    </linearGradient>
+    <linearGradient id="liq" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#FDE047"/><stop offset="1" stop-color="#F59E0B"/>
+    </linearGradient>
+    <radialGradient id="glow" cx="0.5" cy="0.5" r="0.5">
+      <stop offset="0" stop-color="#FBBF24" stop-opacity="0.45"/>
+      <stop offset="1" stop-color="#FBBF24" stop-opacity="0"/>
+    </radialGradient>
+  </defs>
+  <rect x="2" y="2" width="60" height="60" rx="16" fill="url(#bg)"/>
+  <circle cx="32" cy="38" r="24" fill="url(#glow)"/>
+  <path d="M25 13h14v4h-3v10l10.6 17.6A4.8 4.8 0 0 1 42.4 52H21.6a4.8 4.8 0 0 1-4.2-7.4L28 27V17h-3z"
+        fill="#FFFFFF" fill-opacity="0.10" stroke="#F1F5F9" stroke-width="2.2"
+        stroke-linejoin="round" stroke-linecap="round"/>
+  <path d="M20.6 35h22.8l4.4 9.4a3.6 3.6 0 0 1-3.2 4.6H19.4a3.6 3.6 0 0 1-3.2-4.6z"
+        fill="url(#liq)"/>
+  <ellipse cx="32" cy="35" rx="11.4" ry="2" fill="#FEF08A"/>
+  <circle cx="26" cy="41" r="2.1" fill="#FFFFFF" fill-opacity="0.65"/>
+  <circle cx="37" cy="43" r="1.4" fill="#FFFFFF" fill-opacity="0.55"/>
+  <circle cx="32" cy="39" r="1" fill="#FFFFFF" fill-opacity="0.7"/>
+  <path d="M25.4 19.5v8" stroke="#FFFFFF" stroke-opacity="0.55" stroke-width="2" stroke-linecap="round"/>
+</svg>
+""",
+    )
+    write(
+        "assets/brand/hero.svg",
+        """
+<svg xmlns="http://www.w3.org/2000/svg" width="1040" height="600" viewBox="0 0 520 300">
+  <defs>
+    <linearGradient id="liq" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#FDE047"/><stop offset="1" stop-color="#F59E0B"/>
+    </linearGradient>
+    <radialGradient id="glow" cx="0.5" cy="0.5" r="0.5">
+      <stop offset="0" stop-color="#FBBF24" stop-opacity="0.5"/>
+      <stop offset="1" stop-color="#FBBF24" stop-opacity="0"/>
+    </radialGradient>
+    <pattern id="dots" width="18" height="18" patternUnits="userSpaceOnUse">
+      <circle cx="2" cy="2" r="1.4" fill="#FFFFFF" fill-opacity="0.22"/>
+    </pattern>
+  </defs>
+  <rect x="250" y="26" width="250" height="230" fill="url(#dots)" opacity="0.55"/>
+  <circle cx="346" cy="146" r="112" fill="url(#glow)"/>
+  <circle cx="346" cy="146" r="140" fill="none" stroke="#FFFFFF" stroke-opacity="0.14" stroke-width="1.6"/>
+  <circle cx="346" cy="146" r="106" fill="none" stroke="#FFFFFF" stroke-opacity="0.12" stroke-width="1.6" stroke-dasharray="3 9"/>
+  <ellipse cx="346" cy="146" rx="150" ry="44" fill="none" stroke="#FFFFFF" stroke-opacity="0.16"
+           stroke-width="1.6" transform="rotate(-18 346 146)"/>
+  <circle cx="474" cy="96" r="7" fill="#FBBF24" fill-opacity="0.95"/>
+  <circle cx="238" cy="196" r="4.5" fill="#93C5FD" fill-opacity="0.9"/>
+
+  <!-- 主烧瓶 -->
+  <path d="M330 74h32v4.5h-5.5v29l27 53.5a15.5 15.5 0 0 1-13.8 22.5h-47.4a15.5 15.5 0 0 1-13.8-22.5l27-53.5v-29H330z"
+        fill="#FFFFFF" fill-opacity="0.10" stroke="#FFFFFF" stroke-opacity="0.85"
+        stroke-width="3" stroke-linejoin="round" stroke-linecap="round"/>
+  <path d="M313 166h66l19.5 35.5a11 11 0 0 1-9.8 16H303.3a11 11 0 0 1-9.8-16z"
+        fill="url(#liq)" fill-opacity="0.95"/>
+  <ellipse cx="346" cy="166" rx="33" ry="6" fill="#FEF08A" fill-opacity="0.9"/>
+  <circle cx="326" cy="188" r="7" fill="#FFFFFF" fill-opacity="0.55"/>
+  <circle cx="356" cy="200" r="5" fill="#FFFFFF" fill-opacity="0.5"/>
+  <circle cx="372" cy="184" r="3.5" fill="#FFFFFF" fill-opacity="0.6"/>
+  <circle cx="342" cy="181" r="3" fill="#FFFFFF" fill-opacity="0.7"/>
+  <path d="M338 88v31" stroke="#FFFFFF" stroke-opacity="0.55" stroke-width="2.6" stroke-linecap="round"/>
+
+  <!-- 漂浮的试管 -->
+  <g transform="rotate(24 132 112)">
+    <rect x="112" y="62" width="38" height="108" rx="19" fill="#FFFFFF" fill-opacity="0.08"
+          stroke="#FFFFFF" stroke-opacity="0.55" stroke-width="2.6"/>
+    <rect x="116" y="116" width="30" height="50" rx="15" fill="#34D399" fill-opacity="0.85"/>
+    <rect x="104" y="56" width="54" height="12" rx="6" fill="#FFFFFF" fill-opacity="0.2"
+          stroke="#FFFFFF" stroke-opacity="0.55" stroke-width="2.4"/>
+    <circle cx="128" cy="128" r="4" fill="#FFFFFF" fill-opacity="0.6"/>
+    <circle cx="136" cy="144" r="2.6" fill="#FFFFFF" fill-opacity="0.55"/>
+  </g>
+
+  <!-- 原子轨道 -->
+  <g transform="translate(462 214) scale(0.86)" fill="none" stroke="#93C5FD" stroke-opacity="0.85" stroke-width="2.4">
+    <circle cx="0" cy="0" r="4" fill="#BFDBFE" stroke="none"/>
+    <ellipse cx="0" cy="0" rx="42" ry="17" transform="rotate(30)"/>
+    <ellipse cx="0" cy="0" rx="42" ry="17" transform="rotate(-30)"/>
+    <ellipse cx="0" cy="0" rx="42" ry="17" transform="rotate(90)"/>
+  </g>
+
+  <!-- 烧杯小图 -->
+  <g transform="translate(196 214)" opacity="0.9">
+    <path d="M0 0h62v41a13 13 0 0 1-13 13H13A13 13 0 0 1 0 41z"
+          fill="#FFFFFF" fill-opacity="0.08" stroke="#FFFFFF" stroke-opacity="0.6" stroke-width="2.6" stroke-linejoin="round"/>
+    <path d="M3 26h56v15a10 10 0 0 1-10 10H13A10 10 0 0 1 3 41z" fill="#60A5FA" fill-opacity="0.75"/>
+    <path d="M-4 1h70" stroke="#FFFFFF" stroke-opacity="0.7" stroke-width="3" stroke-linecap="round"/>
+    <circle cx="20" cy="37" r="3.4" fill="#FFFFFF" fill-opacity="0.55"/>
+    <circle cx="40" cy="43" r="2.6" fill="#FFFFFF" fill-opacity="0.5"/>
+  </g>
+
+  <!-- 星芒与气泡 -->
+  <g fill="#FDE68A">
+    <path d="M448 44l3.4 9.4 9.4 3.4-9.4 3.4L448 69.6l-3.4-9.4-9.4-3.4 9.4-3.4z"/>
+    <path d="M96 62l2.4 6.6 6.6 2.4-6.6 2.4-2.4 6.6-2.4-6.6-6.6-2.4 6.6-2.4z" fill-opacity="0.85"/>
+    <path d="M420 236l2 5.4 5.4 2-5.4 2-2 5.4-2-5.4-5.4-2 5.4-2z" fill-opacity="0.7"/>
+  </g>
+  <g fill="#FFFFFF" fill-opacity="0.4">
+    <circle cx="414" cy="126" r="4"/><circle cx="270" cy="86" r="3"/>
+    <circle cx="430" cy="170" r="2.6"/><circle cx="284" cy="248" r="3.4"/>
+  </g>
+</svg>
+""",
+    )
+
+
+# --------------------------------------------------------------------------
+# 3. 器材插画（160 逻辑网格 / 320px 输出，扁平写实风）
+# --------------------------------------------------------------------------
+def svg_art(body: str, defs: str = "") -> str:
+    return (
+        '<svg xmlns="http://www.w3.org/2000/svg" width="320" height="320" viewBox="0 0 160 160">\n'
+        f"  <defs>{defs}</defs>\n{body}\n</svg>"
+    )
+
+
+SHADOW = '<ellipse cx="80" cy="140" rx="56" ry="6" fill="#0F1B2D" fill-opacity="0.10"/>'
+
+APPARATUS = {}
+
+APPARATUS["inclined_plane"] = svg_art(
+    f"""
+  {SHADOW}
+  <path d="M18 132 L140 132 L140 52 Z" fill="url(#wood)" stroke="#9A6430" stroke-width="2.6" stroke-linejoin="round"/>
+  <path d="M18 132 L140 52" stroke="#F6D5A6" stroke-width="2.2" stroke-opacity="0.8" stroke-linecap="round"/>
+  <path d="M124 132 L124 66" stroke="#8A5A2B" stroke-width="2" stroke-opacity="0.35"/>
+  <path d="M40 132 A24 24 0 0 0 32.5 113.5" fill="none" stroke="#2563EB" stroke-width="3" stroke-linecap="round"/>
+  <circle cx="28" cy="127" r="2.6" fill="#2563EB"/>
+  <rect x="130" y="124" width="22" height="12" rx="3" fill="#64748B"/>
+  <path d="M9 136h142" stroke="#94A3B8" stroke-width="3" stroke-linecap="round"/>
+""",
+    '<linearGradient id="wood" x1="0" y1="0" x2="0" y2="1">'
+    '<stop offset="0" stop-color="#E2B277"/><stop offset="1" stop-color="#BC7C3F"/></linearGradient>',
+)
+
+APPARATUS["cart"] = svg_art(
+    f"""
+  {SHADOW}
+  <rect x="34" y="50" width="92" height="13" rx="5" fill="url(#steel)" stroke="#64748B" stroke-width="2"/>
+  <rect x="22" y="60" width="116" height="44" rx="11" fill="url(#blue)" stroke="#1D4ED8" stroke-width="2.4"/>
+  <rect x="30" y="66" width="100" height="7" rx="3.5" fill="#FFFFFF" fill-opacity="0.22"/>
+  <circle cx="47" cy="112" r="16" fill="#1E293B"/>
+  <circle cx="47" cy="112" r="8" fill="#CBD5E1"/>
+  <circle cx="47" cy="112" r="3.2" fill="#64748B"/>
+  <circle cx="113" cy="112" r="16" fill="#1E293B"/>
+  <circle cx="113" cy="112" r="8" fill="#CBD5E1"/>
+  <circle cx="113" cy="112" r="3.2" fill="#64748B"/>
+  <rect x="60" y="104" width="40" height="7" rx="3.5" fill="#475569"/>
+  <rect x="48" y="74" width="64" height="18" rx="6" fill="#FFFFFF" fill-opacity="0.14"/>
+  <path d="M54 83h24" stroke="#FFFFFF" stroke-opacity="0.55" stroke-width="3" stroke-linecap="round"/>
+""",
+    '<linearGradient id="blue" x1="0" y1="0" x2="0" y2="1">'
+    '<stop offset="0" stop-color="#60A5FA"/><stop offset="1" stop-color="#2563EB"/></linearGradient>'
+    '<linearGradient id="steel" x1="0" y1="0" x2="0" y2="1">'
+    '<stop offset="0" stop-color="#F1F5F9"/><stop offset="1" stop-color="#CBD5E1"/></linearGradient>',
+)
+
+APPARATUS["spring_scale"] = svg_art(
+    """
+  <circle cx="80" cy="16" r="8" fill="none" stroke="#475569" stroke-width="4.5"/>
+  <rect x="56" y="21" width="48" height="104" rx="13" fill="url(#body)" stroke="#64748B" stroke-width="2.6"/>
+  <rect x="63" y="30" width="14" height="86" rx="4" fill="#FFFFFF"/>
+  <path d="M64 36h8M64 44h12M64 52h8M64 60h12M64 68h8M64 76h12M64 84h8M64 92h12M64 100h8M64 108h12"
+        stroke="#475569" stroke-width="2" stroke-linecap="round"/>
+  <rect x="72" y="66" width="24" height="9" rx="4.5" fill="#F59E0B"/>
+  <rect x="90" y="68.5" width="4" height="4" rx="2" fill="#FFFFFF"/>
+  <path d="M80 125v8c0 9-14 9-14 0" fill="none" stroke="#475569" stroke-width="4.2" stroke-linecap="round"/>
+  <rect x="66" y="24" width="28" height="7" rx="3.5" fill="#475569"/>
+  <path d="M62 40v30" stroke="#FFFFFF" stroke-opacity="0.7" stroke-width="2" stroke-linecap="round"/>
+""",
+    '<linearGradient id="body" x1="0" y1="0" x2="0" y2="1">'
+    '<stop offset="0" stop-color="#F8FAFC"/><stop offset="1" stop-color="#E2E8F0"/></linearGradient>',
+)
+
+_battery_cell = """
+  <rect x="{x0}" y="44" width="42" height="90" rx="10" fill="url(#cell)" stroke="#B45309" stroke-width="2.4"/>
+  <rect x="{x0}" y="58" width="42" height="11" fill="#FEF3C7"/>
+  <rect x="{x0}" y="58" width="42" height="2" fill="#F59E0B" fill-opacity="0.5"/>
+  <rect x="{x0}+13" y="33" width="16" height="14" rx="3.5" fill="#475569"/>
+  <path d="M{x0}+21 84h0" stroke="#FFFFFF"/>
+  <path d="M{x0}+15 86h12M{x0}+21 80v12" stroke="#FFFFFF" stroke-width="3" stroke-linecap="round" opacity="0.9"/>
+  <path d="M{x0}+7 46v74" stroke="#FFFFFF" stroke-opacity="0.35" stroke-width="2.4" stroke-linecap="round"/>
+"""
+APPARATUS["battery"] = svg_art(
+    f"""
+  {SHADOW}
+{_battery_cell.format(x0=26)}
+{_battery_cell.format(x0=86)}
+  <path d="M60 96h26" stroke="#92400E" stroke-width="3" stroke-linecap="round" stroke-opacity="0.55"/>
+""",
+    '<linearGradient id="cell" x1="0" y1="0" x2="0" y2="1">'
+    '<stop offset="0" stop-color="#FCD34D"/><stop offset="1" stop-color="#F59E0B"/></linearGradient>',
+)
+
+APPARATUS["bulb"] = svg_art(
+    f"""
+  {SHADOW}
+  <circle cx="80" cy="64" r="44" fill="#FDE68A" fill-opacity="0.28"/>
+  <circle cx="80" cy="64" r="35" fill="url(#glass)" stroke="#475569" stroke-width="2.8"/>
+  <path d="M67 86 L67 88M93 86v2" stroke="#475569" stroke-width="2.8" stroke-linecap="round"/>
+  <path d="M63 66 L71 84 L80 68 L89 84 L97 66" fill="none" stroke="#F59E0B" stroke-width="3.4"
+        stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M60 60 A24 24 0 0 1 74 42" fill="none" stroke="#FFFFFF" stroke-opacity="0.8" stroke-width="3.4" stroke-linecap="round"/>
+  <rect x="62" y="96" width="36" height="28" rx="5" fill="url(#metal)" stroke="#64748B" stroke-width="2.2"/>
+  <path d="M64 104h32M64 112h32" stroke="#64748B" stroke-width="2" stroke-opacity="0.7"/>
+  <rect x="68" y="122" width="24" height="10" rx="5" fill="#475569"/>
+""",
+    '<radialGradient id="glass" cx="0.4" cy="0.35" r="0.8">'
+    '<stop offset="0" stop-color="#FFFFFF"/><stop offset="1" stop-color="#BAE6FD"/></radialGradient>'
+    '<linearGradient id="metal" x1="0" y1="0" x2="0" y2="1">'
+    '<stop offset="0" stop-color="#E2E8F0"/><stop offset="1" stop-color="#94A3B8"/></linearGradient>',
+)
+
+APPARATUS["switch"] = svg_art(
+    f"""
+  {SHADOW}
+  <rect x="16" y="96" width="128" height="30" rx="9" fill="url(#base)" stroke="#64748B" stroke-width="2.4"/>
+  <rect x="22" y="100" width="116" height="5" rx="2.5" fill="#FFFFFF" fill-opacity="0.55"/>
+  <circle cx="42" cy="104" r="9" fill="#475569"/>
+  <circle cx="42" cy="104" r="3.5" fill="#CBD5E1"/>
+  <circle cx="118" cy="104" r="9" fill="#475569"/>
+  <circle cx="118" cy="104" r="3.5" fill="#CBD5E1"/>
+  <path d="M46 98 L110 48" stroke="#F59E0B" stroke-width="8" stroke-linecap="round"/>
+  <circle cx="112" cy="46" r="8.5" fill="#1E293B" stroke="#F59E0B" stroke-width="3.4"/>
+  <rect x="104" y="96" width="28" height="10" rx="4" fill="#94A3B8"/>
+  <path d="M62 74 L92 62" stroke="#FFFFFF" stroke-opacity="0.4" stroke-width="2" stroke-linecap="round"/>
+""",
+    '<linearGradient id="base" x1="0" y1="0" x2="0" y2="1">'
+    '<stop offset="0" stop-color="#F1F5F9"/><stop offset="1" stop-color="#CBD5E1"/></linearGradient>',
+)
+
+APPARATUS["beaker"] = svg_art(
+    f"""
+  {SHADOW}
+  <path d="M40 34h80v86a16 16 0 0 1-16 16H56a16 16 0 0 1-16-16z" fill="#DBEAFE" fill-opacity="0.45"
+        stroke="#475569" stroke-width="3" stroke-linejoin="round"/>
+  <path d="M43 76h74v44a13 13 0 0 1-13 13H56a13 13 0 0 1-13-13z" fill="url(#liquid)"/>
+  <ellipse cx="80" cy="76" rx="37" ry="5.5" fill="#93C5FD"/>
+  <circle cx="62" cy="98" r="4.5" fill="#FFFFFF" fill-opacity="0.65"/>
+  <circle cx="88" cy="114" r="5.5" fill="#FFFFFF" fill-opacity="0.55"/>
+  <circle cx="74" cy="126" r="3.2" fill="#FFFFFF" fill-opacity="0.6"/>
+  <circle cx="98" cy="94" r="3" fill="#FFFFFF" fill-opacity="0.55"/>
+  <path d="M34 34h92" stroke="#475569" stroke-width="4.2" stroke-linecap="round"/>
+  <path d="M50 46v70" stroke="#FFFFFF" stroke-opacity="0.75" stroke-width="4" stroke-linecap="round"/>
+  <path d="M96 52h14M96 64h10M96 88h14M96 100h10" stroke="#475569" stroke-opacity="0.45"
+        stroke-width="2" stroke-linecap="round"/>
+""",
+    '<linearGradient id="liquid" x1="0" y1="0" x2="0" y2="1">'
+    '<stop offset="0" stop-color="#60A5FA"/><stop offset="1" stop-color="#2563EB"/></linearGradient>',
+)
+
+APPARATUS["test_tube"] = svg_art(
+    f"""
+  {SHADOW}
+  <g transform="rotate(-16 80 90)">
+    <path d="M64 30h32v82a16 16 0 0 1-32 0z" fill="#E0F2FE" fill-opacity="0.55"
+          stroke="#475569" stroke-width="3" stroke-linejoin="round"/>
+    <path d="M68 72h24v40a12 12 0 0 1-24 0z" fill="url(#green)"/>
+    <ellipse cx="80" cy="72" rx="12" ry="3.4" fill="#6EE7B7"/>
+    <circle cx="75" cy="88" r="3.6" fill="#FFFFFF" fill-opacity="0.6"/>
+    <circle cx="85" cy="100" r="2.6" fill="#FFFFFF" fill-opacity="0.55"/>
+    <circle cx="78" cy="108" r="2" fill="#FFFFFF" fill-opacity="0.5"/>
+    <rect x="58" y="22" width="44" height="11" rx="5.5" fill="#CBD5E1" stroke="#475569" stroke-width="2.4"/>
+    <path d="M69 40v26" stroke="#FFFFFF" stroke-opacity="0.8" stroke-width="3" stroke-linecap="round"/>
+    <circle cx="80" cy="6" r="3.6" fill="#6EE7B7" fill-opacity="0.85"/>
+    <circle cx="92" cy="12" r="2.2" fill="#6EE7B7" fill-opacity="0.7"/>
+  </g>
+""",
+    '<linearGradient id="green" x1="0" y1="0" x2="0" y2="1">'
+    '<stop offset="0" stop-color="#34D399"/><stop offset="1" stop-color="#059669"/></linearGradient>',
+)
+
+APPARATUS["alcohol_lamp"] = svg_art(
+    f"""
+  {SHADOW}
+  <circle cx="80" cy="44" r="42" fill="#FDE68A" fill-opacity="0.22"/>
+  <path d="M80 8c8 11 13 18 13 25a13 13 0 0 1-26 0c0-7 5-14 13-25z" fill="url(#flame)"/>
+  <path d="M80 22c4 6 6 9 6 13a6 6 0 0 1-12 0c0-4 2-7 6-13z" fill="#FEF9C3"/>
+  <rect x="75" y="30" width="10" height="12" rx="3" fill="#FDE68A"/>
+  <rect x="63" y="36" width="34" height="15" rx="5" fill="#475569"/>
+  <rect x="68" y="50" width="24" height="24" rx="4" fill="#CBD5E1" stroke="#475569" stroke-width="2.4"/>
+  <path d="M50 74h60l8 42a10 10 0 0 1-10 12H52a10 10 0 0 1-10-12z" fill="url(#jar)" stroke="#475569" stroke-width="2.8" stroke-linejoin="round"/>
+  <path d="M46 96h68l4 20a8 8 0 0 1-8 9H50a8 8 0 0 1-8-9z" fill="#93C5FD" fill-opacity="0.8"/>
+  <path d="M58 84v34" stroke="#FFFFFF" stroke-opacity="0.7" stroke-width="3.4" stroke-linecap="round"/>
+  <path d="M52 80h56" stroke="#64748B" stroke-opacity="0.4" stroke-width="2" stroke-linecap="round"/>
+""",
+    '<linearGradient id="flame" x1="0" y1="0" x2="0" y2="1">'
+    '<stop offset="0" stop-color="#FDE047"/><stop offset="1" stop-color="#F97316"/></linearGradient>'
+    '<linearGradient id="jar" x1="0" y1="0" x2="0" y2="1">'
+    '<stop offset="0" stop-color="#E0F2FE"/><stop offset="1" stop-color="#93C5FD"/></linearGradient>',
+)
+
+APPARATUS["iron_stand"] = svg_art(
+    f"""
+  {SHADOW}
+  <rect x="28" y="118" width="104" height="20" rx="7" fill="url(#iron)" stroke="#1E293B" stroke-width="2.4"/>
+  <rect x="34" y="122" width="92" height="4" rx="2" fill="#FFFFFF" fill-opacity="0.22"/>
+  <rect x="75" y="20" width="10" height="100" rx="5" fill="url(#rod)" stroke="#475569" stroke-width="2"/>
+  <rect x="80" y="42" width="44" height="9" rx="4.5" fill="#94A3B8" stroke="#64748B" stroke-width="1.8"/>
+  <circle cx="128" cy="46.5" r="13" fill="none" stroke="#475569" stroke-width="5.5"/>
+  <circle cx="128" cy="46.5" r="13" fill="none" stroke="#CBD5E1" stroke-width="1.6"/>
+  <rect x="80" y="88" width="30" height="8" rx="4" fill="#94A3B8" stroke="#64748B" stroke-width="1.8"/>
+  <path d="M110 84a10 10 0 1 1 0 16" fill="none" stroke="#475569" stroke-width="4.6" stroke-linecap="round"/>
+  <circle cx="84" cy="60" r="5.5" fill="#F59E0B" stroke="#B45309" stroke-width="2"/>
+  <circle cx="84" cy="100" r="4.5" fill="#F59E0B" stroke="#B45309" stroke-width="2"/>
+""",
+    '<linearGradient id="iron" x1="0" y1="0" x2="0" y2="1">'
+    '<stop offset="0" stop-color="#64748B"/><stop offset="1" stop-color="#1E293B"/></linearGradient>'
+    '<linearGradient id="rod" x1="0" y1="0" x2="1" y2="0">'
+    '<stop offset="0" stop-color="#E2E8F0"/><stop offset="0.5" stop-color="#CBD5E1"/>'
+    '<stop offset="1" stop-color="#94A3B8"/></linearGradient>',
+)
+
+APPARATUS["thermometer"] = svg_art(
+    f"""
+  {SHADOW}
+  <rect x="68" y="12" width="24" height="112" rx="12" fill="#F8FAFC" stroke="#475569" stroke-width="3"/>
+  <rect x="73" y="58" width="14" height="66" rx="7" fill="#EF4444"/>
+  <circle cx="80" cy="124" r="17" fill="#EF4444" stroke="#475569" stroke-width="3"/>
+  <circle cx="75" cy="119" r="4" fill="#FFFFFF" fill-opacity="0.35"/>
+  <path d="M94 26h12M94 40h8M94 54h12M94 68h8M94 82h12M94 96h8M94 110h12"
+        stroke="#475569" stroke-width="2.2" stroke-linecap="round"/>
+  <path d="M73 20v26" stroke="#FFFFFF" stroke-opacity="0.8" stroke-width="3" stroke-linecap="round"/>
+""",
+)
+
+APPARATUS["balance"] = svg_art(
+    f"""
+  {SHADOW}
+  <rect x="34" y="114" width="92" height="18" rx="8" fill="url(#base)" stroke="#64748B" stroke-width="2.4"/>
+  <rect x="52" y="44" width="56" height="72" rx="10" fill="#F1F5F9" stroke="#64748B" stroke-width="2.4"/>
+  <rect x="60" y="52" width="40" height="26" rx="6" fill="#0F1B2D"/>
+  <path d="M66 65h10l4-7 4 12 4-8 4 3h8" fill="none" stroke="#FBBF24" stroke-width="2.6"
+        stroke-linecap="round" stroke-linejoin="round"/>
+  <circle cx="72" cy="92" r="5" fill="#CBD5E1" stroke="#64748B" stroke-width="2"/>
+  <circle cx="88" cy="92" r="5" fill="#CBD5E1" stroke="#64748B" stroke-width="2"/>
+  <rect x="76" y="30" width="8" height="16" rx="3" fill="#94A3B8"/>
+  <rect x="44" y="24" width="72" height="9" rx="4.5" fill="url(#beam)" stroke="#64748B" stroke-width="2"/>
+  <path d="M46 32l-10 10h22zM114 32l10 10h-22z" fill="#94A3B8" stroke="#64748B" stroke-width="2" stroke-linejoin="round"/>
+""",
+    '<linearGradient id="base" x1="0" y1="0" x2="0" y2="1">'
+    '<stop offset="0" stop-color="#E2E8F0"/><stop offset="1" stop-color="#94A3B8"/></linearGradient>'
+    '<linearGradient id="beam" x1="0" y1="0" x2="0" y2="1">'
+    '<stop offset="0" stop-color="#F1F5F9"/><stop offset="1" stop-color="#94A3B8"/></linearGradient>',
+)
+
+
+def gen_apparatus() -> None:
+    for name, content in APPARATUS.items():
+        write(f"assets/apparatus/{name}.svg", content)
+
+
+if __name__ == "__main__":
+    gen_icons()
+    gen_brand()
+    gen_apparatus()
+    print(f"OK: {len(ICONS)} icons, {len(APPARATUS)} apparatus, brand assets")
