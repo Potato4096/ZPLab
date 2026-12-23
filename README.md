@@ -38,6 +38,12 @@ docs/       设计文档
 
 完整设计见 [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md)。
 
+## 文档与 Wiki
+
+- [Wiki 首页](docs/wiki/Home.md) · [快速开始](docs/wiki/快速开始.md) · [用户手册](docs/wiki/用户手册.md)
+- [开发指南](docs/wiki/开发指南.md) · [模块开发指南](docs/wiki/模块开发指南.md) · [常见问题](docs/wiki/常见问题.md)
+- [决策记录](docs/DECISIONS.md) · [素材台账](docs/ASSETS.md) · [开发日志](docs/devlog/)
+
 ## 版本
 
 - `0.1.0` 基础框架与通用界面
