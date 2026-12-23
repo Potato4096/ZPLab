@@ -1,0 +1,208 @@
+# 扎啤实验室 ZPLab · 架构设计
+
+> 版本：v0.1.0（基础框架）  
+> 引擎：Godot 4.8 · GL Compatibility · 2D 写实插画风工作台
+
+## 1. 产品定位
+
+对标 NOBOOK（NB 实验室）的虚拟仿真教学实验室，面向中学物理、化学教学。
+核心体验：**教材同步的实验目录 → 实验台 → 拖拽真实器材 → 调参数 / 搭装置 → 运行模拟 → 观察现象 → 自动记录数据**。
+
+与普通「单实验小工具」不同，ZPLab 是一个平台：
+
+- **所有板块共用**：启动主页、实验库、工作台场景、器材库面板、属性面板、步骤引导、数据记录、画布交互（缩放 / 平移 / 拖放 / 撤销重做）、存档读写、主题与设置。
+- **学科板块（模块）只需贡献**：器材定义 + 器材视觉 + 预设实验 + 模拟内核（Solver）+ 可选的专属属性控件。
+
+## 2. 总体架构
+
+```
+┌────────────────────────── 应用层 app/ ──────────────────────────┐
+│  main.tscn / main.gd   路由到页面，挂载全局 Toast 与 Modal 层     │
+│  Autoload: EventBus（事件总线） AppState（状态/设置/模块注册表）   │
+│            Router（页面路由）   Modal（全局模态框）                │
+├────────────────────────── 通用 UI 层 ui/ ───────────────────────┤
+│  ZpTheme（主题） UiKit（样式工厂） components/（卡片、Hero…）      │
+│  pages/  home（主页） library（实验库） lab（工作台壳层）          │
+├────────────────────────── 实验台通用层 lab/ ────────────────────┤
+│  LabCanvas：世界坐标 / 网格 / 缩放平移 / 选择 / 拖拽 / 吸附 / 拖放 │
+│  ApparatusNode：器材节点（插画、选中框、属性、标签）               │
+│  ZPHistory：命令式撤销 / 重做栈                                   │
+├────────────────────────── 学科模块 modules/ ────────────────────┤
+│  physics/   PhysicsModule   ── apparatus + experiments           │
+│  chemistry/ ChemistryModule ── （即将上线，接口与物理完全一致）     │
+├────────────────────────── 资源 assets/ ─────────────────────────┤
+│  brand/（Logo、Hero）  icons/（线性图标）  apparatus/（器材插画）   │
+└─────────────────────────────────────────────────────────────────┘
+```
+
+**关键依赖方向**：`app → ui → lab → core ← modules`。
+`lab/` 与 `ui/` 不直接 import 任何具体学科；模块通过 `LabModule` 抽象注册到 `AppState`，
+由页面从 `AppState` 查询，因此新增板块无需修改通用代码。
+
+### 为什么选 2D 工作台
+
+- 物理（斜面、小车、电路、光具座）与化学（试管、烧杯、反应现象）的教学实验在侧视 /
+  剖视的 2D 平面内即可完整表达，且插画风更贴近教材、跨平台性能好。
+- 模拟内核与渲染解耦：画布坐标系即世界坐标（单位：像素，可约定 1 px = 1 mm 级尺度），
+  后续物理引擎、反应引擎都在数据层运行，画布只负责呈现。
+- 未来需要 3D 板块时，可新增 `lab3d/` 并在模块上声明自己使用的舞台类型，共用同一套
+  壳层（器材库、属性、步骤、记录）不变。
+
+## 3. 目录结构
+
+```
+ZPLab/
+├─ project.godot
+├─ README.md
+├─ docs/
+│  └─ ARCHITECTURE.md            # 本文档
+├─ app/
+│  ├─ main.tscn / main.gd        # 入口：应用主题、路由、全局浮层
+│  └─ core/
+│     ├─ event_bus.gd            # Autoload EventBus：全局信号（Toast、设置变化…）
+│     ├─ app_state.gd            # Autoload AppState：设置持久化、模块注册表
+│     ├─ router.gd               # Autoload Router：页面路由 navigate(route, params)
+│     ├─ modal.gd                # Autoload Modal：全局模态对话框服务
+│     └─ lab_module.gd           # class_name LabModule：学科模块接口
+├─ core/
+│  └─ history.gd                 # class_name ZPHistory：撤销/重做
+├─ ui/
+│  ├─ theme/
+│  │  ├─ palette.gd              # class_name ZPPalette：色板常量
+│  │  └─ zp_theme.gd             # class_name ZpTheme：构建 Theme 与类型变体
+│  ├─ ui_kit.gd                  # class_name UiKit：控件/样式/图标工厂
+│  ├─ components/
+│  │  ├─ hero_banner.gd          # 主页渐变横幅（自绘圆角渐变与装饰）
+│  │  ├─ apparatus_card.gd       # 器材库卡片（点击添加 / 拖拽到画布）
+│  │  └─ experiment_card.gd      # 实验卡片
+│  └─ pages/
+│     ├─ home_page.gd            # 主页
+│     ├─ library_page.gd         # 实验库
+│     └─ lab_page.gd             # 实验工作台（壳层）
+├─ lab/
+│  ├─ lab_canvas.gd              # class_name LabCanvas：实验台画布
+│  └─ apparatus_node.gd          # class_name ApparatusNode：器材实例
+├─ modules/
+│  ├─ physics/physics_module.gd  # 物理板块（器材、预设实验）
+│  └─ chemistry/chemistry_module.gd
+├─ assets/
+│  ├─ brand/                     # logo.svg、hero.svg
+│  ├─ icons/                     # 线性 UI 图标（白色描边，运行时着色）
+│  └─ apparatus/                 # 器材矢量插画
+├─ tools/
+│  └─ qa_shot.gd                 # 开发用：启动后自动截图各页面做视觉回归
+└─ .workbuddy/                   # 本地工作记忆（已 gitignore）
+```
+
+## 4. 核心模块接口
+
+### 4.1 LabModule（学科板块）
+
+```gdscript
+class_name LabModule extends RefCounted
+var id: String                  # "physics" / "chemistry"
+var name: String                # "物理实验室"
+var short_name: String          # "物理"
+var tagline: String             # 一句话卖点
+var description: String
+var icon: String                # res://assets/icons/atom.svg
+var accent: Color               # 板块主题色
+var status: String              # "available" | "coming_soon"
+var categories: Array[String]   # 器材分类，如 ["力学", "电学", "光学"]
+var apparatus: Array[Dictionary]
+var experiments: Array[Dictionary]
+```
+
+**器材定义（apparatus）**
+
+| 字段 | 说明 |
+| --- | --- |
+| `id` | 唯一标识，如 `inclined_plane` |
+| `name` / `category` / `icon` | 名称、分类、插画路径 |
+| `size` | 在画布上的显示尺寸（世界坐标） |
+| `desc` | 说明文字 |
+| `props` | 参数定义数组，每项 `{key, label, type, value, min, max, step, unit}`，`type` 目前支持 `float`、`bool`，后续可扩展 `select`、`vector2` |
+
+**实验预设（experiments）**
+
+| 字段 | 说明 |
+| --- | --- |
+| `id` / `title` / `chapter` | 标识、标题、教材章节 |
+| `difficulty` / `minutes` / `tags` | 难度、预计时长、标签 |
+| `summary` / `steps` | 实验简介、步骤引导文本数组 |
+| `layout` | 初始器材布局 `[{def, pos: Vector2, props: {}}]` |
+
+模块在 `_init()` 中组装上述数据；页面通过 `AppState.get_module(id)` 读取。
+未来的模拟内核将以 `LabModule.create_solver(experiment, apparatus_nodes)` 的形式接入，
+画布运行循环调用 `solver.step(delta)`，数据记录面板读取 `solver.readings`。
+
+### 4.2 实验台通用层
+
+- **LabCanvas**（继承 `Control`）：自绘圆角画布与网格；`world: Node2D` 承载所有器材，
+  缩放 / 平移通过修改 `world.scale / position` 实现；负责命中检测、选择、拖拽吸附、
+  接收左侧器材卡片的拖放，并发出 `apparatus_dropped`、`selection_changed`、`moved`
+  等信号，由 `LabPage` 转化为撤销命令。
+- **ApparatusNode**（继承 `Node2D`）：持有器材定义与实际参数值；绘制插画、选中描边与
+  四角手柄、名称标签；`hit_test()` 提供命中测试。
+- **ZPHistory**：`record(label, redo_fn, undo_fn)` 入栈即执行，`undo()` / `redo()` 回放；
+  上限 100 步；任何回放完成后通过回调刷新属性面板与选中状态。
+- **LabPage**：顶栏（返回、模块徽章、实验名、撤销重做、重置、保存、打开、运行、设置）、
+  左侧器材库、中间画布、右侧「属性 / 步骤 / 记录」面板、底部状态栏。所有状态变化只通过
+  这里驱动，方便后续接入模拟内核。
+
+### 4.3 存档格式（`.zplab`，JSON）
+
+```json
+{
+  "format": "zplab",
+  "version": 1,
+  "module": "physics",
+  "experiment_id": "intro_mechanics",
+  "title": "认识力学实验器材",
+  "saved_at": "2026-12-23 22:10:00",
+  "apparatus": [
+    {"def": "inclined_plane", "pos": [-120, 60], "props": {"angle": 30.0}}
+  ]
+}
+```
+
+存放于 `user://experiments/`（Windows：`%APPDATA%\Godot\app_userdata\ZPLab\experiments`）。
+
+## 5. 视觉与交互规范
+
+- **色板**：应用底色 `#EEF2F7`，面板 `#FFFFFF`，顶栏墨蓝 `#0F1B2D`，品牌琥珀 `#F59E0B`；
+  物理蓝 `#2563EB`、化学绿 `#10B981`。文字三级：`#172033 / #5C6B80 / #93A1B5`。
+- **字体**：系统中文黑体栈（微软雅黑 UI → 苹方 → Noto Sans CJK → 文泉驿），400–700 字重。
+- **圆角**：卡片 16、按钮 10、画布 14；阴影统一 `rgba(15,27,45,0.06)` 低对比。
+- **图标**：24×24 网格、2px 圆头描边、白色（2x 光栅导入），通过 `modulate` 着色。
+- **器材插画**：160×160 逻辑网格（2x 光栅）扁平写实插画，柔和渐变 + 细高光。
+- **快捷键**：`Ctrl+Z` 撤销、`Ctrl+Y / Ctrl+Shift+Z` 重做、`Ctrl+S` 保存、`Delete` 删除选中、`Esc` 取消选中 / 关闭弹窗。
+
+## 6. 分阶段路线图
+
+| 阶段 | 内容 | 状态 |
+| --- | --- | --- |
+| **P0 基础框架** | 主题 / 主页 / 实验库 / 工作台壳层 / 画布交互 / 属性面板 / 撤销重做 / 存档 / 模块注册 / 示例器材 | ✅ v0.1.0 |
+| **P1 物理 · 力学** | 模拟内核（刚体、斜面、弹簧、滑轮）、受力分析叠加、实时数据记录与图表 | 规划中 |
+| **P2 物理 · 电学** | 电路求解器、导线拖拽连接、电表读数、故障模拟 | 规划中 |
+| **P3 物理 · 光学 / 热学 / 声学** | 光路追踪、热传递、声波实验 | 规划中 |
+| **P4 化学板块** | 器材（试管、烧杯、酒精灯、铁架台…）、反应规则引擎、现象动画（变色、沉淀、气泡）、药品库 | 规划中 |
+| **P5 教学能力** | 教材同步目录、步骤评分、实验报告导出、账号与云同步 | 规划中 |
+
+## 7. 工程约定
+
+- 每个任务完成后执行 `git commit`，提交信息使用 `feat/fix/docs/chore(scope): 描述`。
+- 新增学科模块不修改通用层；需要扩展通用层时优先在 `LabModule` / 器材定义上增加字段。
+- UI 文案统一简体中文；代码标识符英文；GDScript 使用静态类型与 `class_name` 复用。
+- 资源文件名小写下划线；图标与插画统一自绘 SVG，避免版权风险；2x 光栅保证缩放清晰。
+- 视觉改动后运行 `tools/qa_shot.gd` 截图检查各页面（见 `docs/ARCHITECTURE.md` 附录）。
+
+## 附录：开发期截图
+
+```bash
+godot --path . -- --zp-shot=home      # 主页
+godot --path . -- --zp-shot=library   # 实验库
+godot --path . -- --zp-shot=lab       # 实验台（自动选中第一件器材）
+```
+
+截图输出到 `.godot/qa/*.png`（已忽略提交）。仅开发自测用，正常启动不触发。
