@@ -146,6 +146,8 @@ docs/       设计文档
 - [Wiki 首页](docs/wiki/Home.md) · [快速开始](docs/wiki/快速开始.md) · [用户手册](docs/wiki/用户手册.md)
 - [开发指南](docs/wiki/开发指南.md) · [模块开发指南](docs/wiki/模块开发指南.md) · [常见问题](docs/wiki/常见问题.md)
 - [决策记录](docs/DECISIONS.md) · [素材台账](docs/ASSETS.md) · [开发日志](docs/devlog/)
+- [开发者交接文档](docs/HANDOFF.md)（接手先读：现状、接口、常见任务操作、避坑、下一步与提示词）
+- [下一位开发者提示词](docs/NEXT-DEV-PROMPT.md)（可直接复制给接手的 AI 助手）
 - [2026-12-24 开发日报 / 收尾报告](docs/REPORT-2026-12-24.md)（功能清单、运行方式、截图、问题与后续建议）
 
 ## 版本

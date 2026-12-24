@@ -1,182 +1,317 @@
-# 扎啤实验室 ZPLab · 交接文档（2026-12-24 无人值守开发）
+# 扎啤实验室 ZPLab · 开发者交接文档
 
-> 本文档是给「明天早上开始的新对话」看的完整交接：背景、已确认决策、环境、现状、任务清单、工作规则。
-> 实时进度以 `.workbuddy/memory/STATE.md` 为准；需求与架构以 `docs/ARCHITECTURE.md` 为准。
+> **交接时间**：2026-12-24 19:15 ｜ **当前版本**：`v0.16.0` ｜ **代码基线**：`c1fe186`（本轮交接提交见 `git log -1 -- docs/HANDOFF.md`）
+> **上一任**：2026-12-24 无人值守开发（08:00–19:00，27 个功能提交）
+> **交接对象**：接手的下一位开发者（人或 AI 编程助手）。建议先读本文 §1–§3，再按 §6 动手，§7–§8 是避坑手册。
+> 原始无人值守任务书（2026-12-23 版）已被本文取代，如需查阅：`git show ba655f2:docs/HANDOFF.md`。
+> 当日完整日报见 [`docs/REPORT-2026-12-24.md`](REPORT-2026-12-24.md)；进度状态见 `../.workbuddy/memory/STATE.md`。
 
-## 0. 一句话目标
+---
 
-在 **2026-12-24 08:00–18:00** 之间无人值守、持续推进 **扎啤实验室（ZPLab）**——对标 NB 实验室的中学物理/化学虚拟仿真教学平台（Godot 4.8，2D 写实插画风）。
-**不设上限一路推进**：先把 P0 基础框架做扎实并演示通过，再按路线图继续 P1 物理·力学 → P2 物理·电学 → P4 化学板块；能走多远走多远，每完成一个任务立即 git commit。
+## 1. 项目是什么
 
-## 1. 用户已确认的决策（不可擅自更改）
+**扎啤实验室（ZPLab）** 是一个基于 **Godot 4.8（GL Compatibility，GDScript）** 的中学物理 / 化学虚拟仿真实验教学平台，对标 NOBOOK（NB 实验室）。
+产品形态：**2D 侧视写实插画风工作台**（非 3D、非扁平极简）—— 教材同步目录 → 实验台 → 拖入真实器材 → 调参数 / 搭装置 → 运行模拟 → 观察现象 → 自动记录 → 导出实验报告。
 
-| 决策项 | 结论 |
+**交接时的家底（v0.16.0）**：
+
+| 维度 | 数字 |
 | --- | --- |
-| 明日目标 | **不设上限一路推进**（P0 → P1 → P2 → P4 …） |
-| 美术/技术风格 | **2D 侧视写实插画风工作台**（不是 3D，不走扁平简约） |
-| 自动工作时段 | **2026-12-24 08:00–18:00**，每 30 分钟唤醒一次（由外部定时任务触发新对话） |
-| 素材来源 | **优先找高质量现成素材**（Godot 商店 / 互联网 CC0、免版权），不足或找不到时用自绘 SVG 补；所有外部素材必须记录来源与许可到 `docs/ASSETS.md` |
-| 联网/安装 | 允许联网下载素材、查文档、用 CLI 安装 Python 库 / Godot 插件；允许使用电脑操控（最高权限）；遇到权限阻塞可跳过并记录，不要卡死 |
-| Git | 在 `main` 分支直接提交；**每个任务完成即 commit**，信息用 `feat(scope): …` / `fix(scope): …` / `docs: …`；不要 amend / force push |
-| 遇到疑问 | 用户全天不在。**不要停下来等用户**：按本文件与 `docs/ARCHITECTURE.md` 的原则自行决策，把决定与理由追加到 `docs/DECISIONS.md`，继续干活 |
-| 模型偏好 | 首选 `deepseek v4.1 flash`；额度用尽时切换 `kimi k3.2 flash`，再不行 `mimo v2.6 pro`；都不可用则更新 STATE.md 后快速结束本次运行，等下一次唤醒重试 |
+| 学科板块 | 5（物理 / 化学 / 光学 / 热学 / 声学），全部开放 |
+| 实验 | 25 个，全部有步骤自动判定 + 一键演示 |
+| 器材定义 | 38 个（复用 31 张自绘 SVG 插画） |
+| 代码 | 约 30 个 GDScript 模块（`app/` `core/` `lab/` `ui/` `modules/` `tools/`） |
+| 自动化 | 9 个 headless 冒烟脚本；35 张截图回归；`tools/check_text.py` 文本巡检 |
+| 文档 | README、ARCHITECTURE、DECISIONS（56 条）、ASSETS、devlog、6 页 Wiki、REPORT |
 
-## 2. 环境与常用命令
+---
 
-- 工作区：`/path/to/ZPLab`（Git 仓库，`main` 分支）
-- Godot：`D:\Program Files\Godot_v4.8-stable_win64\Godot_v4.8-stable_win64.exe`（GUI）与 `Godot_v4.8-stable_win64_console.exe`（控制台）。项目特征 `4.8` / `GL Compatibility`。
-- 资源导入（写完 SVG/素材后必做）：
-  `"/d/Program Files/Godot_v4.8-stable_win64/Godot_v4.8-stable_win64_console.exe" --headless --path "/path/to/ZPLab" --import`
-- 无界面冒烟（检查脚本解析/启动报错）：`…_console.exe --headless --path "/path/to/ZPLab" --quit-after 3`（注意 `--quit-after` 单位是帧数；输出里 `SCRIPT ERROR` / `Parse Error` 即失败）
-- 视觉自检（非 headless，需要桌面会话）：`…_console.exe --path "/path/to/ZPLab" -- --zp-shot=home`（截图输出 `.godot/qa/*.png`，可再用图片查看工具检查；若窗口无法创建就跳过视觉检查，改靠 headless 验证，并在 STATE 里记下）
-- Godot AI MCP：会话里可能有 `mcp__godot-ai__*` 工具（当前编辑器开着本项目时可用；editor_state、editor_screenshot(source="game") 等）。不可用时不依赖它。
-- 用户机器上还有 Godot 编辑器开着本项目：**不要关闭/重启用户的编辑器**，CLI 直接新开进程跑即可。
-- Python：`python` 可用（Windows，Git Bash 环境）。自绘资源生成脚本：`python tools/gen_svg_assets.py`。
-- `.workbuddy/` 已被 gitignore，不要删除；不要把 `.godot/` 提交进 git。
+## 2. 三十秒跑起来
 
-## 3. 当前仓库状态（截至 2026-12-23 深夜）
+```bash
+# 环境：Windows + Godot 4.8（控制台版用于命令行）；Python 3 可用（仅脚本工具用）
+GODOT="D:/Program Files/Godot_v4.8-stable_win64/Godot_v4.8-stable_win64_console.exe"
+PROJ="/path/to/ZPLab"
 
-已提交：
-- `48cfbe3` chore: 初始化 ZPLab Godot 工程与 Godot AI 插件（`addons/godot_ai`、`project.godot`、`icon.svg`、`.gitignore`、`.editorconfig`）
-- `d1d79f6` docs: 补充架构设计、目录结构与路线图（`README.md`、`docs/ARCHITECTURE.md`）
+# 1. 资源导入（新拉仓库、改过 class_name 或新增 SVG 后必做）
+"$GODOT" --headless --path "$PROJ" --import
 
-**尚未提交的进行中文件**：
-- `tools/gen_svg_assets.py` —— 自绘素材生成脚本，已完成编写但**还没运行**。内含：40 个 UI 线性图标（`assets/icons/*.svg` + 滑块手柄）、`assets/brand/logo.svg`、`assets/brand/hero.svg`、12 个器材插画（`assets/apparatus/`：inclined_plane、cart、spring_scale、battery、bulb、switch、beaker、test_tube、alcohol_lamp、iron_stand、thermometer、balance）。其中物理 6 件、化学 5 件 + 天平（通用/化学）。
+# 2. 无头冒烟（逐个跑；看 *_RESULT OK 且没有 FAIL / SCRIPT ERROR / Parse Error）
+"$GODOT" --headless --path "$PROJ" res://tools/smoke_optics.tscn --quit-after 300000
 
-**还没有任何应用代码**：`app/`、`core/`、`ui/`、`lab/`、`modules/`、`tools/qa_shot.gd` 均未创建；`project.godot` 未改（`run/main_scene` 尚未设置）。
+# 3. 文本巡检（防中文乱码污染，提交前必跑）
+cd "$PROJ" && python tools/check_text.py
 
-现有 `project.godot` 关键点：`config/name="ZPLab"`、`features=("4.8","GL Compatibility")`、autoload 仅有 `_mcp_game_helper`、stretch mode `canvas_items` / aspect `expand`。主场景需新建为 `res://app/main.tscn` 并写入 `run/main_scene`。
+# 4. 截图（需要已登录的桌面会话；输出到 .godot/qa/<name>.png）
+"D:/Program Files/Godot_v4.8-stable_win64/Godot_v4.8-stable_win64.exe" --path "$PROJ" -- --zp-shot=lab_optics_reflection
+```
 
-> 注意：`tools/gen_svg_assets.py` 由昨晚的助手写好后用户喊停，**未经验证**（Python 字符串拼接可能有语法或格式错误）。第一步先运行它并检查产出 SVG 是否合法（用 `python tools/gen_svg_assets.py`，报错就修；再用 Godot 导入验证能加载）。
+- 正常游玩：用 Godot 4.8 打开工程按 F5（主场景 `res://app/main.tscn`），或 `"..._win64.exe" --path "$PROJ"`。
+- 用户数据（`user://` = `%APPDATA%\Godot\app_userdata\ZPLab\`）：`settings.cfg`、`progress.cfg`、`experiments/*.zplab`、`exports/`。
+- 冒烟脚本与截图名清单见 §6.6、§10 与 [`REPORT-2026-12-24.md`](REPORT-2026-12-24.md) §3。
 
-## 4. 详细任务清单（按顺序推进，每项完成即提交）
+---
 
-> 括号内为建议 commit 信息。每完成一项：改 `STATE.md` → `git add -A && git commit` → 再开始下一项。
-> 验收以「headless 启动无脚本错误 + qa 截图可看（桌面会话可用时）」为准。
+## 3. 当前交付物清单
 
-### 阶段 P0 · 基础框架（必须先完成）
+### 3.1 五个学科板块（`modules/`）
 
-**T01 生成并导入自绘素材**（`feat(assets): 生成品牌、图标与器材矢量资源`）
-- 运行 `tools/gen_svg_assets.py` 生成全部 SVG；`--import` 导入；确认 `assets/icons` 图标、`assets/brand`、`assets/apparatus` 可被 Godot 加载（可写临时脚本或看 `.godot/imported` 生成）。
-- 保留生成脚本以便复现。
+| 板块 | id | 器材（定义） | 实验 | 核心模型与特征 |
+| --- | --- | --- | --- | --- |
+| 物理 | `physics` | 8：斜面、小车、弹簧测力计、电池、小灯泡、开关、电流表、电压表 | 5：`intro_mechanics` `intro_circuit` `hooke_law` `ohm_law` `series_parallel` | `MechanicsSolver`（受力分解、a/v/s、胡克定律）；`CircuitSolver`（改进节点电压法、导线层、灯泡亮度、故障提示） |
+| 化学 | `chemistry` | 6：烧杯、试管、酒精灯、铁架台、温度计、天平；另有 8 种药品 | 3：`acid_base_indicator` `ca_co3_hcl` `iron_cuso4` | `ReactionEngine` 规则引擎（混合 / 现象 / 颜色 / 气泡 / 沉淀 / 析出铜）；`ChemistrySolver`（加热、温度、CO₂ 采集）；`ChemLayer` 容器动画 |
+| 光学 | `optics` | 8：光源、凸透镜、凹透镜、平面镜、量角器、激光笔、光屏、光具座 | 6：`intro_optics` `convex_lens_imaging` `measure_focal` `concave_lens_imaging` `plane_mirror_imaging` `law_of_reflection` | `OpticsSolver`：薄透镜 1/f = 1/u + 1/v、五种成像情形、凹透镜虚像、平面镜 v = u、激光笔反射 i = r 与 `reverse` 光路可逆；`rays / optics_marks`（含 `arc / text`） |
+| 热学 | `thermal` | 8：烧杯（水）、烧杯（煤油）、试管（海波）、试管（冰）、温度计、酒精灯、电加热器、铁架台 | 6：`intro_thermal` `boil_water` `compare_heat` `melt_hypo` `melt_ice` `bath_water` | `ThermalSolver`：dT = P·dt/(c·m)、沸腾 / 熔化平台、150 px 内成对热传递、只直接加热最近容器、`series.more/legend` 多曲线 |
+| 声学 | `acoustics` | 8：音叉、示波器、真空罩（闹钟）、抽气机、回声墙、声级计、噪声源、隔音板 | 5：`intro_acoustics` `pitch_loudness` `sound_needs_medium` `echo_ranging` `noise_control` | `AcousticsSolver`：响度 20 + 50×振幅、示波器 10 ms 波形、dB = 60 + 20·lg(空气)、抽气 25%/s、回声 t = 2s/v（17 m 可区分）、噪声等级与隔音板 160 px 衰减 |
 
-**T02 主题与 UI 工厂**（`feat(ui): 建立 ZP 主题、色板与 UiKit`）
-- 新建 `ui/theme/palette.gd`（`class_name ZPPalette`，色板常量）、`ui/theme/zp_theme.gd`（`class_name ZpTheme`，`static func build() -> Theme`，构建 Label/Button/PanelContainer/LineEdit/HSlider/ScrollBar 等样式与类型变体：H1/H2/H3/Caption/Muted/Overline，Primary/Soft/Ghost/Dark/DarkIcon/Icon/Chip/Tab 等按钮，Card/SideLeft/SideRight/TopBar/StatusBar/OverlayBar/Toast/Dialog 等面板）、`ui/ui_kit.gd`（`class_name UiKit`：色板快捷访问、图标加载 `icon(name, color, size)`、`btn(text, icon_name, variation)`、`label(text, variation)`、`badge(text, bg, fg)`、`icon_btn(icon_name, tooltip)` 等工厂）。
-- 设计规范见 `docs/ARCHITECTURE.md` 第 5 节（浅色教学风 `#EEF2F7/#FFFFFF`、墨蓝顶栏 `#0F1B2D`、品牌琥珀 `#F59E0B`、物理蓝 `#2563EB`、化学绿 `#10B981`；字体用 `SystemFont` 中文栈：Microsoft YaHei UI → Microsoft YaHei → PingFang SC → Noto Sans CJK SC → WenQuanYi Micro Hei；圆角卡片 16/按钮 10/画布 14）。
-- 图标为白色描边 48px，运行时用 `modulate` 着色；`icon()` 用 `ImageTexture` 或 `Texture2D` + `modulate` 均可（按钮图标颜色也可通过主题 `icon_normal_color` 等设置）。
+### 3.2 通用层能力（`app/` `core/` `lab/` `ui/`）
 
-**T03 核心单例与模块接口**（`feat(core): 新增事件总线、应用状态、路由、模态与历史栈`）
-- `app/core/event_bus.gd`（Autoload `EventBus`：`toast_requested(text)`、`setting_changed(key, value)` 等信号）
-- `app/core/app_state.gd`（Autoload `AppState`：`version="0.1.0"`、设置项 `show_grid/snap_to_grid/animations` 的 `user://settings.cfg` 读写、`set_setting(key, value)`、模块注册表 `register_module(m)` / `get_module(id)` / `module_order`，启动时注册 PhysicsModule、ChemistryModule）
-- `app/core/router.gd`（Autoload `Router`：`route_changed(route, params)`、`navigate(route, params={})`、`current_route`）
-- `app/core/modal.gd`（Autoload `Modal`：`attach(canvas_layer)`、`open(title, content:Control, width:=460)`、`close()`，自建半透明遮罩 + 居中 Dialog 卡片）
-- `app/core/lab_module.gd`（`class_name LabModule extends RefCounted`：字段 `id/name/short_name/tagline/description/icon/accent/status/categories/apparatus/experiments`，方法 `find_apparatus(id)`、`find_experiment(id)`、`apparatus_in(category)`）
-- `core/history.gd`（`class_name ZPHistory extends RefCounted`：`record(label, redo_fn, undo_fn)` 入栈并执行、`undo()`、`redo()`、`can_undo/can_redo`、上限 100、变化信号 `changed`）
-- 模块接口与数据结构严格按 `docs/ARCHITECTURE.md` 第 4.1 节。
+- **页面**：主页（Hero、学习进度条、5 板块卡片、推荐实验）、实验库（搜索 / 板块 / 难度 / 进度筛选；卡片视图 + 教材目录双视图）、实验台、设置弹窗。
+- **实验台**：拖入 / 点击加器材、药品页签、选择 / 平移 / 缩放 / 适应视图、撤销重做（`ZPHistory`）、`.zplab` 保存与打开、重置、运行 / 暂停 / 单步、全屏、连线工具（电学）。
+- **右侧面板**：属性（滑块 / 开关 / 复制 / 删除 / 清空容器）、步骤（自动判定 + 评分行 + 一键演示 + 导出报告）、记录（数据表 + 折线图 + 导出 CSV / 报告）。
+- **教学能力**：`step_checks()` 自动判定、`demo_plan()` 一键演示、`ZPReport` HTML / Markdown 报告（学生信息、评分等级、打印样式、内联 SVG 图）。
+- **学习进度**：`user://progress.cfg`、徽标、进度条、教材目录联动、「继续上次实验」、进度筛选、设置弹窗清除。
+- **主题**：`ui/theme/palette.gd`（`ZPPalette`）、`zp_theme.gd`（`ZpTheme.build()`）、`ui_kit.gd`（`UiKit` 工厂）；中文用系统字体栈（`SystemFont`），不打包字体。
 
-**T04 应用入口、主页与实验库**（`feat(ui): 搭建应用入口、主页与实验库页面`）
-- `app/main.tscn`（根 Control 全屏 + 脚本 `app/main.gd`，含 `PageHost`、`ToastLayer`）：`_ready` 设置 `theme = ZpTheme.build()`、注册模块、连接 `Router.route_changed` 切换页面、显示 Toast；`project.godot` 写入 `run/main_scene="res://app/main.tscn"`、窗口 1440×900（windowed）、保留 `_mcp_game_helper`。
-- `ui/pages/home_page.gd`：顶栏品牌区（Logo + 「扎啤实验室」+ 副标题 + 实验库/设置按钮）；Hero 横幅（`ui/components/hero_banner.gd` 自绘墨蓝渐变圆角 + `assets/brand/hero.svg` + 标题「把整个实验室搬进屏幕」+ 主/次按钮：进入物理实验室、浏览实验库）；板块卡片（物理·可进入；化学·即将上线，点击 toast 提示）；「推荐实验」卡片网格（来自模块注册表，点击进入实验台并加载该实验布局）；通用能力小标签条；页脚版本信息。
-- `ui/pages/library_page.gd`：返回按钮、标题「实验库」、搜索框（按标题/标签/章节过滤）、模块筛选 Chips（全部/物理/化学）、难度 Chips；实验卡片网格（`ui/components/experiment_card.gd`：标题、章节、难度、时长、简介、标签、状态）；点击可用实验跳转 `Router.navigate("lab", {"module": id, "experiment": exp_id})`；化学实验显示「即将上线」禁用样式。
-- 页面切换加 0.15~0.2s 淡入（尊重 `animations` 设置）。
-- `assets/brand/hero.svg` 是昨晚写的，如观感不好可调整或改用器材 SVG 组合。
+---
 
-**T05 实验台工作区**（`feat(lab): 实现实验台画布、器材交互与工作台壳层`）
-- `lab/apparatus_node.gd`（`class_name ApparatusNode extends Node2D`）：`setup(def)` 从定义创建 Sprite2D（SVG 纹理按 `def.size` 适配居中）；`props` 存实际参数值；`set_selected(v)`、`hit_test(world_point)`（矩形按尺寸加约 6px 余量）、`set_prop(key, value)`、`serialize()`；`_draw` 始终绘制名称小字（选中时琥珀色加粗），选中时画圆角琥珀描边 + 四角白色小方块手柄 + 轻微高亮底色。
-- `lab/lab_canvas.gd`（`class_name LabCanvas extends Control`）：自绘圆角画布底色（`#F8FAFC` + 边框）与网格（细线 32px `#E6ECF4`、主网格 160px `#D3DDE9`）；`world: Node2D` 承载器材，世界原点初始在画布中心（画布尺寸变化时保持中心，用 `pan` 偏移记录）；滚轮以指针为中心缩放（0.4–2.2×，限制范围）；中键拖动或「平移工具」左键拖动平移；左键（选择工具）点击器材选中、拖动移动（吸附 8px，可开关）、点空白取消选中；`_can_drop_data/_drop_data` 接收左侧器材卡片拖放（`{"kind":"apparatus_def","id":...}`），发 `apparatus_dropped(def_id, world_pos)`；信号 `selection_changed(node)`、`apparatus_count_changed(count)`、`zoom_changed(z)`、`drag_finished(node, from_pos, to_pos)`；方法 `add_apparatus(def_id, pos)`、`remove_node(node)`、`duplicate_node(node)`、`serialize() -> Array`、`clear()`、`zoom_in()/zoom_out()/reset_view()`、`set_grid_visible/set_snap_enabled`、`screen_to_world()`；`tool` 属性 `"select"/"pan"`；空状态提示（居中虚线卡片「从左侧拖入器材开始实验」）由页面或画布提供。
-- `lab/lab_page.gd`：全屏页面，`func setup(params: Dictionary)` 接收 `{module, experiment}`：
-  - 顶栏（墨蓝 58px）：返回（回主页）、品牌小 Logo、模块徽章（色点+名称）、实验标题、撤销/重做、重置、保存、打开、运行/暂停（琥珀主按钮）、全屏、设置
-  - 左侧器材库（292px）：标题+数量、搜索框、分类 Chips、两列器材卡片网格（`ui/components/apparatus_card.gd`：插画 60px、名称、分类；悬浮高亮、点击添加、支持 `_get_drag_data` 拖拽预览）、底部提示
-  - 中间：`LabCanvas`（外留 12px 边距）+ 画布左上浮动工具条（选择/平移/放大/缩小/适应视图/显示网格开关，使用 `OverlayBar` 面板）
-  - 右侧面板（316px）：三个切换页签「属性 / 步骤 / 记录」。属性页：未选中时显示实验概述（标题、简介、模块、操作提示）；选中时显示器材图标、名称、分类、说明、可编辑参数（`type="float"` 用 HSlider + 数值标签，拖动结束记录一步撤销；`type="bool"` 用开关按钮；index.html 的 `unit` 显示单位）、底部「复制」「删除」按钮。步骤页：实验 `steps` 编号列表（可点击勾选完成状态，仅本地状态）。记录页：数据表格表头（序号/项目/数值/单位）+ 空状态说明（「模拟内核接入后自动记录」）+ 禁用的导出按钮。
-  - 底部状态栏：状态点+文本（就绪/运行中）、模块与实验名、吸附状态、缩放百分比、器材数量
-  - 交互逻辑：添加/移动/删除/复制/改参数/重置都经 `ZPHistory` 记录；`Ctrl+Z` 撤销、`Ctrl+Y`（或 Ctrl+Shift+Z）重做、`Ctrl+S` 保存、`Delete/Backspace` 删除选中、`Esc` 取消选中或关弹窗；撤销重做后刷新属性面板与选中框
-  - 保存：写入 `user://experiments/<安全文件名>.zplab`（JSON 格式见架构文档 4.3），Toast 提示；打开：`Modal.open` 列出 `user://experiments/*.zplab`，点击加载并覆盖当前画布（可撤销或先确认）。重置：确认后恢复初始布局。
-  - 运行按钮：当前阶段先做壳（切换运行/暂停外观、状态栏「运行中」、首次点击 Toast「模拟内核将在后续任务中接入」）；P1 阶段替换为真正驱动 Solver。
-  - 设置：`ui/dialogs/settings_dialog.gd` 生成设置内容（网格/吸附开关、关于信息：版本、引擎、板块状态），放在 `Modal.open` 中；变更即时写 `AppState.set_setting` 并由 `EventBus.setting_changed` 驱动画布与页面。
-- `ui/components/apparatus_card.gd`、`ui/components/experiment_card.gd`、`ui/components/hero_banner.gd`。
-- 精简版交互亮点（正反馈）：添加器材时 0.15s 缩放/弹入（可关）；Toast 提示「已添加 斜面」。
+## 4. 代码地图
 
-**T06 学科模块与示例数据**（`feat(modules): 接入物理与化学板块注册及演示实验`）
-- `modules/physics/physics_module.gd`（`class_name PhysicsModule extends LabModule`）：`id="physics"` 名称「物理实验室」、状态 `available`、强调色 `#2563EB`、图标 `res://assets/icons/atom.svg`、分类 `["力学","电学"]`（可扩展）、器材：
-  - 力学：斜面（参数 倾角 5–60° 默认 30、摩擦系数 0–0.8 默认 0.2）、小车（质量 0.1–5kg 默认 0.5）、弹簧测力计（量程 1–10N 默认 5、分度值 0.1/0.2/0.5 默认 0.2）
-  - 电学：电池组（电压 1.5–12V 默认 3、内阻 0–2Ω 默认 0.5）、小灯泡（额定电压 1.5–12V 默认 2.5、额定功率 0.1–5W 默认 0.75）、开关（闭合 bool 默认 false）
-  - 预设实验（至少 3 个）：`intro_mechanics`「认识力学实验器材」（斜面+小车+弹簧测力计布局）、`intro_circuit`「认识电学实验器材」（电池+灯泡+开关布局）、`hooke_law`「探究弹簧弹力与形变量的关系」或「探究小车速度随时间变化的规律」（先做布局+步骤，P1 接入计算）。每个实验含 `id/title/chapter/difficulty/minutes/tags/summary/steps/layout`。
-- `modules/chemistry/chemistry_module.gd`（`class_name ChemistryModule`）：状态 `coming_soon`、强调色 `#10B981`、图标 flask；规划器材列表（烧杯、试管、酒精灯、铁架台、温度计、托盘天平，使用已生成插画），`experiments` 可为空或放 1–2 个「即将上线」预告项；主页点击时提示「化学板块正在建设中」。
-- 主页/实验库/实验台全部数据驱动，不硬编码学科。
+```
+ZPLab/
+├─ app/
+│  ├─ main.tscn / main.gd      应用入口：主题、页面路由、Toast 层、Modal 挂载、页面缓存(on_shown)
+│  └─ core/
+│     ├─ event_bus.gd          Autoload：toast_requested / setting_changed / progress_changed / module_registered / route_ready
+│     ├─ app_state.gd          Autoload：设置、模块注册、进度、最近实验、APP_VERSION
+│     ├─ router.gd             Autoload：navigate(route, params)
+│     ├─ modal.gd              Autoload：open(title, content, width) / close()
+│     └─ lab_module.gd         class_name LabModule：学科板块接口（数据 + 钩子）
+├─ core/
+│  ├─ history.gd               class_name ZPHistory：record / undo / redo
+│  ├─ report_writer.gd         ZPReport：HTML / Markdown 报告与 SVG 图表
+│  └─ simulation/solver.gd     class_name LabSolver：求解器基类
+├─ lab/
+│  ├─ apparatus_node.gd        class_name ApparatusNode：器材节点 + ChemLayer 自绘（容器、火焰、波、光路 rays、optics_marks…）
+│  ├─ lab_canvas.gd            class_name LabCanvas：世界坐标系、网格、缩放、拖放、连线、选中
+│  └─ terminal_layer.gd        导线 / 接线柱绘制
+├─ ui/
+│  ├─ theme/palette.gd, zp_theme.gd
+│  ├─ ui_kit.gd                UiKit 工厂（icon / btn / label / badge / icon_btn）
+│  ├─ pages/home_page.gd, library_page.gd, lab_page.gd（实验台，无 class_name！）
+│  ├─ components/              apparatus_card / experiment_card / hero_banner / line_chart / reagent_card / textbook_row
+│  └─ dialogs/settings_dialog.gd
+├─ modules/{physics,chemistry,optics,thermal,acoustics}/
+│     <m>_module.gd            器材 / 药品 / 实验 / 章序 / 步骤判定 / 演示脚本
+│     <m>_solver.gd            计算 + overlay + series + step_checks（化学另有 reaction_engine.gd；物理另有 mechanics_solver.gd / circuit_solver.gd）
+├─ assets/{brand,icons,apparatus}/   全部自绘 SVG（由 tools/gen_svg_assets.py 生成）
+├─ tools/
+│  ├─ gen_svg_assets.py        生成全部 SVG 素材（改完必须重新运行 + --import）
+│  ├─ qa_shot.gd               截图脚本；场景名在 SCENES 与对应分支里添加
+│  ├─ smoke_*.gd|.tscn         9 个 headless 冒烟
+│  └─ check_text.py            源码 / 文档异常字符巡检
+├─ docs/                       ARCHITECTURE / DECISIONS / ASSETS / devlog / REPORT / wiki / HANDOFF
+├─ README.md
+└─ .workbuddy/memory/          STATE.md、MEMORY.md、每日日志（已 gitignore，不提交）
+```
 
-**T07 视觉与冒烟验证**（`chore(qa): 增加页面截图自检并修正界面问题`）
-- `tools/qa_shot.gd`：当启动参数含 `--zp-shot=home|library|lab|lab_select|lab_settings` 时，自动导航并在渲染数帧后把视口截图存到 `res://.godot/qa/<name>.png`（用 `get_viewport().get_texture().get_image().save_png(...)` + `await RenderingServer.frame_post_draw`），打印 `QA_SHOT <绝对路径>` 后退出；`main.gd` 仅在检测到该参数时才加载它。lab 场景自动加载物理模块第一个演示实验；`lab_select` 额外选中第一件器材并展示属性面板。
-- 用图片查看工具实际查看截图，修掉明显的布局截断、文字溢出、对比度不足、默认控件漏样式（如滚动条、LineEdit 聚焦框）等问题。若桌面窗口不可用，至少保证 headless 启动无报错，并在 STATE.md 说明。
+---
 
-**T08 P0 收尾**（`docs: 更新 README 与架构文档至 v0.1.0 状态`）
-- 跑通 `home / library / lab / lab_select / 撤销重做 / 保存后再加载` 的自动化或手工脚本化验证（可写 `tools/smoke_test.gd` 在 headless 下实例化页面并断言关键节点存在、调用添加/删除/保存/撤销方法不报错）；截图存档到 `.godot/qa/`；更新 README 进度与 ARCHITECTURE 路线图状态；**补齐 `docs/wiki/` 全部页面与 `docs/devlog/2026-12-24.md`**；`STATE.md` 标记 P0 完成。
+## 5. 关键接口速查
 
-**T00 过程记录与 Wiki 骨架**（随第一个任务一起建立，`docs: 建立开发日志与 Wiki 骨架`）
-- 创建 `docs/wiki/Home.md`、`快速开始.md`、`用户手册.md`、`开发指南.md`、`模块开发指南.md`、`常见问题.md` 的初始版本（可先写框架与已确定的内容，随开发持续填充）；创建 `docs/devlog/2026-12-24.md`（先写一条「今日计划」）；创建 `docs/DECISIONS.md`、`docs/ASSETS.md` 初始条目；README 增加 Wiki 导航链接。
+### 5.1 `LabModule`（`app/core/lab_module.gd`，学科模块基类）
 
-### 阶段 P1 · 物理模拟内核（P0 完成后按时间推进）
+字段：`id / name / short_name / tagline / description / icon / accent / status / categories / apparatus / reagents / experiments`。
+方法：`find_apparatus(id)`、`find_experiment(id)`、`apparatus_in(category)`、`default_props(def)`、`find_reagent(id)`。
+可覆写钩子：`describe_content(state_id)`、`mix_content(current, reagent)`、`supports_preview()`、`create_solver(experiment, nodes)`、`step_checks(experiment, ctx)`、`demo_plan(experiment)`、`chapter_order()`。
 
-- `core/simulation/solver.gd`（`class_name LabSolver` 或接口约定：`setup(module, experiment, nodes)`、`step(delta)`、`readings()`、信号/属性 `running`、`reset()`）；在 `LabPage` 运行按钮与 `_process` 中驱动，暂停/重置/单步都要可用；`AppState.modules` 与 `LabModule.create_solver(...)` 可选实现。
-- **力学**：斜面+小车（重力分解、支持力、摩擦力、加速度、v-t 数据）、弹簧测力计（胡克定律 F=kx、量程超限提示、读数指针随受力变化）；画布上可选显示受力箭头/速度矢量（简单 2D 矢量绘制）；参数面板与模拟双向绑定；运行后将数据按时间写入「记录」页（表格 + 简易折线图可后续）。
-- **电学**：简单串/并联电路求解（欧姆定律；电池电压内阻、灯泡电阻由额定值计算、开关通断、电流表/电压表读数可选）；小灯泡亮度随功率变化（自发光/透明度）；导线连接可先做简化「插槽连线」（点击端子连到另一端子）而不是自由拖线，后续再升级。
-- 每完成一个子能力就单独提交并更新文档与 STATE。
+- **器材定义**（`apparatus` 数组项）：`id / name / category / desc / icon / size (Vector2) / props`，可选 `vessel`、`terminals` 等。
+- **props 参数项**：`key / label / type ("float"|"bool") / value / min / max / step / unit`。
+- **实验定义**（`experiments` 数组项）：`id / title / chapter / difficulty / minutes / tags / summary / steps (Array[String]) / layout`；`layout` 为 `[{def, pos, props}]`（`pos` 相对画布原点）。
+- **注册**：在 `app/core/app_state.gd` 的 `_register_builtin()` 中 `register_module(XxxModule.new())`，并升 `APP_VERSION`。
 
-### 阶段 P2/P4 · 继续推进（时间允许时）
+### 5.2 `LabSolver`（`core/simulation/solver.gd`，求解器基类）
 
-- P2：物理电学完整化（电压表/电流表器材、故障模拟如断路短路、电路数据记录与导出 CSV）。
-- P3（若有余力）：光学（光具座/凸透镜成像）或热学。
-- P4 化学：把 `ChemistryModule` 从 `coming_soon` 升级为 `available`；器材（试管、烧杯、酒精灯、铁架台、温度计、天平）可拖入；药品库面板；反应规则引擎（如碳酸钙+稀盐酸产生 CO2 气泡、酸碱指示剂变色、沉淀生成）；现象动画与数据记录。
-- 任何时刻优先保证 `main` 可启动、可演示；半成品入口要隐藏或标注「即将上线」。
+- 生命周期：`setup(module, experiment, nodes)` → `reset()` → `start()` / `pause()` / `step(delta)` / `step_once(dt)`；`has_started()`。
+- 覆写：`_on_reset()`、`_on_start()`、`_step(dt)`、`_sample()`、`overlay_for(node) -> Dictionary`、`series() -> Dictionary`、`start_message()`、`live_props()`。
+- 记录：`_push(item, value, unit)`（上限 120 条）；`sample_interval` 默认 0.25 s。
+- **`overlay_for(node)` 返回键**（`ChemLayer` 按此绘制）：
+  - `readout`（读数胶囊文本）、`warning`（警示条文本）、`pill_dy`（读数胶囊纵向偏移 px，默认 0；防遮挡调负值如 `-36 / -52`）；
+  - `rays`（光路线段数组）、`optics_marks`（`dot / arrow / label / text / arc` 标记）、`wave`（示波器波形）、`vectors`（受力矢量）、`chem`（容器内容 / 火焰 / 气泡 / 沉淀等）、`glow`、`flame`、`bulb`。
+  - 具体字段以各 solver 的 `_build_*` 函数与 `lab/apparatus_node.gd` 的 `_draw_optics_mark / _draw_wave / _draw_chem` 为准。
+- **`series()`**：`{title, unit, points:[Vector2], color, x_label, x_unit, y_label, y_unit, more:[{label, points, color}], legend:[{label, color}]}`。
+- **`step_checks(experiment_id, ctx)`**：返回与 `experiment.steps` 等长的 `[{done, hint}]`；`ctx` 字段：`nodes / running / started / readings / series / wires / left_mode / solver`。当 `ctx.solver` 为 `null` 或节点数不一致时，模块自己 `new()` 一个求解器 `setup` 后调用 `s.step_checks(...)`（见 `OpticsModule.step_checks`）。
+- **`demo_plan(experiment)` 动作**：`toast {text}`、`left_mode {mode:"reagents"}`、`select {def, index}`、`set_prop {def, key, value, index}`、`move {def, pos, index}`、`mix {def, reagent, index}`、`run`、`pause`、`tab {tab:"steps|records|props"}`、`wait {seconds}`。非 wait 动作之间约 0.35 s 间隔。
 
-### 收尾（18:00 最后一次运行，或全部目标完成时）
+### 5.3 通用单例与工具
 
-- 确认工作区干净（`git status` 无未提交改动），所有测试通过。
-- 写 `docs/REPORT-2026-12-24.md`：完成的功能清单（对应提交）、如何运行与操作、截图路径、遇到的问题与跳过项、后续建议。
-- 更新 `README.md` 进度与 `docs/ARCHITECTURE.md` 路线图状态。
-- `STATE.md` 顶部写 `STATUS: FINISHED`，并保留后续待办。
+- **`AppState`**：`get_setting / set_setting`（`user://settings.cfg`）、`register_module / get_module / get_modules / available_modules`、`record_progress / get_progress / has_progress / module_progress / overall_progress / clear_progress`、`set_last_experiment / get_last_experiment`、`APP_VERSION`（发版必改）。
+- **`EventBus`**：`toast(text)`、`toast_requested`、`setting_changed`、`progress_changed`、`module_registered`、`route_ready`。
+- **`Router`**：`navigate("home" | "library" | "lab", {"module": id, "experiment": exp_id})`。
+- **`Modal`**：`open(title, content, width)` / `close()`。
+- **`ZPReport`**（`core/report_writer.gd`）：`score_of(steps)`、`grade_for(score)`、HTML / Markdown 生成。
+- **`LabPage`**（`ui/pages/lab_page.gd`）：**没有 `class_name`**，判断用 `has_method()`；关键入口 `_apply_experiment()`、`_add_apparatus(def_id, pos, toast)`、`_eval_steps()`、`_run_next_demo_action()`、`_step_context()`、`_right_tab`（`props|steps|records`）、`_left_mode`（`apparatus|reagents`）。
+- **`ApparatusNode`**（`lab/apparatus_node.gd`）：`setup(def)`、`set_prop / get_prop`、`hit_test`、`serialize()`、`ChemLayer` 负责一切矢量叠加绘制（`_draw_optics_mark()` 支持 `dot / arrow / label / text / arc`）。
 
-## 4.5 过程记录与文档 / Wiki（用户明确要求：开发时同时记录过程，完善 doc 和 wiki）
+---
 
-每完成一个任务（提交代码的同一个 commit 里），必须同步产出过程记录，**代码和文档一起提交**：
+## 6. 常见任务操作手册
 
-- **开发日志** `docs/devlog/2026-12-24.md`（每天一个文件，追加式）：每条记录包含 时间、任务号、做了什么、关键决策/踩坑、验证方式与结果、对应 commit hash。每次唤醒结束时至少补一条。
-- **决策记录** `docs/DECISIONS.md`：每个自行拍板的设计/技术选择一行一条（背景 → 决定 → 理由 → 影响），陌生后来者可追溯。
-- **素材台账** `docs/ASSETS.md`：所有外部素材与字体的来源、作者、许可；自绘资源也列出生成脚本位置。
-- **Wiki** `docs/wiki/`（Markdown，随仓库提交）：
-  - `Home.md`（目录导航 + 项目一句话简介 + 当前版本与进度）
-  - `快速开始.md`（环境、启动方式、操作与快捷键）
-  - `用户手册.md`（主页、实验库、实验台、器材库、属性/步骤/记录、保存打开；随功能持续补充）
-  - `开发指南.md`（目录结构、分层约定、运行与 headless/截图验证命令、提交规范）
-  - `模块开发指南.md`（`LabModule` / 器材定义 / 实验预设 / Solver 接口；以物理模块为示例，写完 P1 后更新为真实接口）
-  - `常见问题.md`（导入失败、字体、截图权限、日志位置等）
-- **功能/路线图同步**：`README.md`、`docs/ARCHITECTURE.md` 的进度与路线图状态、`docs/REPORT-2026-12-24.md` 在阶段完成时更新；`docs/wiki/Home.md` 保持与代码一致。
-- 过程记录要写「为什么」和「验证结果」，不要粘贴大段代码或工具原始输出。
+### 6.1 新增一件器材（三件套）
 
-## 5. 素材获取规范（用户要求：优先找高质量现成素材）
+1. `tools/gen_svg_assets.py`：在对应板块函数里加自绘插画（SVG viewBox 160×160 左右，中心对齐器材中心），运行 `python tools/gen_svg_assets.py` → 输出 `assets/apparatus/<id>.svg`；然后 `--headless --import`。
+2. `modules/<板块>/<板块>_module.gd`：在器材数组加定义（`id / name / category / desc / icon / size / props`），并把 `id` 加进 `create_solver()` 的识别名单。
+3. `modules/<板块>/<板块>_solver.gd`：`_find_nodes()` 里缓存该节点、`_compute()` / `overlay_for()` 加分支（需要新图元才动 `apparatus_node.gd`，并且尽量做成通用图元）。
+4. 冒烟：在 `tools/smoke_<板块>.gd` 加 `_test_xxx()` 并把计数断言（器材数 / 左侧卡片数）改掉。
+5. 文档：`docs/ASSETS.md` 器材表；`README.md` 与 `docs/wiki/Home.md` 计数；`docs/DECISIONS.md` 若涉及取舍。
 
-1. 先看现有自绘 SVG 是否够用；追求更高质量时优先从 **CC0 / 免版权** 来源找实物风格的器材图（例如 Kenney、OpenGameArt、Wikimedia Commons、SVG Repo 等），也可查询 Godot Asset Library；用 `curl` / WebFetch 下载，注意体积与格式（SVG 可直接用，PNG 尽量透明底、分辨率 ≥ 512px）。
-2. **禁止**直接使用 NOBOOK / NB 实验室或其它商业软件的素材、截图、商标、UI 复刻；只做功能与体验层面的参考。
-3. 每个外部素材都必须写入 `docs/ASSETS.md`：文件名、来源 URL、作者、许可协议（必须允许教育/商业复用；不确定就不用）。字体同理（若引入外部字体需说明许可）。
-4. 下载失败/许可不明 → 直接回退到自绘 SVG，不要卡住。
-5. 新的自绘资源继续更新 `tools/gen_svg_assets.py` 以保持可复现。
+### 6.2 新增一个实验（五件套）
 
-## 6. 每次唤醒（新对话）的标准动作
+1. 模块 `experiments` 加实验定义（`id / title / chapter / difficulty / minutes / tags / summary / steps / layout`）。
+2. `step_checks()` 加该实验的分支：逐步返回 `{"done": bool, "hint": "..."}`；需要「看到过中间状态」就在求解器里加会话标记，并在 `_on_reset()` / `_on_start()` 清空。
+3. `demo_plan()` 加演示动作数组（能自动走到全部步骤达成）。
+4. `tools/smoke_<板块>.gd`：断言实验计数、步骤从 `k / n` 到 `n / n`、预览态只达成第 1 步、演示可走完。
+5. `tools/qa_shot.gd` 加截图场景（`SCENES` 列表 + 对应分支，必要时自建分支函数），并目检 `.godot/qa/<name>.png`。
 
-1. 读 `.workbuddy/memory/STATE.md`、`.workbuddy/memory/MEMORY.md`、`docs/HANDOFF.md`（本文档）与本日工作日志。
-2. 若 STATE 顶部为 `STATUS: FINISHED` 或 `STATUS: STOPPED`：什么都不做，直接简短说明后结束。
-3. 若存在 `LOCK_UNTIL` 晚于当前时间的运行中标记且未过期（< 25 分钟）：说明「上一轮仍在进行中」并退出，不并发写入。
-4. 把 `LOCK_UNTIL` 设为当前时间 + 25 分钟，写入开始时间；`git status` 看工作区是否干净（不干净先判断是否上一轮中断留下，验证后继续或提交）。
-5. 从 STATE.md 的「下一步」与本文档任务清单中选择**下一个未完成任务**，小步执行：实现 → 验证（headless / 截图）→ 更新 STATE.md（已完成、下一步、阻塞项、时间）→ **写过程记录**（`docs/devlog/2026-12-24.md` 追加、必要的 `docs/DECISIONS.md`/`docs/ASSETS.md`/`docs/wiki/`/README/ARCHITECTURE 更新）→ `git add -A && git commit`（代码与文档同一提交）。
-6. 单次运行内可连续完成多个任务；接近 18:00 或上下文/额度受限时，把当前半成品整理到可提交状态（或明确回滚未验证的坏改动），更新 STATE，再做收尾动作。
-7. 不向用户提问；不执行破坏性操作（不 `rm -rf` 个人目录、不 force push、不改 `.workbuddy` 之外的用户私有文件）。
-8. 所有权限阻塞、失败尝试都记入 `STATE.md` 的「阻塞/跳过」区，然后继续下一个可做的任务。
+### 6.3 新增一个板块
 
-## 7. 风险与注意
+1. 建 `modules/<id>/<id>_module.gd`（`class_name <Name>Module extends LabModule`）与 `<id>_solver.gd`（`class_name <Name>Solver extends LabSolver`）。
+2. 在 `AppState._register_builtin()` 注册；在 `AppState.APP_VERSION` 升版本。
+3. 主页 / 实验库对板块数量自适应（>3 两列、>4 三列，新增板块前先看 `home_page.gd` 的网格阈值逻辑）；模块图标用 `assets/icons/<name>.svg`（在 `gen_svg_assets.py` 的图标表里加）。
+4. 新建 `tools/smoke_<id>.gd|.tscn`（照抄 `smoke_acoustics` 最省事），并更新 `smoke_core.gd` 的模块 / 实验计数断言。
+5. 文档：README 板块表、ARCHITECTURE 实现备忘、DECISIONS、ASSETS、wiki 六页、devlog。
 
-- **桌面会话**：视觉截图依赖已登录且未锁屏的桌面会话；若截图失败，不要反复尝试超过 2 次，记录后改用 headless 冒烟验证继续开发。
-- **Godot 导入**：新资源或新 class_name 后先跑 `--import` 再运行/测试，否则 `class_name` 缓存可能缺失。
-- **GDScript 4.8 注意**：`@onready`、类型化数组、lambda 捕获循环变量、`Callable` 存进 Dictionary、`Theme.set_type_variation` 用法按 4.x 语法；避免 `await` 在 `_ready` 里漏写导致时序问题。
-- **中文渲染**：系统字体栈 `SystemFont` 在 Windows 上通常可用微软雅黑；若某处缺字，加 `"Microsoft YaHei"` 回退。
-- **保存路径**：`user://` 在 Windows 为 `%APPDATA%\Godot\app_userdata\ZPLab\`。
-- **时间**：定时任务只覆盖 08:00–18:00；18:00 之后不会再被唤醒，务必在最后一次运行完成收尾报告。
+### 6.4 叠加层 / 通用层改动
+
+- 新图元加在 `ChemLayer._draw_optics_mark()`（`optics_marks`）或 `_draw_*` 里，**只接受数据，不在模块里画**。
+- 改完必须把所有 9 个冒烟跑一遍（通用层回归）。
+- 修改 `ui/pages/*` 或 `lab/*` 后必须重拍受影响的截图并目检。
+
+### 6.5 发一个版本（每任务必做）
+
+1. 改 `app/core/app_state.gd` 的 `APP_VERSION`。
+2. 同步：`README.md`（进度段 + 版本列表 + 计数）、`docs/ARCHITECTURE.md`（版本 / 实现备忘 / 路线图 / 截图数）、`docs/ASSETS.md`（若加素材）、`docs/DECISIONS.md`（`D-0xx` 编号延续，当前到 D-056）、`docs/devlog/<日期>.md`（追加：时间 / 任务 / 做了什么 / 决策与踩坑 / 验证结果 / Commit）、`docs/wiki/` 六页（Home 版本与计数、快速开始、用户手册、开发指南、模块开发指南、常见问题）。
+3. `python tools/check_text.py` 必须 `OK`。
+4. 跑完整冒烟清单 + 新截图目检。
+5. `git add -A && git commit -m "feat(scope): …"`（代码与文档同一提交）；不要 amend / force push。
+
+### 6.6 验证与截图速查
+
+- 冒烟 9 个：`smoke_core / smoke_ui / smoke_sim / smoke_circuit / smoke_chem / smoke_optics / smoke_thermal / smoke_acoustics / smoke_teach`，场景在 `res://tools/<name>.tscn`，验收看结尾 `*_RESULT OK`。
+- 截图 35 张（`tools/qa_shot.gd` 的 `SCENES`）：`home / library / library_textbook / library_progress / lab / lab_select / lab_records / lab_run / lab_settings / lab_steps / lab_steps_chem / lab_chem / lab_chem_reagents / lab_circuit / lab_parallel / lab_open / lab_optics / lab_optics_records / lab_optics_virtual / lab_optics_measure / lab_optics_concave / lab_optics_mirror / lab_optics_reflection / lab_optics_reverse / lab_thermal / lab_thermal_melt / lab_thermal_compare / lab_thermal_ice / lab_thermal_bath / lab_acoustics / lab_acoustics_vacuum / lab_acoustics_records / lab_acoustics_echo / lab_acoustics_noise`。
+
+---
+
+## 7. 工程约定与红线
+
+1. **每个任务一次 commit**：`feat/fix/docs/chore(scope): 描述`，代码 + 过程文档同一个提交；不要积攒。
+2. **过程记录随代码走**：devlog（追加式）、DECISIONS（编号延续）、ASSETS（素材台账）、wiki 六页、README、ARCHITECTURE。
+3. **禁用商业素材**：禁止使用 NOBOOK / NB 实验室等商业软件的素材、截图、商标、UI 复刻；外部素材必须 CC0 / OFL / MIT 并登记在 `docs/ASSETS.md`；许可不明就回退自绘（目前全部为 `tools/gen_svg_assets.py` 自绘 SVG）。
+4. **不打包字体**：系统字体栈 `Microsoft YaHei UI → Microsoft YaHei → PingFang SC → Noto Sans CJK SC → WenQuanYi Micro Hei`。
+5. **不动 `.workbuddy/`**（gitignore，是项目记忆与 STATE）；**不提交 `.godot/`**。
+6. **不关 / 不重启用户的 Godot 编辑器**；CLI 新开进程跑。
+7. **不向用户等确认**（若回到无人值守模式）：自行决策并写入 DECISIONS，不卡死。
+8. **改中文文档 / 源码后必跑 `python tools/check_text.py`**：历史上多次出现非中文字符污染（孟加拉 / 乌克兰字符），靠巡检发现并重写。
+9. **`project.godot` 防噪声**：Godot 编辑器有时重排 `run/main_scene` 等格式，提交前用 `git diff project.godot` 看一下，无意义改动 `git checkout -- project.godot`。
+10. **通用层不写学科名词**：学科判定、公式、文案都在 `modules/`；通用层只认 `overlay` / `step_checks` / `demo_plan` 协议。新增内容优先「不改通用层」。
+11. **`LabPage` 无 `class_name`**：不要写 `is LabPage` / 类型标注 `LabPage`；用 `has_method()` 或直接 `Control`。
+12. **中文引号与书写**：文档用中文标点；代码 / 配置 / 命令里的引号用 ASCII 直引号。
+13. **别删 `.workbuddy`**；不要在个人目录做破坏性操作；不要 force push / amend。
+
+---
+
+## 8. 已知坑与经验（都是踩过的）
+
+| 现象 | 原因 / 处理 |
+| --- | --- |
+| 写入的中文里混入孟加拉 / 乌克兰字符 | 用 `python tools/check_text.py` 检出后逐处改写；改完再跑一次 |
+| `LabPage` 解析失败：`Could not resolve class "LabPage"` | `LabPage` 没有 `class_name`，别写 `is LabPage`；用 `has_method("_add_apparatus")` 之类 |
+| 冒烟脚本卡住不退出 | 以 `--script` 方式探测失败时不会退出；统一改用 `.tscn` 场景 + `--quit-after 200000`~`300000`，输出重定向到 `.godot/*.log` |
+| 冒烟提前结束、演示步骤没走完 | `--quit-after` 单位是**帧**；无头高速跑帧时 3600 帧会杀掉依赖真实计时的 `demo_plan`，给到 200000+ |
+| 截图读不清 / 被属性面板挡住 | 叠加层读数胶囊用 `pill_dy` 上移（`-36` / `-52` 视内容行数）；改完重拍目检 |
+| 器材互相遮挡 | 平面镜实验光屏放 30 cm 而不是 20 cm（20 cm 挡住虚像箭头）；隔音板放声级计右侧 `(205, 0)` |
+| 采样重复点导致「多组数据」误判 | 步骤判定按去重后的不同 x / 组合数（如 `_distinct_x` / `_distinct_points`），不要只数点数 |
+| 温度两条曲线同色 | 冰曲线用 `#0D9488`，水用 `#0284C7`；`series.more` 配 `legend` |
+| 熔化时固体看不见 | `ChemLayer._draw_vessel` 的 `solid` 分支按 `chem.melt` 同时画液相 + 缩小上浮的固体堆 |
+| 新 SVG 不生效 | 忘了 `python tools/gen_svg_assets.py` 后 `--import`，或忘了 import |
+| `project.godot` 出现莫名改动 | 编辑器保存导致；`git checkout -- project.godot` |
+| headless 截图失败 | 需要已登录且未锁屏的桌面会话；失败不重试超过 2 次，改 headless 冒烟验证并记录在 STATE |
+| 页面缓存数据不刷新 | 主页 / 实验库实例被缓存复用，刷新逻辑放 `on_shown()`；`main.gd` 路由切换时调用 |
+
+---
+
+## 9. 下一步路线（接手后从这里挑，建议按顺序）
+
+> 详细背景与示意落点见 `docs/REPORT-2026-12-24.md` §7 与 `STATE.md`「下一步」。
+
+| 优先级 | 任务 | 关键落点 | 验收 |
+| --- | --- | --- | --- |
+| 1 | **化学 · 酸碱中和滴定曲线** | `chemistry_module.gd` 加滴定管 / pH 计器材；`chemistry_solver.gd` 加中和当量模型（NaOH + HCl，pH 随滴加体积 S 曲线，指示剂变色区间与突跃）；`series()` 出 pH–体积曲线；新实验 5 步 + 演示；`smoke_chem` 扩断言 | 曲线突跃、指示剂变色、步骤判定、演示走完 |
+| 2 | **化学 · 更多反应与药品用量** | `reaction_engine.gd` 加 Na₂CO₃ + HCl、Zn + H₂SO₄；药品用量 / 过量判断 | 冒烟 + 现象动画正确 |
+| 3 | **P5 深化 · 报告分页与实验日期 / 教材目录上次实验标记 / 卡片一键继续** | `core/report_writer.gd`、`ui/pages/library_page.gd`、`ui/components/textbook_row.gd` | 导出报告 / 教材目录截图 |
+| 4 | **热学 · 比热容 / 热量计算题课型 & 水浴对比** | `thermal_module.gd` / `thermal_solver.gd`、新实验 | 冒烟 + 演示 |
+| 5 | **电学 · 故障综合探究 / 电功率测量 / 滑动变阻器** | `modules/physics/physics_module.gd`、`circuit_solver.gd`（改节点电压矩阵） | 冒烟 + 电路截图 |
+| 6 | **光学 · 光的折射与色散（水槽 / 玻璃砖 / 三棱镜）** | `optics_module.gd`、`optics_solver.gd`（新增折射分支，沿用 `rays / optics_marks`）；`gen_svg_assets.py` 新增插画 | 冒烟 + 截图 |
+| 7 | **工程化** | `tools/run_tests.sh`（批量跑 9 个冒烟）、截图对比回归、Windows 导出预设 | 一条命令全绿 |
+
+**开工前先读**：`docs/ARCHITECTURE.md`（架构与实现备忘）、`docs/DECISIONS.md`（D-054~D-056 是最近的设计）、`docs/REPORT-2026-12-24.md`（全貌）、`docs/wiki/模块开发指南.md`（新增模块 / 器材 / 实验的示例）。
+
+---
+
+## 10. 交接 Checklist
+
+- [x] 交接前 `main` 干净，代码基线 `c1fe186`；全部代码与文档已提交。
+- [x] 9 个冒烟最后一次全绿（`smoke_optics` 132 项、`smoke_acoustics` 115 项、`smoke_thermal` 88 项 …）；`check_text.py OK`。
+- [x] 截图 35 张在 `.godot/qa/`（不提交，运行 `qa_shot` 可重生成）。
+- [x] `tools/gen_svg_assets.py` 可一键重生成全部素材（46 图标 + 2 手柄 + 31 器材 + 2 品牌）。
+- [x] 文档同步到 `v0.16.0`；`docs/HANDOFF.md`（本文）与 `docs/REPORT-2026-12-24.md` 是入口。
+- [ ] 接手人：本地跑一遍 §2 的四条命令确认环境可用。
+- [ ] 接手人：选定 §9 的一个任务，按 §6.5 发版流程推进。
+
+---
+
+## 附录 A · 给下一位开发者的提示词（可直接复制）
+
+> 同一份提示词也单独存放在 [`docs/NEXT-DEV-PROMPT.md`](NEXT-DEV-PROMPT.md)（附带可选任务示例），方便直接复制。
+
+````text
+你是「扎啤实验室 ZPLab」的接手开发者。项目在 /path/to/ZPLab，Godot 4.8（GDScript，GL Compatibility），
+是一个对标 NOBOOK 的中学物理 / 化学 2D 虚拟仿真实验教学平台，目前 v0.16.0：5 个板块（物理 / 化学 / 光学 / 热学 / 声学）、
+25 个实验、38 个器材定义，架构为「通用层 app/core/lab/ui + 学科模块 modules/<id>」，全部素材自绘 SVG。
+
+开工前先读（按顺序）：
+1. docs/HANDOFF.md（交接总纲：现状、接口、常见任务操作、避坑、下一步）
+2. docs/REPORT-2026-12-24.md（当日全貌与后续建议）
+3. docs/ARCHITECTURE.md 与 docs/wiki/模块开发指南.md（架构与扩展方式）
+4. .workbuddy/memory/STATE.md 与 docs/DECISIONS.md 最后几条（D-054~D-056）
+
+工作约定（必须遵守）：
+- 每个任务完成后立即 git commit（feat/fix/docs/chore(scope): 描述），代码与文档同一个提交；不 amend、不 force push。
+- 每次提交前同步文档：docs/devlog/<日期>.md（追加）、docs/DECISIONS.md（编号延续）、docs/ASSETS.md（若新增素材）、
+  README.md、docs/ARCHITECTURE.md、docs/wiki/ 六页、docs/REPORT（阶段完成时）。
+- 改中文文档或源码后必跑 `python tools/check_text.py`，必须 OK（历史上有非中文字符污染）。
+- 提交前跑对应冒烟：`Godot_v4.8-stable_win64_console.exe --headless --path "/path/to/ZPLab" res://tools/smoke_<板块>.tscn --quit-after 300000`，
+  收尾看 `*_RESULT OK`；改动通用层（ui / lab / core / app）时 9 个冒烟全跑。
+- 需要看界面时用截图：`Godot_v4.8-stable_win64.exe --path "/path/to/ZPLab" -- --zp-shot=<name>`，输出 .godot/qa/<name>.png，
+  截图后用图片查看工具目检；新增截图场景加在 tools/qa_shot.gd。
+- 禁止使用 NB 实验室等商业素材；外部素材必须 CC0/OFL/MIT 并登记 docs/ASSETS.md，否则自绘（tools/gen_svg_assets.py 生成后 --import）。
+- 不要把学科公式 / 器材名写进通用层：判定、演示脚本、overlay 数据都在 modules/<id>/ 里完成；通用层只认协议。
+- 注意：ui/pages/lab_page.gd 的 LabPage 没有 class_name，不要写 is LabPage；不要提交 .godot/；不要动 .workbuddy/（项目记忆）
+  和用户已开着的 Godot 编辑器；project.godot 出现编辑器格式噪声就 git checkout -- project.godot 恢复。
+- 无人值守时不要向用户提问，自行决策并写入 docs/DECISIONS.md；遇到阻塞记录下来继续下一项可做的事。
+
+本次任务：<在这里填你的目标，例如「完成 §9 优先级 1：化学酸碱中和滴定曲线」或「速度推进 §9 全部任务」>。
+
+推进方式：先读 §6「常见任务操作手册」选对应配方（加器材三件套 / 加实验五件套 / 加板块 / 改通用层），
+实现 → 冒烟 → 截图目检 → 同步文档 → 改 app/core/app_state.gd 的 APP_VERSION → check_text → commit → 更新 STATE.md。
+完成后用中文简要汇报：改了什么、验证结果（冒烟项数 / 截图路径）、commit hash、下一步建议。
+````
+
+---
+
+## 附录 B · 本次交接的提交锚点
+
+- 最后功能提交：`d93256f`（v0.16.0 光学三期）
+- 收尾报告提交：`c1fe186`（`docs/REPORT-2026-12-24.md` + README 导航）
+- 当日完整提交历史：`git log --oneline --reverse`（27 个提交，v0.1.0 → v0.16.0）
+- 原 2026-12-24 无人值守任务书：`git show ba655f2:docs/HANDOFF.md`
