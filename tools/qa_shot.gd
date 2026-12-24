@@ -57,6 +57,10 @@ func RunIt() -> void:
 			Router.navigate("lab", {"module": "chemistry", "experiment": "neutralization_titration"})
 		"lab_chem_titration_curve":
 			Router.navigate("lab", {"module": "chemistry", "experiment": "neutralization_titration"})
+		"lab_chem_order":
+			Router.navigate("lab", {"module": "chemistry", "experiment": "na2co3_hcl_order"})
+		"lab_chem_hydrogen":
+			Router.navigate("lab", {"module": "chemistry", "experiment": "zn_h2so4_hydrogen"})
 		"lab_optics":
 			Router.navigate("lab", {"module": "optics", "experiment": "convex_lens_imaging"})
 		"lab_optics_virtual":
@@ -166,6 +170,50 @@ func RunIt() -> void:
 				tp.set("_right_tab", "records")
 				tp.call("_refresh_panel")
 				await _frames(20)
+	if (shot == "lab_chem_order" or shot == "lab_chem_hydrogen") and host != null and host.get_child_count() > 0:
+		# v0.18.0：用量与滴加顺序（两杯对照）/ 锌与稀硫酸制氢气（加热加快）
+		var op: Node = host.get_child(0)
+		var oc: LabCanvas = op.get("canvas")
+		if oc != null:
+			op.set("_left_mode", "reagents")
+			op.call("_refresh_left_mode")
+			op.call("_refresh_apparatus_grid")
+			if shot == "lab_chem_order":
+				var obs: Array = []
+				for n in oc.get_nodes():
+					if n.def_id == "beaker":
+						obs.append(n)
+				if obs.size() >= 2:
+					oc.select_node(obs[0])
+					op.call("_on_reagent_clicked", "hcl")
+					op.call("_on_reagent_clicked", "hcl")
+					oc.select_node(obs[1])
+					op.call("_on_reagent_clicked", "na2co3")
+				op.call("_toggle_run")
+				await get_tree().create_timer(0.9).timeout
+				if obs.size() >= 2:
+					oc.select_node(obs[0])
+				await _frames(12)
+			else:
+				var otube: ApparatusNode = null
+				var olamp: ApparatusNode = null
+				for n in oc.get_nodes():
+					if n.def_id == "test_tube":
+						otube = n
+					elif n.def_id == "alcohol_lamp":
+						olamp = n
+				if otube != null:
+					oc.select_node(otube)
+					op.call("_on_reagent_clicked", "zn")
+					op.call("_on_reagent_clicked", "h2so4")
+				if olamp != null:
+					op.call("_apply_prop", olamp, "lit", true)
+					oc.move_node_to(olamp, Vector2(-86, 36))
+				op.call("_toggle_run")
+				await get_tree().create_timer(1.2).timeout
+				if otube != null:
+					oc.select_node(otube)
+				await _frames(12)
 	if (shot == "lab_chem" or shot == "lab_chem_reagents" or shot == "lab_chem_records") and host != null and host.get_child_count() > 0:
 		var chem_page: Node = host.get_child(0)
 		var cc: LabCanvas = chem_page.get("canvas")

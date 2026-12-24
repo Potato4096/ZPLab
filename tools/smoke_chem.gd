@@ -21,23 +21,28 @@ func _make_node(def_id: String, props: Dictionary = {}) -> ApparatusNode:
 
 
 func _ready() -> void:
-	get_tree().create_timer(90.0).timeout.connect(func() -> void:
+	get_tree().create_timer(150.0).timeout.connect(func() -> void:
 		print("CHEM_RESULT FAIL: timeout")
 		get_tree().quit(1)
 	)
 	_mod = ChemistryModule.new()
 	_test_rules()
+	_test_oo()
 	_test_solver()
 	_test_titration()
+	_test_hydrogen_gas()
+	_test_order()
 	await _test_page_integration()
 	await _test_titration_page()
+	await _test_order_page()
+	await _test_hydrogen_page()
 	_finish()
 
 
 func _test_rules() -> void:
 	_check(_mod.status == "available" and _mod.is_available(), "化学板块状态为 available")
-	_check(_mod.reagents.size() == 8, "药品库 8 种药品")
-	_check(_mod.apparatus.size() == 8 and _mod.experiments.size() == 4, "8 件器材 / 4 个可运行实验")
+	_check(_mod.reagents.size() == 11, "药品库 11 种药品")
+	_check(_mod.apparatus.size() == 8 and _mod.experiments.size() == 6, "8 件器材 / 6 个可运行实验")
 	for e in _mod.experiments:
 		_check(not (e.get("layout", []) as Array).is_empty(), "实验「%s」带初始布局" % str(e.get("title", "")))
 
@@ -68,6 +73,134 @@ func _test_rules() -> void:
 	var r12: Dictionary = ReactionEngine.mix("hcl", "hcl")
 	_check(not r12.changed and str(r12.note).contains("已在"), "重复加入同种药品不变化")
 	_check(ReactionEngine.state_info("mix:cuso4+hcl").name.contains("硫酸铜溶液") and ReactionEngine.state_info("").name == "空容器", "状态名称解析正确")
+	# 参数化规则引擎：只靠 CATIONS / ANIONS 参数与通用规则推导新药品的反应（v0.18.0）
+	var z1: Dictionary = ReactionEngine.mix("zn", "h2so4")
+	var z1_info: Dictionary = ReactionEngine.state_info(str(z1.state))
+	_check(str(z1.state) == "h2so4_zn" and str(z1.effect) == "bubbles" and str(z1_info.get("gas_name", "")) == "H₂"
+		and str(z1.note).contains("Zn + H₂SO₄ → ZnSO₄ + H₂↑") and absf(float(z1_info.get("gas_rate", 0.0)) - 2.8) < 0.001,
+		"锌 + 稀硫酸 → 自动推导 H₂（Zn + H₂SO₄ → ZnSO₄ + H₂↑，速率 2.8）")
+	_check(str(ReactionEngine.mix("h2so4", "zn").state) == "h2so4_zn", "锌 + 稀硫酸与滴加顺序无关")
+	var z2: Dictionary = ReactionEngine.mix("zn", "hcl")
+	_check(str(z2.state) == "hcl_zn" and str(z2.effect) == "bubbles" and str(z2.note).contains("Zn + 2HCl → ZnCl₂ + H₂↑"),
+		"锌 + 稀盐酸 → 自动配平 Zn + 2HCl → ZnCl₂ + H₂↑")
+	var z3: Dictionary = ReactionEngine.mix("fe", "h2so4")
+	var z3_info: Dictionary = ReactionEngine.state_info(str(z3.state))
+	_check(str(z3.state) == "fe_h2so4" and str(z3.effect) == "bubbles" and str(z3.note).contains("Fe + H₂SO₄ → FeSO₄ + H₂↑")
+		and absf(float(z3_info.get("gas_rate", 0.0)) - 1.2) < 0.001 and (z3_info.color as Color) == Color("#86EFAC"),
+		"铁 + 稀硫酸 → FeSO₄ + H₂↑（速率 1.2，溶液浅绿色）")
+	var z4: Dictionary = ReactionEngine.mix("zn", "cuso4")
+	var z4_info: Dictionary = ReactionEngine.state_info(str(z4.state))
+	_check(str(z4.state) == "cuso4_zn" and str(z4.effect) == "copper" and str(z4.note).contains("Zn + CuSO₄ → ZnSO₄ + Cu")
+		and (z4_info.color as Color) == Color("#E0F2FE") and (z4_info.precip_color as Color) == Color("#B45309"),
+		"锌 + 硫酸铜 → 置换析出铜（溶液褪为无色，析出红色铜）")
+	var z5: Dictionary = ReactionEngine.mix("zn", "naoh")
+	_check(str(z5.state).begins_with("mix:") and str(z5.effect) == "", "锌 + 氢氧化钠不反应（金属 + 碱不满足规则）")
+	var z6: Dictionary = ReactionEngine.mix("h2so4", "naoh")
+	_check(str(z6.state) == "h2so4_naoh" and str(z6.note).contains("H₂SO₄ + 2NaOH → Na₂SO₄ + 2H₂O"), "稀硫酸 + 氢氧化钠 → H₂SO₄ + 2NaOH → Na₂SO₄ + 2H₂O")
+	var z7: Dictionary = ReactionEngine.mix("h2so4", "caco3")
+	var z7_info: Dictionary = ReactionEngine.state_info(str(z7.state))
+	_check(str(z7.state) == "caco3_h2so4" and str(z7.effect) == "bubbles" and str(z7.note).contains("CaCO₃ + H₂SO₄ → CaSO₄ + H₂O + CO₂↑")
+		and str(z7.note).contains("微溶") and absf(float(z7_info.get("gas_rate", 0.0)) - 1.56) < 0.001,
+		"碳酸钙 + 稀硫酸 → 冒气泡但硫酸钙微溶钝化（速率 ×0.65 = 1.56）")
+	_check(str(ReactionEngine.mix("h2so4", "litmus").state) == "h2so4_litmus"
+		and ReactionEngine.state_info("h2so4_litmus").color == Color("#EF4444"), "稀硫酸 + 石蕊 → 变红")
+	var hp: Dictionary = ReactionEngine.mix("h2so4", "phenolphthalein")
+	var hp_info: Dictionary = ReactionEngine.state_info(str(hp.state))
+	_check(str(hp_info.get("name", "")) == "酚酞遇酸不变色" and (hp_info.get("color", Color.BLACK) as Color) == Color("#F8FAFC")
+		and ReactionEngine.state_info("h2so4_phen").color == Color("#F8FAFC"),
+		"稀硫酸 + 酚酞 → 不变色（同一规则自动推广到任意酸）")
+	# 用量与滴加顺序：碳酸钠溶液逐滴加盐酸先无明显现象（NaHCO₃），过量才放出 CO₂；反滴立即产生气泡
+	var o1: Dictionary = ReactionEngine.mix("na2co3", "hcl")
+	var o1_info: Dictionary = ReactionEngine.state_info(str(o1.state))
+	_check(str(o1.state) == "hcl_na2co3_1" and str(o1.effect) == "" and absf(float(o1_info.get("gas_rate", 0.0))) < 0.001
+		and str(o1.note).contains("Na₂CO₃ + HCl → NaHCO₃ + NaCl") and str(o1.note).contains("无明显现象"),
+		"碳酸钠 + 少量盐酸 → 碳酸氢钠中间体（无明显现象、不产气）")
+	var o2: Dictionary = ReactionEngine.mix(str(o1.state), "hcl")
+	var o2_info: Dictionary = ReactionEngine.state_info(str(o2.state))
+	_check(str(o2.state) == "hcl_na2co3" and str(o2.effect) == "bubbles" and str(o2_info.get("gas_name", "")) == "CO₂"
+		and str(o2.note).contains("Na₂CO₃ + 2HCl → 2NaCl + H₂O + CO₂↑") and str(o2.note).contains("过量"),
+		"继续加盐酸至过量 → 产生 CO₂（Na₂CO₃ + 2HCl → 2NaCl + H₂O + CO₂↑）")
+	var o3: Dictionary = ReactionEngine.mix("hcl", "na2co3")
+	_check(str(o3.state) == "hcl_na2co3" and str(o3.effect) == "bubbles" and bool(o3.changed),
+		"反滴：碳酸钠溶液滴入稀盐酸 → 立即产生气泡（同一净反应 hcl_na2co3）")
+	var o4: Dictionary = ReactionEngine.mix("na2co3", "h2so4")
+	var o4_info: Dictionary = ReactionEngine.state_info(str(o4.state))
+	_check(str(o4.state) == "h2so4_na2co3_1" and str(o4.effect) == "" and str(o4.note).contains("Na₂CO₃ + H₂SO₄ → NaHCO₃ + NaHSO₄"),
+		"碳酸钠 + 少量稀硫酸 → NaHCO₃ + NaHSO₄（规则自动推广到二元酸）")
+	var o5: Dictionary = ReactionEngine.mix(str(o4.state), "h2so4")
+	_check(str(o5.state) == "h2so4_na2co3" and str(o5.effect) == "bubbles" and str(o5.note).contains("Na₂SO₄ + H₂O + CO₂↑"),
+		"继续加稀硫酸至过量 → Na₂CO₃ + H₂SO₄ → Na₂SO₄ + H₂O + CO₂↑")
+	var o6: Dictionary = ReactionEngine.mix("na2co3", "phenolphthalein")
+	_check(str(o6.state) == "na2co3_phenolphthalein" and str(o6.note).contains("酚酞遇碱变红")
+		and ReactionEngine.state_info(str(o6.state)).color == Color("#F472B6"),
+		"碳酸钠溶液显碱性（参数 nature=base）→ 酚酞遇碱变红")
+	var o7: Dictionary = ReactionEngine.mix("na2co3", "cuso4")
+	var o7_info: Dictionary = ReactionEngine.state_info(str(o7.state))
+	_check(str(o7.state) == "cuso4_na2co3" and str(o7.effect) == "precipitate"
+		and (o7_info.precip_color as Color) == Color("#2563EB") and str(o7.note).contains("Na₂CO₃ + CuSO₄ → Na₂SO₄ + CuCO₃↓"),
+		"碳酸钠 + 硫酸铜 → 蓝色碳酸铜沉淀（Na₂CO₃ + CuSO₄ → Na₂SO₄ + CuCO₃↓）")
+	_check(str(ReactionEngine.state_info("naoh_phen").name) == "酚酞遇碱变红"
+		and ReactionEngine.state_info("naoh_cuso4").color == Color("#E0F2FE"),
+		"历史状态 id（naoh_phen / naoh_cuso4）在新引擎下解析一致")
+
+
+func _test_oo() -> void:
+	# 独立试剂类：试剂是对象而非字典表，自身带现实属性
+	var hcl := ChemLibrary.get_reagent("hcl")
+	var naoh := ChemLibrary.get_reagent("naoh")
+	var cuso4 := ChemLibrary.get_reagent("cuso4")
+	var zn := ChemLibrary.get_reagent("zn")
+	var caco3 := ChemLibrary.get_reagent("caco3")
+	var na2co3 := ChemLibrary.get_reagent("na2co3")
+	var litmus := ChemLibrary.get_reagent("litmus")
+	var water := ChemLibrary.get_reagent("water")
+	_check(hcl is ChemAcid and naoh is ChemBase and cuso4 is ChemSalt and zn is ChemMetal
+		and caco3 is ChemSalt and na2co3 is ChemSalt and litmus is ChemIndicator and water is ChemWater,
+		"药品是独立类的对象（ChemAcid / ChemBase / ChemSalt / ChemMetal / ChemIndicator / ChemWater）")
+	_check(hcl.cation() != null and hcl.cation().symbol == "H⁺" and hcl.anion().key == "cl"
+		and (cuso4 as ChemSalt).cation().symbol == "Cu²⁺" and (cuso4 as ChemSalt).anion().key == "so4",
+		"酸 / 盐对象自带离子组成（HCl → H⁺ + Cl⁻，CuSO₄ → Cu²⁺ + SO₄²⁻）")
+	_check(zn.cation().activity > hcl.cation().activity and hcl.cation().activity == 2.0,
+		"金属活动性写在离子参数里（H 为基准 2.0，Zn 更活泼）")
+	_check(na2co3.nature() == "base" and cuso4.nature() == "neutral" and caco3.is_soluble() == false
+		and na2co3.is_soluble() == true,
+		"盐溶液的酸碱性 / 溶解性由离子与水解规则得出（Na₂CO₃ 显碱性、CuSO₄ 中性、CaCO₃ 不溶）")
+	# 动态推导：只填参数的新试剂（K₂CO₃ 溶液 / 稀硝酸 / CuCl₂ / CaCl₂），不写任何反应对
+	var k2co3 := ChemSalt.new({"id": "k2co3", "name": "碳酸钾溶液", "formula": "K₂CO₃",
+		"cation": "k", "anion": "co3", "soluble": true, "gas_rate": 3.0})
+	var hno3 := ChemAcid.new({"id": "hno3", "name": "稀硝酸", "formula": "HNO₃", "anion": "no3"})
+	var rxn1: ChemReaction = ChemRules.acid_and_base(hno3, naoh)
+	_check(rxn1 != null and rxn1.equation == "HNO₃ + NaOH → NaNO₃ + H₂O" and rxn1.kind == "neutral",
+		"新酸（HNO₃）+ 氢氧化钠按中和规则自动配平：HNO₃ + NaOH → NaNO₃ + H₂O")
+	var rxn2: ChemReaction = ChemRules.metal_and_acid(zn, hno3)
+	_check(rxn2 != null and rxn2.equation == "Zn + 2HNO₃ → Zn(NO₃)₂ + H₂↑" and rxn2.gas_name == "H₂"
+		and absf(rxn2.gas_rate - 2.8) < 0.001,
+		"同一金属与从未定义过的新酸自动生成盐与 H₂：Zn + 2HNO₃ → Zn(NO₃)₂ + H₂↑")
+	var rxn3: ChemReaction = ChemRules.carbonate_and_acid(k2co3, hno3, 1)
+	_check(rxn3 != null and rxn3.kind == "stage1" and rxn3.effect == ""
+		and rxn3.equation == "K₂CO₃ + HNO₃ → KHCO₃ + KNO₃",
+		"新碳酸盐 + 少量新酸 → 碳酸氢盐中间体：K₂CO₃ + HNO₃ → KHCO₃ + KNO₃（无气泡）")
+	var rxn4: ChemReaction = ChemRules.carbonate_and_acid(k2co3, hno3, 0)
+	_check(rxn4 != null and rxn4.effect == "bubbles" and rxn4.gas_name == "CO₂"
+		and rxn4.equation == "K₂CO₃ + 2HNO₃ → 2KNO₃ + H₂O + CO₂↑",
+		"新碳酸盐 + 足量新酸自动生成 CO₂：K₂CO₃ + 2HNO₃ → 2KNO₃ + H₂O + CO₂↑")
+	var cucl2 := ChemSalt.new({"id": "cucl2", "name": "氯化铜溶液", "formula": "CuCl₂",
+		"cation": "cu", "anion": "cl", "soluble": true})
+	var rxn5: ChemReaction = ChemRules.base_and_salt(naoh, cucl2)
+	_check(rxn5 != null and rxn5.effect == "precipitate" and rxn5.name == "蓝色絮状沉淀"
+		and rxn5.equation == "2NaOH + CuCl₂ → 2NaCl + Cu(OH)₂↓",
+		"新盐（CuCl₂）+ 碱按溶解性表自动生成 Cu(OH)₂ 蓝色沉淀并配平")
+	var cacl2 := ChemSalt.new({"id": "cacl2", "name": "氯化钙溶液", "formula": "CaCl₂",
+		"cation": "ca", "anion": "cl", "soluble": true})
+	var rxn6: ChemReaction = ChemRules.carbonate_and_salt(na2co3, cacl2)
+	_check(rxn6 != null and rxn6.effect == "precipitate" and rxn6.precip_color == Color("#F8FAFC")
+		and rxn6.equation == "Na₂CO₃ + CaCl₂ → 2NaCl + CaCO₃↓",
+		"新盐（CaCl₂）+ 碳酸钠按溶解性表自动生成 CaCO₃ 白色沉淀")
+	var rxn7: ChemReaction = ChemRules.metal_and_salt(zn, cuso4)
+	_check(rxn7 != null and rxn7.equation == "Zn + CuSO₄ → ZnSO₄ + Cu" and rxn7.effect == "copper",
+		"置换规则按活动性自动判断：Zn + CuSO₄ → ZnSO₄ + Cu")
+	_check(ChemRules.nature_of([k2co3]) == "base" and ChemRules.nature_of([naoh, hcl]) == "neutral",
+		"共存体系酸碱性由各试剂性质叠加判断（K₂CO₃ 显碱性、酸与碱共存视为中和）")
 
 
 func _test_solver() -> void:
@@ -224,6 +357,114 @@ func _test_titration() -> void:
 	_check(_all_done(c4), "滴定实验 5 / 5 步全部自动达成")
 
 
+func _test_hydrogen_gas() -> void:
+	var tube := _make_node("test_tube", {"content": "h2so4_zn"})
+	var lamp := _make_node("alcohol_lamp", {"lit": true})
+	var therm := _make_node("thermometer", {})
+	lamp.position = Vector2(-90, 40)
+	therm.position = Vector2(100, 0)
+	var nodes := [tube, lamp, therm]
+	var exp: Dictionary = _mod.find_experiment("zn_h2so4_hydrogen")
+	_check(not exp.is_empty() and (exp.get("steps", []) as Array).size() == 4 and (exp.get("layout", []) as Array).size() == 3,
+		"锌与稀硫酸实验 4 步 / 3 件器材布局")
+	if exp.is_empty():
+		return
+	var s: ChemistrySolver = _mod.create_solver(exp, nodes) as ChemistrySolver
+	_check(s != null, "化学模块为锌与稀硫酸实验创建 ChemistrySolver")
+	if s == null:
+		return
+	s.setup(_mod, exp, nodes)
+	var ov: Dictionary = s.overlay_for(tube)
+	_check(str(ov.get("readout", "")).contains("冒气泡") and str(ov.get("readout", "")).contains("H₂")
+		and str(ov.get("chem", {}).get("effect", "")) == "bubbles", "锌与稀硫酸叠加层：冒气泡 · H₂")
+	_check(str(ov.get("warning", "")).contains("加热"), "稀硫酸与锌加热时提示加热中")
+	s.start()
+	for i in 20:
+		s.step(0.05)
+	var gas_val := -1.0
+	var has_co2 := false
+	for r in s.readings():
+		if str(r.get("item", "")) == "生成 H₂ 体积":
+			gas_val = float(r.get("value", 0.0))
+		if str(r.get("item", "")).contains("CO₂"):
+			has_co2 = true
+	_check(absf(gas_val - 5.04) < 0.05 and not has_co2,
+		"加热 1 s 生成 H₂ ≈ 5.04 mL（2.8 × 1.8），不出现 CO₂ 读数（实际 %.2f）" % gas_val)
+	var ser: Dictionary = s.series()
+	_check((ser.get("points", []) as Array).size() >= 2 and str(ser.get("unit", "")) == "℃", "锌与稀硫酸实验仍有温度–时间曲线")
+
+
+func _test_order() -> void:
+	var b0 := _make_node("beaker", {"content": "na2co3"})
+	var b1 := _make_node("beaker", {"content": "hcl"})
+	b0.position = Vector2(-140, 40)
+	b1.position = Vector2(70, 40)
+	var nodes := [b0, b1]
+	var exp: Dictionary = _mod.find_experiment("na2co3_hcl_order")
+	_check(not exp.is_empty() and (exp.get("steps", []) as Array).size() == 5 and (exp.get("layout", []) as Array).size() == 2,
+		"碳酸钠用量与滴加顺序实验 5 步 / 2 只烧杯布局")
+	if exp.is_empty():
+		return
+	var s: ChemistrySolver = _mod.create_solver(exp, nodes) as ChemistrySolver
+	_check(s != null, "化学模块为用量与顺序实验创建 ChemistrySolver")
+	if s == null:
+		return
+	s.setup(_mod, exp, nodes)
+	var ctx := {"nodes": nodes, "solver": s, "readings": s.readings(), "left_mode": "reagents"}
+	var c0: Array = _mod.step_checks(exp, ctx)
+	_check(_count_done(c0) == 0, "用量与顺序实验初始 0 / 5 步达成")
+	# 左烧杯：碳酸钠溶液 + 少量稀盐酸 → 无明显现象中间体
+	var m1: Dictionary = _mod.mix_content("na2co3", "hcl")
+	b0.set_prop("content", str(m1.state))
+	var ov1: Dictionary = s.overlay_for(b0)
+	_check(str(m1.state) == "hcl_na2co3_1" and str(ov1.get("readout", "")).contains("无明显现象")
+		and str(ov1.get("chem", {}).get("effect", "")) == "", "加少量稀盐酸：无明显现象，不冒气泡")
+	var c1: Array = _mod.step_checks(exp, ctx)
+	_check(bool(c1[0].get("done", false)) and not bool(c1[1].get("done", false)) and not bool(c1[2].get("done", false)),
+		"盐酸不足：第 1 步达成，过量产气与反滴未达成")
+	# 继续加稀盐酸至过量 → 冒气泡
+	var m2: Dictionary = _mod.mix_content(str(m1.state), "hcl")
+	b0.set_prop("content", str(m2.state))
+	var ov2: Dictionary = s.overlay_for(b0)
+	_check(str(m2.state) == "hcl_na2co3" and str(ov2.get("readout", "")).contains("冒气泡")
+		and str(ov2.get("chem", {}).get("effect", "")) == "bubbles", "继续加稀盐酸至过量：产生大量气泡（CO₂）")
+	var c2: Array = _mod.step_checks(exp, ctx)
+	_check(bool(c2[1].get("done", false)) and not bool(c2[2].get("done", false)) and not bool(c2[3].get("done", false)),
+		"盐酸过量：第 2 步达成，反滴与运行记录未达成")
+	# 右烧杯：稀盐酸 + 碳酸钠溶液 → 反滴立即冒气泡
+	var m3: Dictionary = _mod.mix_content("hcl", "na2co3")
+	b1.set_prop("content", str(m3.state))
+	var ov3: Dictionary = s.overlay_for(b1)
+	_check(str(m3.state) == "hcl_na2co3" and str(m3.effect) == "bubbles"
+		and str(ov3.get("readout", "")).contains("冒气泡"), "反滴：碳酸钠溶液滴入稀盐酸立即产生气泡")
+	var c3: Array = _mod.step_checks(exp, ctx)
+	_check(bool(c3[2].get("done", false)) and not bool(c3[3].get("done", false)), "反滴后第 3 步达成，待运行记录")
+	# 运行 → 记录生成 CO₂ 体积
+	s.start()
+	for i in 20:
+		s.step(0.05)
+	ctx["readings"] = s.readings()
+	var has_gas := false
+	for r in s.readings():
+		if str(r.get("item", "")) == "生成 CO₂ 体积" and float(r.get("value", 0.0)) > 0.0:
+			has_gas = true
+	_check(has_gas, "运行后记录「生成 CO₂ 体积」")
+	var c4: Array = _mod.step_checks(exp, ctx)
+	_check(_count_done(c4) == 4 and not bool(c4[4].get("done", false)) and str(c4[4].get("hint", "")).contains("手动"),
+		"运行记录后 4 / 5 自动达成，方程式书写保持手动")
+	var osum: Dictionary = s.order_summary()
+	_check(bool(osum.get("saw_low_acid", false)) and bool(osum.get("saw_excess_co2", false)) and bool(osum.get("saw_reverse_drop", false)),
+		"求解器记录完整迁移历史（少量酸 → 过量 CO₂ → 反滴）")
+
+
+func _count_done(arr: Array) -> int:
+	var c := 0
+	for a in arr:
+		if bool(a.get("done", false)):
+			c += 1
+	return c
+
+
 func _all_done(arr: Array) -> bool:
 	if arr.size() < 5:
 		return false
@@ -268,7 +509,7 @@ func _test_page_integration() -> void:
 	(btns["reagents"] as Button).pressed.emit()
 	await get_tree().process_frame
 	var grid: GridContainer = lab.get("_apparatus_grid")
-	_check(grid != null and grid.get_child_count() == 8 and grid.get_child(0) is ReagentCard, "药品页签显示 8 张药品卡片")
+	_check(grid != null and grid.get_child_count() == 11 and grid.get_child(0) is ReagentCard, "药品页签显示 11 张药品卡片")
 	# 未选中容器时点击药品只提示
 	canvas.select_node(null)
 	lab.call("_on_reagent_clicked", "hcl")
@@ -447,6 +688,158 @@ func _test_titration_page() -> void:
 	_check(str(beaker.solver_overlay.get("readout", "")).contains("酚酞褪色") and str(beaker.solver_overlay.get("readout", "")).contains("酸性"),
 		"演示结束烧杯为酚酞褪色 · 酸性")
 	_check(str(burette.solver_overlay.get("readout", "")) == "已滴加 21.0 mL", "演示结束滴定管读数 已滴加 21.0 mL")
+
+
+func _test_order_page() -> void:
+	var packed: PackedScene = load("res://app/main.tscn")
+	var app: Control = packed.instantiate()
+	add_child(app)
+	await get_tree().process_frame
+	await get_tree().process_frame
+	Router.navigate("lab", {"module": "chemistry", "experiment": "na2co3_hcl_order"})
+	await get_tree().process_frame
+	await get_tree().process_frame
+	var host: Control = app.get_node("PageHost")
+	var page: Node = host.get_child(0)
+	var canvas: LabCanvas = page.get("canvas")
+	_check(canvas != null and canvas.get_nodes().size() == 2, "用量与顺序实验台载入 2 只烧杯（碳酸钠溶液 / 稀盐酸）")
+	if canvas == null:
+		return
+	var beakers: Array = []
+	for n in canvas.get_nodes():
+		if n.def_id == "beaker":
+			beakers.append(n)
+	_check(beakers.size() == 2 and str(beakers[0].get_prop("content", "")) == "na2co3" and str(beakers[1].get_prop("content", "")) == "hcl",
+		"初始左杯碳酸钠溶液、右杯稀盐酸")
+	if beakers.size() < 2:
+		return
+	_check(str(beakers[0].solver_overlay.get("readout", "")).contains("碳酸钠溶液"), "预览：左杯显示碳酸钠溶液")
+	# 手动操作左杯：第一次加盐酸无明显现象，第二次冒气泡
+	page.set("_left_mode", "reagents")
+	page.call("_refresh_left_mode")
+	page.call("_refresh_apparatus_grid")
+	canvas.select_node(beakers[0])
+	page.call("_on_reagent_clicked", "hcl")
+	await get_tree().process_frame
+	_check(str(beakers[0].get_prop("content", "")) == "hcl_na2co3_1" and str(beakers[0].solver_overlay.get("readout", "")).contains("无明显现象"),
+		"左杯第 1 次加盐酸：状态 hcl_na2co3_1 且读数无明显现象")
+	page.call("_on_reagent_clicked", "hcl")
+	await get_tree().process_frame
+	_check(str(beakers[0].get_prop("content", "")) == "hcl_na2co3" and str(beakers[0].solver_overlay.get("readout", "")).contains("冒气泡"),
+		"左杯第 2 次加盐酸：状态 hcl_na2co3 且冒气泡")
+	# 撤销 / 重做保持用量步骤
+	page.call("_do_undo")
+	await get_tree().process_frame
+	_check(str(beakers[0].get_prop("content", "")) == "hcl_na2co3_1", "撤销后回到无明显现象中间体")
+	page.call("_do_redo")
+	await get_tree().process_frame
+	_check(str(beakers[0].get_prop("content", "")) == "hcl_na2co3", "重做后回到盐酸过量状态")
+	# 一键演示：自动走完 4 / 5 自动步骤，方程式步骤保持手动
+	page.call("_toggle_demo")
+	var waited := 0.0
+	while bool(page.get("_demo_active")) and waited < 45.0:
+		await get_tree().create_timer(0.25).timeout
+		waited += 0.25
+	_check(not bool(page.get("_demo_active")), "用量与顺序一键演示自动播放完毕（%.1f s）" % waited)
+	page.call("_eval_steps")
+	var auto: Array = page.get("_auto_steps")
+	_check(auto.size() == 5 and _count_done(auto) == 4 and not bool(auto[4].get("done", false)),
+		"演示完成后 4 / 5 自动判定达成，方程式书写为手动")
+	_check(not bool(page.get("_running")), "演示结束时已自动暂停模拟")
+	var b0: ApparatusNode = null
+	var b1: ApparatusNode = null
+	for n in canvas.get_nodes():
+		if n.def_id == "beaker":
+			if b0 == null:
+				b0 = n
+			else:
+				b1 = n
+	if b0 == null or b1 == null:
+		_check(false, "演示后重新取得两只烧杯节点")
+		return
+	_check(str(b0.get_prop("content", "")) == "hcl_na2co3" and str(b1.get_prop("content", "")) == "hcl_na2co3",
+		"演示结束左杯（先少量后过量）与右杯（反滴）均为 hcl_na2co3")
+	_check(str(b0.solver_overlay.get("readout", "")).contains("冒气泡") and str(b1.solver_overlay.get("readout", "")).contains("冒气泡"),
+		"演示结束两只烧杯读数均为冒气泡 · CO₂")
+	var solver: ChemistrySolver = page.get("solver") as ChemistrySolver
+	if solver != null:
+		var has_co2 := false
+		for r in solver.readings():
+			if str(r.get("item", "")) == "生成 CO₂ 体积":
+				has_co2 = true
+		_check(has_co2, "演示运行记录生成 CO₂ 体积")
+
+
+func _test_hydrogen_page() -> void:
+	var packed: PackedScene = load("res://app/main.tscn")
+	var app: Control = packed.instantiate()
+	add_child(app)
+	await get_tree().process_frame
+	await get_tree().process_frame
+	Router.navigate("lab", {"module": "chemistry", "experiment": "zn_h2so4_hydrogen"})
+	await get_tree().process_frame
+	await get_tree().process_frame
+	var host: Control = app.get_node("PageHost")
+	var page: Node = host.get_child(0)
+	var canvas: LabCanvas = page.get("canvas")
+	_check(canvas != null and canvas.get_nodes().size() == 3, "锌与稀硫酸实验台载入 3 件器材（试管 / 酒精灯 / 温度计）")
+	if canvas == null:
+		return
+	var tube: ApparatusNode = null
+	var lamp: ApparatusNode = null
+	for n in canvas.get_nodes():
+		if n.def_id == "test_tube":
+			tube = n
+		elif n.def_id == "alcohol_lamp":
+			lamp = n
+	if tube == null or lamp == null:
+		_check(false, "找到试管与酒精灯")
+		return
+	page.set("_left_mode", "reagents")
+	page.call("_refresh_left_mode")
+	page.call("_refresh_apparatus_grid")
+	canvas.select_node(tube)
+	page.call("_on_reagent_clicked", "zn")
+	await get_tree().process_frame
+	_check(str(tube.get_prop("content", "")) == "zn" and str(tube.solver_overlay.get("chem", {}).get("effect", "")) == "metal",
+		"试管加入锌粒：显示金属固体")
+	page.call("_on_reagent_clicked", "h2so4")
+	await get_tree().process_frame
+	_check(str(tube.get_prop("content", "")) == "h2so4_zn" and str(tube.solver_overlay.get("readout", "")).contains("H₂")
+		and str(tube.solver_overlay.get("chem", {}).get("effect", "")) == "bubbles", "加稀硫酸后预览冒气泡 · H₂")
+	page.call("_toggle_demo")
+	var waited := 0.0
+	while bool(page.get("_demo_active")) and waited < 35.0:
+		await get_tree().create_timer(0.25).timeout
+		waited += 0.25
+	_check(not bool(page.get("_demo_active")), "锌与稀硫酸一键演示自动播放完毕（%.1f s）" % waited)
+	page.call("_eval_steps")
+	var auto: Array = page.get("_auto_steps")
+	_check(auto.size() == 4 and _count_done(auto) == 4, "演示完成后 4 / 4 步自动判定达成")
+	_check(not bool(page.get("_running")), "演示结束时已自动暂停模拟")
+	tube = null
+	lamp = null
+	for n in canvas.get_nodes():
+		if n.def_id == "test_tube":
+			tube = n
+		elif n.def_id == "alcohol_lamp":
+			lamp = n
+	if tube == null or lamp == null:
+		_check(false, "演示后重新取得试管与酒精灯节点")
+		return
+	_check(str(tube.get_prop("content", "")) == "h2so4_zn" and str(tube.solver_overlay.get("readout", "")).contains("H₂"),
+		"演示结束试管为锌与稀硫酸（冒气泡 · H₂）")
+	_check(bool(lamp.get_prop("lit", false)) and lamp.position.distance_to(tube.position) <= 240.0, "演示结束酒精灯已点燃并靠近试管")
+	var solver: ChemistrySolver = page.get("solver") as ChemistrySolver
+	if solver != null:
+		var has_h2 := false
+		var has_co2 := false
+		for r in solver.readings():
+			if str(r.get("item", "")) == "生成 H₂ 体积":
+				has_h2 = true
+			if str(r.get("item", "")).contains("CO₂"):
+				has_co2 = true
+		_check(has_h2 and not has_co2, "演示运行记录生成 H₂ 体积且不出现 CO₂ 读数")
 
 
 func _finish() -> void:

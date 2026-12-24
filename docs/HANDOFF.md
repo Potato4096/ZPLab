@@ -1,6 +1,7 @@
 # 扎啤实验室 ZPLab · 开发者交接文档
 
-> **交接时间**：2026-12-24 19:15 ｜ **交接时版本**：`v0.16.0` ｜ **当前版本**：`v0.17.0`（接手后已完成 §9 第 1 项「化学 · 酸碱中和滴定曲线」，见 `docs/DECISIONS.md` D-057 ~ D-060）｜ **交接时代码基线**：`c1fe186`（最新提交见 `git log -1`）
+> **交接时间**：2026-12-24 19:15 ｜ **交接时版本**：`v0.16.0` ｜ **当前版本**：`v0.18.0`（接手后已完成 §9 第 1 项「化学 · 酸碱中和滴定曲线」v0.17.0，以及「化学引擎对象化 + 用量 / 滴加顺序 / 制氢气」v0.18.0，见 `docs/DECISIONS.md` D-057 ~ D-064）｜ **交接时代码基线**：`c1fe186`（最新提交见 `git log -1`）
+> **⚠️ 核心设计原则（2026-12-24 用户明确）**：所有试剂、溶液与物品都做成**独立的类**并携带现实属性，现象与反应由通用规则动态推导并配平，**不写「A 与 B 反应」这类成对定义**；新增药品只需填参数（见下方「化学 | chemistry」行与 `docs/wiki/模块开发指南.md`「化学板块的数据字段与对象模型」）。
 > **上一任**：2026-12-24 无人值守开发（08:00–19:00，27 个功能提交）
 > **交接对象**：接手的下一位开发者（人或 AI 编程助手）。建议先读本文 §1–§3，再按 §6 动手，§7–§8 是避坑手册。
 > 原始无人值守任务书（2026-12-23 版）已被本文取代，如需查阅：`git show ba655f2:docs/HANDOFF.md`。
@@ -59,7 +60,7 @@ cd "$PROJ" && python tools/check_text.py
 | 板块 | id | 器材（定义） | 实验 | 核心模型与特征 |
 | --- | --- | --- | --- | --- |
 | 物理 | `physics` | 8：斜面、小车、弹簧测力计、电池、小灯泡、开关、电流表、电压表 | 5：`intro_mechanics` `intro_circuit` `hooke_law` `ohm_law` `series_parallel` | `MechanicsSolver`（受力分解、a/v/s、胡克定律）；`CircuitSolver`（改进节点电压法、导线层、灯泡亮度、故障提示） |
-| 化学 | `chemistry` | 6：烧杯、试管、酒精灯、铁架台、温度计、天平；另有 8 种药品 | 3：`acid_base_indicator` `ca_co3_hcl` `iron_cuso4` | `ReactionEngine` 规则引擎（混合 / 现象 / 颜色 / 气泡 / 沉淀 / 析出铜）；`ChemistrySolver`（加热、温度、CO₂ 采集）；`ChemLayer` 容器动画 |
+| 化学 | `chemistry` | 8：烧杯、试管、酒精灯、铁架台、温度计、天平、滴定管、pH 计；另有 11 种药品（v0.18.0 新增稀硫酸、锌粒、碳酸钠溶液） | 6：`acid_base_indicator` `ca_co3_hcl` `iron_cuso4` `neutralization_titration` `na2co3_hcl_order` `zn_h2so4_hydrogen` | **对象化反应引擎**：`ChemIon`（离子属性 / 难溶物 / 微溶盐）、`ChemReagent` + 6 个子类（`ChemAcid / ChemBase / ChemSalt / ChemMetal / ChemIndicator / ChemWater`）、`ChemRules`（6 条通用规则）、`ChemFormula`（自动写式与配平）、`ChemLibrary`（只填参数）；`ReactionEngine` 仅作兼容门面；`ChemistrySolver`（加热、温度、CO₂ / H₂ 采集、中和滴定、用量 / 滴加顺序）；`ChemLayer` 容器动画 |
 | 光学 | `optics` | 8：光源、凸透镜、凹透镜、平面镜、量角器、激光笔、光屏、光具座 | 6：`intro_optics` `convex_lens_imaging` `measure_focal` `concave_lens_imaging` `plane_mirror_imaging` `law_of_reflection` | `OpticsSolver`：薄透镜 1/f = 1/u + 1/v、五种成像情形、凹透镜虚像、平面镜 v = u、激光笔反射 i = r 与 `reverse` 光路可逆；`rays / optics_marks`（含 `arc / text`） |
 | 热学 | `thermal` | 8：烧杯（水）、烧杯（煤油）、试管（海波）、试管（冰）、温度计、酒精灯、电加热器、铁架台 | 6：`intro_thermal` `boil_water` `compare_heat` `melt_hypo` `melt_ice` `bath_water` | `ThermalSolver`：dT = P·dt/(c·m)、沸腾 / 熔化平台、150 px 内成对热传递、只直接加热最近容器、`series.more/legend` 多曲线 |
 | 声学 | `acoustics` | 8：音叉、示波器、真空罩（闹钟）、抽气机、回声墙、声级计、噪声源、隔音板 | 5：`intro_acoustics` `pitch_loudness` `sound_needs_medium` `echo_ranging` `noise_control` | `AcousticsSolver`：响度 20 + 50×振幅、示波器 10 ms 波形、dB = 60 + 20·lg(空气)、抽气 25%/s、回声 t = 2s/v（17 m 可区分）、噪声等级与隔音板 160 px 衰减 |
@@ -247,14 +248,14 @@ ZPLab/
 | 优先级 | 任务 | 关键落点 | 验收 |
 | --- | --- | --- | --- |
 | 1 | ~~**化学 · 酸碱中和滴定曲线**~~ ✅ 已完成（v0.17.0，D-057 ~ D-060：`burette / ph_meter`、中和当量 pH 模型、酚酞变色、pH–体积曲线、`neutralization_titration` 5 步 + 演示、`smoke_chem` 102 项） | `chemistry_module.gd` 加滴定管 / pH 计器材；`chemistry_solver.gd` 加中和当量模型（NaOH + HCl，pH 随滴加体积 S 曲线，指示剂变色区间与突跃）；`series()` 出 pH–体积曲线；新实验 5 步 + 演示；`smoke_chem` 扩断言 | 曲线突跃、指示剂变色、步骤判定、演示走完 |
-| 2 | **化学 · 更多反应与药品用量** | `reaction_engine.gd` 加 Na₂CO₃ + HCl、Zn + H₂SO₄；药品用量 / 过量判断 | 冒烟 + 现象动画正确 |
+| 2 | ~~**化学 · 更多反应与药品用量**~~ ✅ 已完成（v0.18.0，D-061 ~ D-064：反应引擎对象化（`ChemIon / ChemReagent` 子类 / `ChemRules / ChemFormula / ChemLibrary`）、稀硫酸 / 锌粒 / 碳酸钠溶液、碳酸盐分步与反滴、微溶钝化、H₂ 采集、`na2co3_hcl_order` 5 步、`zn_h2so4_hydrogen` 4 步、`smoke_chem` 174 项） | `modules/chemistry/chem_*.gd`；`chemistry_module.gd`；`chemistry_solver.gd`；`lab_page.gd` `_demo_order` | 冒烟 + 截图 `lab_chem_order / lab_chem_hydrogen` |
 | 3 | **P5 深化 · 报告分页与实验日期 / 教材目录上次实验标记 / 卡片一键继续** | `core/report_writer.gd`、`ui/pages/library_page.gd`、`ui/components/textbook_row.gd` | 导出报告 / 教材目录截图 |
 | 4 | **热学 · 比热容 / 热量计算题课型 & 水浴对比** | `thermal_module.gd` / `thermal_solver.gd`、新实验 | 冒烟 + 演示 |
 | 5 | **电学 · 故障综合探究 / 电功率测量 / 滑动变阻器** | `modules/physics/physics_module.gd`、`circuit_solver.gd`（改节点电压矩阵） | 冒烟 + 电路截图 |
 | 6 | **光学 · 光的折射与色散（水槽 / 玻璃砖 / 三棱镜）** | `optics_module.gd`、`optics_solver.gd`（新增折射分支，沿用 `rays / optics_marks`）；`gen_svg_assets.py` 新增插画 | 冒烟 + 截图 |
 | 7 | **工程化** | `tools/run_tests.sh`（批量跑 9 个冒烟）、截图对比回归、Windows 导出预设 | 一条命令全绿 |
 
-**开工前先读**：`docs/ARCHITECTURE.md`（架构与实现备忘）、`docs/DECISIONS.md`（D-057 ~ D-060 是最近的设计，D-054 ~ D-056 为光学三期）、`docs/REPORT-2026-12-24.md`（全貌与 §8 交接后补充）、`docs/wiki/模块开发指南.md`（新增模块 / 器材 / 实验的示例）。
+**开工前先读**：`docs/ARCHITECTURE.md`（架构与实现备忘）、`docs/DECISIONS.md`（D-061 ~ D-064 是最近的设计：化学引擎对象化与核心原则，D-057 ~ D-060 中和滴定，D-054 ~ D-056 光学三期）、`docs/REPORT-2026-12-24.md`（全貌与 §8 交接后补充）、`docs/wiki/模块开发指南.md`（新增模块 / 器材 / 实验 / 化学药品的示例）。
 
 ---
 

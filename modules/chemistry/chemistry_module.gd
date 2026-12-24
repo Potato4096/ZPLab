@@ -203,6 +203,46 @@ func _build_experiments() -> void:
 				{"def": "ph_meter", "pos": Vector2(135, 70), "props": {}},
 			],
 		},
+		{
+			"id": "na2co3_hcl_order",
+			"title": "探究碳酸钠与稀盐酸反应的用量与滴加顺序",
+			"chapter": "化学 · 酸碱盐",
+			"difficulty": "进阶",
+			"minutes": 20,
+			"tags": ["化学", "碳酸钠", "稀盐酸", "用量", "滴加顺序", "实验探究"],
+			"summary": "向碳酸钠溶液中逐滴加入稀盐酸：盐酸量不足时无明显现象，过量后才产生气泡；再把碳酸钠溶液滴入稀盐酸，立即产生气泡——认识药品用量与滴加顺序对反应现象的影响。",
+			"steps": [
+				"选中左侧烧杯（盛有碳酸钠溶液），在「药品」页签点击「稀盐酸」：盐酸量不足，暂时无明显现象（生成 NaHCO₃）。",
+				"继续向左侧烧杯加入「稀盐酸」至过量，观察产生大量气泡（CO₂）。",
+				"选中右侧烧杯（盛有稀盐酸），点击「碳酸钠溶液」：反滴立即产生气泡——滴加顺序不同，现象不同。",
+				"点击顶部「运行」，在记录页查看「生成 CO₂ 体积」随反应的记录，并导出 CSV 或实验报告。",
+				"对照两次实验现象，写出盐酸不足与过量时的化学方程式，达成后点击手动勾选。",
+			],
+			"layout": [
+				{"def": "beaker", "pos": Vector2(-175, 40), "props": {"content": "na2co3"}},
+				{"def": "beaker", "pos": Vector2(95, 40), "props": {"content": "hcl"}},
+			],
+		},
+		{
+			"id": "zn_h2so4_hydrogen",
+			"title": "探究锌与稀硫酸反应制取氢气",
+			"chapter": "化学 · 金属与金属材料",
+			"difficulty": "进阶",
+			"minutes": 20,
+			"tags": ["化学", "锌", "稀硫酸", "氢气", "金属活动性"],
+			"summary": "在试管中加入锌粒和稀硫酸，观察锌粒表面产生大量气泡（H₂）；用酒精灯加热比较反应快慢，并记录生成的 H₂ 体积与温度。",
+			"steps": [
+				"选中试管，在「药品」页签点击「锌粒」。",
+				"再加入「稀硫酸」，观察锌粒表面产生大量气泡——气体是 H₂。",
+				"选中酒精灯，在属性面板把「点燃」打开并移到试管附近（约 240 像素内），加热使气泡变快。",
+				"点击顶部「运行」，在记录页查看「生成 H₂ 体积」「温度」记录与温度曲线，并导出 CSV。",
+			],
+			"layout": [
+				{"def": "test_tube", "pos": Vector2(0, 0), "props": {"content": ""}},
+				{"def": "alcohol_lamp", "pos": Vector2(-170, 40), "props": {"lit": false}},
+				{"def": "thermometer", "pos": Vector2(130, -10), "props": {}},
+			],
+		},
 	]
 
 
@@ -248,6 +288,24 @@ func step_checks(experiment: Dictionary, ctx: Dictionary) -> Array:
 			out.append(_chk(bool(t.get("saw_basic", false)) and bool(t.get("saw_acidic", false)),
 				"把滴加体积调到 20.5 mL 以上，观察 pH 由碱性突跃到强酸性（≤ 4）"))
 			out.append(_chk(int(t.get("distinct", 0)) >= 5, "运行后在不同滴加体积下至少记录 5 组数据，再到记录页查看 pH–滴加体积图像"))
+		"na2co3_hcl_order":
+			var o := _order_info(experiment, ctx)
+			out.append(_chk(bool(o.get("saw_low_acid", false)) or seen.has("hcl_na2co3_1"),
+				"选中左侧烧杯（碳酸钠溶液），加入稀盐酸：盐酸量不足，暂时无明显现象"))
+			out.append(_chk(bool(o.get("saw_excess_co2", false)),
+				"继续向左侧烧杯加入稀盐酸至过量，观察产生大量气泡（CO₂）"))
+			out.append(_chk(bool(o.get("saw_reverse_drop", false)),
+				"选中右侧烧杯（稀盐酸），加入碳酸钠溶液：反滴立即产生气泡"))
+			out.append(_chk(readings.size() >= 4 and _has_reading(readings, "生成 CO₂ 体积"),
+				"点击顶部「运行」，在记录页查看「生成 CO₂ 体积」记录"))
+			out.append({"done": false, "hint": "对照两次实验现象，写出盐酸不足与过量时的化学方程式，达成后点击手动勾选"})
+		"zn_h2so4_hydrogen":
+			out.append(_chk(_parts_has(contents, "zn") or seen.has("zn") or seen.has("h2so4_zn"), "选中试管，在「药品」页签加入锌粒"))
+			out.append(_chk(seen.has("h2so4_zn") or contents.has("h2so4_zn") or _parts_has(contents, "h2so4"),
+				"再加入稀硫酸，观察锌粒表面产生大量气泡（H₂）"))
+			out.append(_chk(_lamp_heating(nodes), "点燃酒精灯并移到试管附近（约 240 像素内）加热"))
+			out.append(_chk(readings.size() >= 4 and _has_reading(readings, "生成 H₂ 体积"),
+				"点击「运行」，让反应持续一段时间，记录生成的 H₂ 体积与温度"))
 	return out
 
 
@@ -363,6 +421,58 @@ func demo_plan(experiment: Dictionary) -> Array:
 				{"action": "pause"},
 				{"action": "toast", "text": "演示完成：记录页可查看 pH–滴加体积曲线并导出报告"},
 			]
+		"na2co3_hcl_order":
+			return [
+				{"action": "tab", "tab": "steps"},
+				{"action": "toast", "text": "演示：碳酸钠与稀盐酸反应——用量不同、滴加顺序不同，现象不同"},
+				{"action": "wait", "seconds": 0.9},
+				{"action": "left_mode", "mode": "reagents"},
+				{"action": "select", "def": "beaker", "index": 0},
+				{"action": "mix", "def": "beaker", "index": 0, "reagent": "hcl"},
+				{"action": "wait", "seconds": 0.9},
+				{"action": "toast", "text": "盐酸量不足：Na₂CO₃ + HCl → NaHCO₃ + NaCl，暂时无明显现象"},
+				{"action": "wait", "seconds": 0.9},
+				{"action": "mix", "def": "beaker", "index": 0, "reagent": "hcl"},
+				{"action": "wait", "seconds": 0.9},
+				{"action": "toast", "text": "继续加盐酸至过量：产生大量气泡（CO₂），Na₂CO₃ + 2HCl → 2NaCl + H₂O + CO₂↑"},
+				{"action": "wait", "seconds": 0.9},
+				{"action": "select", "def": "beaker", "index": 1},
+				{"action": "mix", "def": "beaker", "index": 1, "reagent": "na2co3"},
+				{"action": "wait", "seconds": 0.9},
+				{"action": "toast", "text": "反滴：把碳酸钠溶液滴入稀盐酸，立即产生气泡——滴加顺序不同，现象不同"},
+				{"action": "wait", "seconds": 0.8},
+				{"action": "run"},
+				{"action": "wait", "seconds": 1.6},
+				{"action": "tab", "tab": "records"},
+				{"action": "wait", "seconds": 1.0},
+				{"action": "pause"},
+				{"action": "toast", "text": "演示完成：记录页可查看生成 CO₂ 体积记录并导出报告"},
+			]
+		"zn_h2so4_hydrogen":
+			return [
+				{"action": "tab", "tab": "steps"},
+				{"action": "toast", "text": "演示：锌粒与稀硫酸反应制取氢气"},
+				{"action": "wait", "seconds": 0.9},
+				{"action": "left_mode", "mode": "reagents"},
+				{"action": "select", "def": "test_tube"},
+				{"action": "mix", "def": "test_tube", "reagent": "zn"},
+				{"action": "wait", "seconds": 0.6},
+				{"action": "mix", "def": "test_tube", "reagent": "h2so4"},
+				{"action": "wait", "seconds": 0.9},
+				{"action": "toast", "text": "锌粒表面产生大量气泡：Zn + H₂SO₄ → ZnSO₄ + H₂↑"},
+				{"action": "wait", "seconds": 0.8},
+				{"action": "select", "def": "alcohol_lamp"},
+				{"action": "set_prop", "def": "alcohol_lamp", "key": "lit", "value": true},
+				{"action": "move", "def": "alcohol_lamp", "pos": Vector2(-90, 40)},
+				{"action": "wait", "seconds": 0.7},
+				{"action": "toast", "text": "点燃酒精灯并靠近试管加热：温度升高，气泡明显变快"},
+				{"action": "run"},
+				{"action": "wait", "seconds": 1.8},
+				{"action": "tab", "tab": "records"},
+				{"action": "wait", "seconds": 1.2},
+				{"action": "pause"},
+				{"action": "toast", "text": "演示完成：记录页可查看生成 H₂ 体积与温度记录"},
+			]
 	return []
 
 
@@ -380,6 +490,15 @@ func _titration_info(experiment: Dictionary, ctx: Dictionary) -> Dictionary:
 	var tmp := ChemistrySolver.new()
 	tmp.setup(self, experiment, nodes)
 	return tmp.titration_summary()
+
+
+## 用量 / 滴加顺序摘要：优先复用当前求解器记录的迁移历史，否则用临时求解器（只能看到当前状态）。
+func _order_info(experiment: Dictionary, ctx: Dictionary) -> Dictionary:
+	var nodes: Array = ctx.get("nodes", [])
+	var s: Variant = ctx.get("solver")
+	if s is ChemistrySolver and (s as ChemistrySolver).nodes.size() == nodes.size():
+		return (s as ChemistrySolver).order_summary()
+	return {"saw_low_acid": false, "saw_excess_co2": false, "saw_reverse_drop": false}
 
 
 func _container_states(nodes: Array) -> Array:

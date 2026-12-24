@@ -33,6 +33,7 @@ var _demo_plan: Array = []
 var _demo_index := 0
 var _demo_timer := 0.0
 var _demo_active := false
+var _demo_order: Array = []   # v0.18.0：演示开始时按初始布局顺序拍下的节点快照，避免选中置顶后 index 漂移
 var _btn_demo: Button
 var last_report_path := ""
 var last_report_md_path := ""
@@ -1342,6 +1343,7 @@ func _toggle_demo() -> void:
 	solver = null
 	_records_pending = false
 	_steps_sig = ""
+	_demo_order = []
 	_reset_to_initial()
 	_demo_plan = plan.duplicate()
 	_demo_index = 0
@@ -1359,6 +1361,7 @@ func _stop_demo() -> void:
 	_demo_plan = []
 	_demo_index = 0
 	_demo_timer = 0.0
+	_demo_order = []
 	_refresh_demo_button()
 
 
@@ -1371,10 +1374,13 @@ func _refresh_demo_button() -> void:
 
 func _demo_node(def_id: String, index: int) -> ApparatusNode:
 	var k := 0
-	for n in canvas.get_nodes():
-		if n.def_id == def_id:
+	var src: Array = _demo_order
+	if src.is_empty() and canvas != null:
+		src = canvas.get_nodes()
+	for n in src:
+		if n is ApparatusNode and is_instance_valid(n) and (n as ApparatusNode).def_id == def_id:
 			if k == index:
-				return n
+				return n as ApparatusNode
 			k += 1
 	return null
 
@@ -1386,11 +1392,14 @@ func _run_next_demo_action() -> void:
 		_demo_active = false
 		_demo_plan = []
 		_demo_index = 0
+		_demo_order = []
 		_refresh_demo_button()
 		EventBus.toast("演示完成")
 		_eval_steps()
 		_refresh_panel()
 		return
+	if _demo_order.is_empty() and canvas != null:
+		_demo_order = canvas.get_nodes().duplicate()
 	var action: Dictionary = _demo_plan[_demo_index]
 	_demo_index += 1
 	var kind := str(action.get("action", ""))

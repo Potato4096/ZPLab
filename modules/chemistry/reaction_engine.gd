@@ -1,171 +1,402 @@
 class_name ReactionEngine
 extends RefCounted
-## 化学反应规则引擎：药品库、容器状态表与混合推导（数据驱动，不依赖界面与节点）。
-## 容器通过字符串状态（如 "hcl"、"caco3_hcl"、"mix:fe+water"）记录所盛物质；
-## mix(current, reagent) 按「状态规则 → 两两反应规则 → 无明显现象混合」的优先级推导新状态。
+## 化学反应推导入口（v0.18.0 起为「独立试剂对象 + 通用规则」的面向对象版，对外接口不变）。
+##
+## 设计原则：
+## - 每种试剂是独立对象（ChemLibrary 中的 ChemAcid / ChemBase / ChemSalt / ChemMetal / ChemIndicator / ChemWater），
+##   自身携带现实属性：组成离子、溶解性、颜色、形态、产气速率、指示剂变色表 …；
+##   离子是 ChemIon 对象（电荷、金属活动性、析氢速率、溶液 / 沉淀颜色、难溶物表、微溶盐）。
+## - 反应不按「哪种药品和哪种药品反应」成对定义：ChemRules 按通用化学规则（金属活动性、复分解与溶解性表、
+##   弱酸根水解显碱性、指示剂显色）动态推导产物、现象与配平后的化学方程式（ChemFormula）。
+##   新增药品只需在 ChemLibrary 实例化对应类别并填好参数，不需要为它单独写任何反应。
+## - 本类只做容器状态 id 的解析 / 生成 / 缓存，以及把 ChemRules 的结果组装为求解器与界面使用的信息字典；
+##   旧状态 id（fe_cuso4 / naoh_phen / hcl_phen / naoh_cuso4 / naoh_litmus）继续兼容，可溶一元碳酸盐
+##   加少量酸的碳酸氢盐中间体状态带 "_1" 后缀（如 hcl_na2co3_1），未反应混合为 "mix:<药品>+<药品>…"。
 
 const STATE_PREFIX := "mix:"
+const GAS_CO2 := "CO₂"
+const DEFAULT_PRECIP := Color("#2563EB")
 
-const PAIR_RULES := [
-	{"a": "caco3", "b": "hcl", "result": "caco3_hcl"},
-	{"a": "naoh", "b": "cuso4", "result": "naoh_cuso4"},
-	{"a": "fe", "b": "cuso4", "result": "fe_cuso4"},
-	{"a": "hcl", "b": "litmus", "result": "hcl_litmus"},
-	{"a": "naoh", "b": "litmus", "result": "naoh_litmus"},
-	{"a": "hcl", "b": "phenolphthalein", "result": "hcl_phen"},
-	{"a": "naoh", "b": "phenolphthalein", "result": "naoh_phen"},
-	{"a": "hcl", "b": "naoh", "result": "hcl_naoh"},
-]
+## 历史状态 id 兼容：按字母序的 parts 键 → 旧 id（旧存档 / 旧截图 / 旧测试继续可用）。
+const LEGACY_IDS := {
+	"hcl+phenolphthalein": "hcl_phen",
+	"naoh+phenolphthalein": "naoh_phen",
+	"cuso4+naoh": "naoh_cuso4",
+	"cuso4+fe": "fe_cuso4",
+	"litmus+naoh": "naoh_litmus",
+}
 
-const STATE_RULES := [
-	{"from": "hcl_litmus", "add": "naoh", "result": "naoh_litmus"},
-	{"from": "naoh_litmus", "add": "hcl", "result": "hcl_litmus"},
-	{"from": "naoh_phen", "add": "hcl", "result": "hcl_phen"},
-	{"from": "hcl_phen", "add": "naoh", "result": "naoh_phen"},
-]
+## 旧状态 id 里的缩写 token → 药品 id。
+const TOKEN_ALIASES := {
+	"phen": "phenolphthalein",
+}
 
-static var _state_cache: Dictionary = {}
+static var _info_cache: Dictionary = {}
 
 
+# --------------------------------------------------------------------------
+# 药品库（对外仍返回字典，供界面卡片与模块使用；对象本身在 ChemLibrary）
+# --------------------------------------------------------------------------
 static func reagents() -> Array[Dictionary]:
-	return [
-		{"id": "hcl", "name": "稀盐酸", "formula": "HCl", "role": "酸", "kind": "liquid", "color": Color("#93C5FD"),
-			"desc": "无色酸性溶液，能使紫色石蕊变红，与碳酸钙反应放出二氧化碳。", "note": "酸的通性：使石蕊变红、与活泼金属 / 碳酸盐反应。"},
-		{"id": "naoh", "name": "氢氧化钠溶液", "formula": "NaOH", "role": "碱", "kind": "liquid", "color": Color("#BAE6FD"),
-			"desc": "无色强碱溶液（俗称烧碱、火碱），能使石蕊变蓝、酚酞变红。", "note": "碱的通性：使石蕊变蓝、酚酞变红，与硫酸铜生成蓝色沉淀。"},
-		{"id": "cuso4", "name": "硫酸铜溶液", "formula": "CuSO₄", "role": "盐", "kind": "liquid", "color": Color("#38BDF8"),
-			"desc": "蓝色溶液，与氢氧化钠反应生成蓝色沉淀，与铁反应析出铜。", "note": "蓝色溶液是 Cu²⁺ 的特征颜色。"},
-		{"id": "caco3", "name": "碳酸钙", "formula": "CaCO₃", "role": "盐", "kind": "solid", "color": Color("#F1F5F9"),
-			"desc": "白色固体（大理石 / 石灰石主要成分），与稀盐酸反应放出二氧化碳。", "note": "实验室制取 CO₂ 的常用药品。"},
-		{"id": "fe", "name": "铁钉", "formula": "Fe", "role": "金属", "kind": "solid", "color": Color("#94A3B8"),
-			"desc": "银灰色金属固体，能置换出硫酸铜溶液中的铜。", "note": "活动性比铜强：Fe + CuSO₄ → FeSO₄ + Cu。"},
-		{"id": "water", "name": "蒸馏水", "formula": "H₂O", "role": "水", "kind": "liquid", "color": Color("#E0F2FE"),
-			"desc": "纯净的水，用于溶解固体或稀释溶液。", "note": "稀释溶液时通常先加水再缓慢加入试剂。"},
-		{"id": "litmus", "name": "紫色石蕊试液", "formula": "石蕊", "role": "指示剂", "kind": "liquid", "color": Color("#8B5CF6"),
-			"desc": "酸碱指示剂：遇酸变红，遇碱变蓝，遇中性溶液不变色。", "note": "可检验溶液的酸碱性。"},
-		{"id": "phenolphthalein", "name": "无色酚酞试液", "formula": "酚酞", "role": "指示剂", "kind": "liquid", "color": Color("#F1F5F9"),
-			"desc": "酸碱指示剂：遇碱变红，遇酸或中性溶液不变色（无色）。", "note": "检验碱性溶液常用酚酞。"},
-	]
+	var out: Array[Dictionary] = []
+	for r in ChemLibrary.all():
+		out.append((r as ChemReagent).to_def())
+	return out
 
 
 static func reagent(reagent_id: String) -> Dictionary:
-	for r in reagents():
-		if str(r.get("id", "")) == reagent_id:
-			return r
-	return {}
+	var r := ChemLibrary.get_reagent(reagent_id)
+	if r == null:
+		return {}
+	return r.to_def()
 
 
-static func _states() -> Dictionary:
-	if not _state_cache.is_empty():
-		return _state_cache
-	_state_cache = {
-		"hcl": {"name": "稀盐酸", "color": Color("#93C5FD"), "parts": ["hcl"], "effect": "",
-			"note": "稀盐酸（酸性溶液）"},
-		"naoh": {"name": "氢氧化钠溶液", "color": Color("#BAE6FD"), "parts": ["naoh"], "effect": "",
-			"note": "氢氧化钠溶液（碱性溶液）"},
-		"cuso4": {"name": "硫酸铜溶液", "color": Color("#38BDF8"), "parts": ["cuso4"], "effect": "",
-			"note": "硫酸铜溶液（蓝色）"},
-		"caco3": {"name": "碳酸钙", "color": Color("#F1F5F9"), "parts": ["caco3"], "effect": "solid",
-			"note": "白色碳酸钙固体"},
-		"fe": {"name": "铁钉", "color": Color("#94A3B8"), "parts": ["fe"], "effect": "metal",
-			"note": "银灰色铁钉"},
-		"water": {"name": "蒸馏水", "color": Color("#E0F2FE"), "parts": ["water"], "effect": "",
-			"note": "蒸馏水"},
-		"litmus": {"name": "紫色石蕊试液", "color": Color("#8B5CF6"), "parts": ["litmus"], "effect": "",
-			"note": "紫色石蕊试液"},
-		"phenolphthalein": {"name": "无色酚酞试液", "color": Color("#F8FAFC"), "parts": ["phenolphthalein"], "effect": "",
-			"note": "无色酚酞试液"},
-		"caco3_hcl": {"name": "碳酸钙 + 稀盐酸（冒气泡）", "color": Color("#BFDBFE"), "parts": ["caco3", "hcl"],
-			"effect": "bubbles", "gas_rate": 2.4,
-			"note": "产生大量气泡，气体为 CO₂（使澄清石灰水变浑浊）：CaCO₃ + 2HCl → CaCl₂ + H₂O + CO₂↑"},
-		"naoh_cuso4": {"name": "蓝色絮状沉淀", "color": Color("#E0F2FE"), "parts": ["naoh", "cuso4"],
-			"effect": "precipitate", "precip_color": Color("#2563EB"),
-			"note": "生成蓝色絮状沉淀：CuSO₄ + 2NaOH → Cu(OH)₂↓ + Na₂SO₄"},
-		"fe_cuso4": {"name": "铁表面析出铜", "color": Color("#86EFAC"), "parts": ["fe", "cuso4"],
-			"effect": "copper", "precip_color": Color("#B45309"),
-			"note": "铁表面覆盖红色物质，溶液由蓝色变为浅绿色：Fe + CuSO₄ → FeSO₄ + Cu"},
-		"hcl_litmus": {"name": "石蕊遇酸变红", "color": Color("#EF4444"), "parts": ["hcl", "litmus"],
-			"effect": "", "note": "紫色石蕊试液遇酸变红"},
-		"naoh_litmus": {"name": "石蕊遇碱变蓝", "color": Color("#3B82F6"), "parts": ["naoh", "litmus"],
-			"effect": "", "note": "紫色石蕊试液遇碱变蓝"},
-		"hcl_phen": {"name": "酚酞遇酸不变色", "color": Color("#F8FAFC"), "parts": ["hcl", "phenolphthalein"],
-			"effect": "", "note": "无色酚酞遇酸仍为无色"},
-		"naoh_phen": {"name": "酚酞遇碱变红", "color": Color("#F472B6"), "parts": ["naoh", "phenolphthalein"],
-			"effect": "", "note": "无色酚酞遇碱变红"},
-		"hcl_naoh": {"name": "盐酸与氢氧化钠（中和反应）", "color": Color("#E0F2FE"), "parts": ["hcl", "naoh"],
-			"effect": "", "note": "发生中和反应：HCl + NaOH → NaCl + H₂O"},
-	}
-	return _state_cache
+static func _type_of(reagent_id: String) -> String:
+	var r := ChemLibrary.get_reagent(reagent_id)
+	if r == null:
+		return ""
+	return r.chem_type()
 
 
+static func _is_acid(reagent_id: String) -> bool:
+	return _type_of(reagent_id) == "acid"
+
+
+static func _resolve_token(tok: String) -> String:
+	if ChemLibrary.has_reagent(tok):
+		return tok
+	if TOKEN_ALIASES.has(tok):
+		var real := str(TOKEN_ALIASES[tok])
+		if ChemLibrary.has_reagent(real):
+			return real
+	return ""
+
+
+# --------------------------------------------------------------------------
+# 状态 id 解析 / 生成
+# --------------------------------------------------------------------------
+static func _parse_state(state_id: String) -> Dictionary:
+	var s := state_id.strip_edges()
+	var parts: Array = []
+	var stage := 0
+	var is_mix := false
+	if s.begins_with(STATE_PREFIX):
+		is_mix = true
+		for tok in s.trim_prefix(STATE_PREFIX).split("+", false):
+			parts.append(str(tok))
+	else:
+		var tokens: Array = Array(s.split("_", false))
+		if tokens.size() > 1 and str(tokens[tokens.size() - 1]) == "1":
+			stage = 1
+			tokens.remove_at(tokens.size() - 1)
+		parts = tokens
+	var resolved: Array = []
+	for p in parts:
+		var pid := _resolve_token(str(p))
+		if pid == "":
+			return {"valid": false, "mix": is_mix, "parts": [], "stage": 0}
+		resolved.append(pid)
+	if resolved.is_empty():
+		return {"valid": false, "mix": is_mix, "parts": [], "stage": 0}
+	return {"valid": true, "mix": is_mix, "parts": resolved, "stage": stage}
+
+
+static func _canonical_id(parts: Array, stage: int) -> String:
+	var sorted: Array = parts.duplicate()
+	sorted.sort()
+	var key_parts := PackedStringArray()
+	for p in sorted:
+		key_parts.append(str(p))
+	var key := "+".join(key_parts)
+	var out := ""
+	if LEGACY_IDS.has(key):
+		out = str(LEGACY_IDS[key])
+	else:
+		out = "_".join(key_parts)
+	if stage == 1:
+		out += "_1"
+	return out
+
+
+static func _mix_id(parts: Array) -> String:
+	var sorted: Array = parts.duplicate()
+	sorted.sort()
+	var key_parts := PackedStringArray()
+	for p in sorted:
+		key_parts.append(str(p))
+	return STATE_PREFIX + "+".join(key_parts)
+
+
+# --------------------------------------------------------------------------
+# 单质 / 混合 / 指示剂信息
+# --------------------------------------------------------------------------
+static func _single_info(pid: String) -> Dictionary:
+	var r := ChemLibrary.get_reagent(pid)
+	if r == null:
+		return {"name": "未知状态", "color": Color("#E2E8F0"), "effect": "", "note": "", "gas_rate": 0.0,
+			"gas_name": GAS_CO2, "precip_color": DEFAULT_PRECIP, "reacted": false, "kind": "none"}
+	return {"name": r.effective_state_name(), "color": r.color, "effect": r.single_effect(),
+		"note": r.effective_state_note(), "gas_rate": 0.0, "gas_name": GAS_CO2,
+		"precip_color": DEFAULT_PRECIP, "reacted": false, "kind": "single", "nature": r.nature()}
+
+
+## 指示剂在指定酸碱性溶液中的显色（名称 / 颜色 / 说明）。
+static func _apply_indicator(base: Dictionary, ind_id: String, nature: String) -> Dictionary:
+	var ind := ChemLibrary.get_reagent(ind_id) as ChemIndicator
+	if ind == null:
+		return base
+	var iv := ind.look(nature)
+	var out := base.duplicate(true)
+	out["name"] = str(iv.get("name", ""))
+	out["color"] = iv.get("color", Color("#F8FAFC"))
+	out["note"] = str(iv.get("note", ""))
+	out["reacted"] = true
+	var kind := str(out.get("kind", ""))
+	if kind == "none" or kind == "single":
+		out["kind"] = "indicator"
+	return out
+
+
+## 未观察到现象的多物质共存状态：颜色取各自颜色的平均。
+static func _mix_info(sid: String, parts: Array) -> Dictionary:
+	var names: Array[String] = []
+	var total := Color(0, 0, 0, 0)
+	var n := 0
+	for p in parts:
+		var r := ChemLibrary.get_reagent(str(p))
+		if r == null:
+			continue
+		names.append(r.name)
+		total = total + r.color
+		n += 1
+	var col := Color("#E2E8F0")
+	if n > 0:
+		col = Color(total.r / n, total.g / n, total.b / n, 1.0)
+	return {"id": sid, "name": " 与 ".join(PackedStringArray(names)) + "（无明显现象）", "color": col,
+		"parts": parts.duplicate(), "effect": "", "note": "混合后未观察到明显现象，仅作容器内共存示意。",
+		"gas_rate": 0.0, "gas_name": GAS_CO2, "precip_color": DEFAULT_PRECIP, "reacted": false, "kind": "none"}
+
+
+static func _finalize(info: Dictionary, parts: Array) -> Dictionary:
+	var out := info
+	out["parts"] = parts.duplicate()
+	if not out.has("effect"):
+		out["effect"] = ""
+	if not out.has("note"):
+		out["note"] = ""
+	if not out.has("color"):
+		out["color"] = Color("#E2E8F0")
+	if not out.has("gas_rate"):
+		out["gas_rate"] = 0.0
+	if not out.has("gas_name"):
+		out["gas_name"] = GAS_CO2
+	if not out.has("precip_color"):
+		out["precip_color"] = DEFAULT_PRECIP
+	if not out.has("reacted"):
+		out["reacted"] = false
+	if not out.has("kind"):
+		out["kind"] = "none"
+	if not out.has("name"):
+		out["name"] = ""
+	return out
+
+
+static func _nature_of_ids(part_ids: Array) -> String:
+	var objs: Array = []
+	for p in part_ids:
+		var r := ChemLibrary.get_reagent(str(p))
+		if r != null:
+			objs.append(r)
+	return ChemRules.nature_of(objs)
+
+
+## 按容器内已有物质推导状态信息：单质直接取对象属性；多种物质交给 ChemRules 动态推导；再叠加指示剂显色。
+static func _derive(parts: Array, stage: int) -> Dictionary:
+	var core: Array = []
+	var core_ids: Array = []
+	var inds: Array = []
+	for p in parts:
+		var pid := str(p)
+		var r := ChemLibrary.get_reagent(pid)
+		if r == null:
+			continue
+		if r.is_indicator():
+			inds.append(pid)
+		elif r.is_water():
+			continue
+		else:
+			core.append(r)
+			core_ids.append(pid)
+	if core.is_empty():
+		if parts.size() == 1:
+			return _single_info(str(parts[0]))
+		if inds.size() >= 1:
+			var base0 := _single_info(str(parts[0]))
+			base0["reacted"] = false
+			return _apply_indicator(base0, str(inds[0]), "neutral")
+		return _mix_info("", parts)
+	var base: Dictionary
+	if core.size() == 1:
+		base = _single_info(str(core_ids[0]))
+	else:
+		var rxn := ChemRules.react_core(core, stage)
+		if rxn != null:
+			base = rxn.to_info()
+		else:
+			base = _mix_info("", parts)
+	if not inds.is_empty():
+		var kind := str(base.get("kind", ""))
+		if kind == "single" or kind == "indicator" or kind == "neutral" or kind == "none":
+			base = _apply_indicator(base, str(inds[0]), ChemRules.nature_of(core))
+		elif kind == "stage1":
+			# 逐步加酸中间体 NaHCO₃ 溶液仍显弱碱性：酚酞呈浅红、石蕊呈蓝
+			base = _apply_indicator(base, str(inds[0]), "base")
+	return base
+
+
+# --------------------------------------------------------------------------
+# 对外接口
+# --------------------------------------------------------------------------
 static func state_info(state_id: String) -> Dictionary:
 	var sid := state_id.strip_edges()
 	if sid == "":
 		return {"id": "", "name": "空容器", "color": Color("#E2E8F0"), "parts": [], "effect": "",
-			"note": "", "gas_rate": 0.0, "precip_color": Color("#2563EB")}
-	var st := _states()
-	if st.has(sid):
-		var item: Dictionary = (st[sid] as Dictionary).duplicate(true)
-		item["id"] = sid
-		if not item.has("gas_rate"):
-			item["gas_rate"] = 0.0
-		if not item.has("precip_color"):
-			item["precip_color"] = Color("#2563EB")
-		return item
-	if sid.begins_with(STATE_PREFIX):
-		var parts: Array = sid.trim_prefix(STATE_PREFIX).split("+", false)
-		var names: Array[String] = []
-		var total := Color(0, 0, 0, 0)
-		var n := 0
-		for p in parts:
-			var r := reagent(str(p))
-			if not r.is_empty():
-				names.append(str(r.name))
-				var c: Color = r.get("color", Color("#E2E8F0"))
-				total = total + c
-				n += 1
-		var col := Color("#E2E8F0")
-		if n > 0:
-			col = Color(total.r / n, total.g / n, total.b / n, 1.0)
-		return {"id": sid, "name": " 与 ".join(PackedStringArray(names)) + "（无明显现象）", "color": col,
-			"parts": parts, "effect": "", "note": "混合后未观察到明显现象，仅作容器内共存示意。",
-			"gas_rate": 0.0, "precip_color": Color("#2563EB")}
-	return {"id": sid, "name": "未知状态", "color": Color("#E2E8F0"), "parts": [sid], "effect": "",
-		"note": "", "gas_rate": 0.0, "precip_color": Color("#2563EB")}
+			"note": "", "gas_rate": 0.0, "gas_name": GAS_CO2, "precip_color": DEFAULT_PRECIP}
+	if _info_cache.has(sid):
+		return (_info_cache[sid] as Dictionary).duplicate(true)
+	var parsed := _parse_state(sid)
+	var info: Dictionary
+	if not bool(parsed.get("valid", false)):
+		info = {"id": sid, "name": "未知状态", "color": Color("#E2E8F0"), "parts": [sid], "effect": "",
+			"note": "", "gas_rate": 0.0, "gas_name": GAS_CO2, "precip_color": DEFAULT_PRECIP}
+	elif bool(parsed.get("mix", false)):
+		var parts_m: Array = parsed.get("parts", [])
+		info = _mix_info(sid, parts_m)
+		if not inds_of(parts_m).is_empty():
+			info = _apply_indicator(info, str(inds_of(parts_m)[0]), _nature_of_ids(core_of(parts_m)))
+			info["id"] = sid
+			info["parts"] = parts_m.duplicate()
+	else:
+		var parts: Array = parsed.get("parts", [])
+		info = _finalize(_derive(parts, int(parsed.get("stage", 0))), parts)
+		info["id"] = sid
+	_info_cache[sid] = info
+	return info.duplicate(true)
+
+
+static func inds_of(parts: Array) -> Array:
+	var out: Array = []
+	for p in parts:
+		if _type_of(str(p)) == "indicator":
+			out.append(str(p))
+	return out
+
+
+static func core_of(parts: Array) -> Array:
+	var out: Array = []
+	for p in parts:
+		var t := _type_of(str(p))
+		if t != "indicator" and t != "water" and t != "":
+			out.append(str(p))
+	return out
 
 
 static func display_name(state_id: String) -> String:
 	return str(state_info(state_id).get("name", ""))
 
 
+static func _acid_in(parts: Array) -> String:
+	for p in parts:
+		if _type_of(str(p)) == "acid":
+			return str(p)
+	return ""
+
+
+## 当前容器是否为「单一可溶性一元碳酸盐溶液」且新加入的是酸：是则先生成碳酸氢盐（无明显现象）。
+static func _is_soluble_carbonate_first_acid(parts: Array, reagent_id: String) -> bool:
+	if not _is_acid(reagent_id):
+		return false
+	var core := core_of(parts)
+	if core.size() != 1:
+		return false
+	var pc := ChemLibrary.get_reagent(str(core[0])) as ChemSalt
+	if pc == null or pc.anion() == null or pc.anion().key != "co3":
+		return false
+	var cat := pc.cation()
+	return pc.is_soluble() and cat != null and cat.charge == 1
+
+
+## 指示剂翻转：酸 + 指示剂 中加碱，或 碱 + 指示剂 中加酸 → 生成新加入的过量试剂 + 指示剂。
+static func _indicator_flip(parts: Array, reagent_id: String) -> Array:
+	var t := _type_of(reagent_id)
+	if t != "base" and t != "acid":
+		return []
+	var inds: Array = []
+	var others: Array = []
+	for p in parts:
+		if _type_of(str(p)) == "indicator":
+			inds.append(str(p))
+		else:
+			others.append(str(p))
+	if inds.is_empty() or others.size() != 1:
+		return []
+	var otype := _type_of(str(others[0]))
+	if (t == "base" and otype == "acid") or (t == "acid" and otype == "base"):
+		var out: Array = [reagent_id]
+		out.append_array(inds)
+		out.sort()
+		return out
+	return []
+
+
 ## 将药品加入当前状态，返回 {"state", "changed", "note", "effect"}。
 static func mix(current_state: String, reagent_id: String) -> Dictionary:
-	var r := reagent(reagent_id)
-	if r.is_empty():
+	var r := ChemLibrary.get_reagent(reagent_id)
+	if r == null:
 		return {"state": current_state, "changed": false, "note": "未知药品", "effect": ""}
 	var cur := current_state.strip_edges()
 	if cur == "":
 		var info0 := state_info(reagent_id)
-		return {"state": reagent_id, "changed": true, "note": "已加入%s：%s" % [str(r.get("name", "")), str(info0.get("note", ""))], "effect": str(info0.get("effect", ""))}
-	for sr in STATE_RULES:
-		if str(sr.get("from", "")) == cur and str(sr.get("add", "")) == reagent_id:
-			var res := str(sr.get("result", ""))
-			var info1 := state_info(res)
-			return {"state": res, "changed": true, "note": str(info1.get("note", "")), "effect": str(info1.get("effect", ""))}
-	var cur_info := state_info(cur)
-	var parts: Array = cur_info.get("parts", [])
+		return {"state": reagent_id, "changed": true,
+			"note": "已加入%s：%s" % [r.name, str(info0.get("note", ""))],
+			"effect": str(info0.get("effect", ""))}
+	var parsed := _parse_state(cur)
+	if not bool(parsed.get("valid", false)):
+		return {"state": cur, "changed": false, "note": "容器状态无法识别", "effect": ""}
+	var parts: Array = parsed.get("parts", [])
+	var stage := int(parsed.get("stage", 0))
+	# 1) 碳酸氢盐中间体继续加酸 → 放出 CO₂
+	if stage == 1:
+		var acid_id := _acid_in(parts)
+		if acid_id != "" and _is_acid(reagent_id):
+			var new_id1 := _canonical_id(parts, 0)
+			return _mix_result(new_id1)
+	# 2) 容器里已有该药品
 	if parts.has(reagent_id):
-		return {"state": cur, "changed": false, "note": "%s 已在该容器中" % str(r.get("name", "")), "effect": str(cur_info.get("effect", ""))}
-	for pr in PAIR_RULES:
-		var a := str(pr.get("a", ""))
-		var b := str(pr.get("b", ""))
-		if (a == reagent_id and parts.has(b)) or (b == reagent_id and parts.has(a)):
-			var res2 := str(pr.get("result", ""))
-			var info2 := state_info(res2)
-			return {"state": res2, "changed": true, "note": str(info2.get("note", "")), "effect": str(info2.get("effect", ""))}
+		var cur_info := state_info(cur)
+		return {"state": cur, "changed": false,
+			"note": "%s 已在该容器中" % r.name, "effect": str(cur_info.get("effect", ""))}
+	# 3) 指示剂遇相反性质的试剂 → 颜色翻转
+	var flip := _indicator_flip(parts, reagent_id)
+	if not flip.is_empty():
+		var new_id2 := _canonical_id(flip, 0)
+		return _mix_result(new_id2)
+	# 4) 合并后按规则推导；可溶一元碳酸盐 + 少量酸先生成中间体（stage 1）
 	var new_parts: Array = parts.duplicate()
 	new_parts.append(reagent_id)
 	new_parts.sort()
-	var state_id := STATE_PREFIX + "+".join(PackedStringArray(new_parts))
-	var info3 := state_info(state_id)
-	return {"state": state_id, "changed": true, "note": str(info3.get("note", "")), "effect": str(info3.get("effect", ""))}
+	var new_stage := 0
+	if _is_soluble_carbonate_first_acid(parts, reagent_id):
+		new_stage = 1
+	var probe := _derive(new_parts, new_stage)
+	var new_id := ""
+	if bool(probe.get("reacted", false)) or new_stage == 1:
+		new_id = _canonical_id(new_parts, new_stage)
+	else:
+		new_id = _mix_id(new_parts)
+	return _mix_result(new_id)
+
+
+static func _mix_result(new_id: String) -> Dictionary:
+	var info := state_info(new_id)
+	return {"state": new_id, "changed": true, "note": str(info.get("note", "")), "effect": str(info.get("effect", ""))}

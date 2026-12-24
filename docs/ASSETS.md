@@ -16,7 +16,7 @@
 | 化学器材 | `assets/apparatus/` | 7 | `beaker` 烧杯、`test_tube` 试管、`alcohol_lamp` 酒精灯、`iron_stand` 铁架台、`thermometer` 温度计（v0.4.0 起烧杯 / 试管 / 酒精灯为空器材底图，不预置液体与火焰，由 `ApparatusNode.ChemLayer` 按容器状态自绘）；v0.17.0 新增 `burette` 滴定管（64×160 竖长玻璃刻度管 + 刻度线 + 蓝色液面 + 活塞 + 尖嘴 + 液滴，`svg_portrait` 生成）、`ph_meter` pH 计（电极棒 + 圆形探头 + 带屏主机，屏上绿色「PH」字样 + 三个旋钮 + 指示灯） |
 | 热学器材 | `assets/apparatus/` | 1 | v0.7.0 新增 `heater` 电加热器（浸入式加热棒：钢制手柄 + 指示灯 + 发热管橙色线圈）；烧杯（水）/ 烧杯（煤油）/ 试管（海波）复用空底图 `beaker` / `test_tube`，温度计 / 酒精灯 / 铁架台复用既有插画，液面 / 固态 / 气泡 / 火焰由 `ThermalSolver` 状态驱动 `ChemLayer` 自绘 |
 | 通用器材 | `assets/apparatus/` | 1 | `balance` 托盘天平（化学 / 通用） |
-| 化学药品色样 | 代码常量（`modules/chemistry/reaction_engine.gd`） | 8 | 药品卡片色块与溶液颜色取自 `ReactionEngine` 数据表，无独立图片文件 |
+| 化学药品色样 | 对象属性（`modules/chemistry/chem_library.gd` / `chem_ion.gd` / `chem_formula.gd`） | 11 | 药品卡片色块、溶液与沉淀颜色取自试剂 / 离子对象属性（离子颜色与难溶物颜色在 `ChemIon.ION_DEFS`，试剂色在 `ChemLibrary`），无独立图片文件 |
 | 光学光路 / 像箭头 | 运行时自绘（`lab/apparatus_node.gd` `ChemLayer` 的 `rays` / `optics_marks`） | — | 三条特殊光线、主光轴、F / F′ 标记、实像 / 虚像箭头、清晰光晕与散焦光斑全部由 `OpticsSolver` 数据驱动绘制，无图片文件 |
 
 > v0.6.0（P5 教学能力）未新增图片 / 字体等素材：实验报告 HTML 的样式与 SVG 折线图由 `core/report_writer.gd` 运行时生成，图标复用既有 `book / sparkles / download` 等自绘图标。
@@ -40,6 +40,7 @@
 
 ## 更新备注
 
+- v0.18.0（2026-12-24）：化学引擎对象化与 2 个新实验纯粹为数据 / 规则与界面逻辑改动（稀硫酸 / 锌粒 / 碳酸钠溶液色样由对象属性给出，H₂ 气泡与读数胶囊沿用 `ChemLayer` 气泡 / `_draw_pill` 运行时绘制），未新增或修改任何 SVG、位图与字体；器材插画仍为 33 件。
 - v0.17.0（2026-12-24）：化学 · 酸碱中和滴定自绘新增 2 件器材插画 `assets/apparatus/burette.svg`（64×160 竖长玻璃刻度管，`svg_portrait` 生成）、`assets/apparatus/ph_meter.svg`（电极棒 + 带屏主机），共 33 件器材（图标仍为 46 个线性图标 + 2 个滑块手柄 = 48），均由 `tools/gen_svg_assets.py` 生成并 `--import`；液面 / 酚酞变红与褪色、滴定管读数、pH 计读数与 pH–滴加体积曲线均为 `ChemistrySolver` 数据驱动的 `ChemLayer` 自绘与 `LineChart` 运行时绘制，无新增位图或字体。
 - v0.16.0（2026-12-24）：光学三期自绘新增 2 件器材插画 `assets/apparatus/protractor.svg`、`assets/apparatus/laser_pen.svg`（共 31 件器材；图标仍为 46 个线性图标 + 2 个滑块手柄 = 48），均由 `tools/gen_svg_assets.py` 生成并 `--import`；反射光线、法线虚线、角弧与 `i / r` 文字标签为 `OpticsSolver` 数据驱动的运行时矢量自绘（`ChemLayer` 的 `rays` / `optics_marks`，新增 `arc` / `text` 图元），无新增位图或字体。
 - v0.8.0（2026-12-24）：报告 2.0 未引入新的外部素材或字体，全部沿用自绘 SVG 与系统字体栈。

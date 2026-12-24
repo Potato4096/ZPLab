@@ -429,3 +429,44 @@
   - 首版 `lab_chem_titration_curve` 中酚酞褪色调 `#F8FAFC` 与浅灰玻璃底几乎一致、液面看不清，改为 `#E0F2FE` 后重拍并同步断言。
 - **理由**：`#E0F2FE` 保留「无色溶液」的观感，又与玻璃底形成可辨边界；滴定管用 64×160 竖长画幅贴合细长造型，`svg_portrait` 沿用 2x 光栅约定；两张截图分别覆盖滴定中段（碱性、酚酞红）与过量后（酸性、褪色、曲线突跃）。
 - **影响**：`docs/ASSETS.md` 器材总数改 33（化学 7）；`qa_shot` 共 37 张；`smoke_core` / `smoke_chem` 计数断言同步。
+
+## D-061 核心设计原则：试剂 / 离子做成独立对象类，现象与反应由现实规则动态推导（v0.18.0）
+- **背景**：用户明确项目核心设计原则——「根据现实的规则来计算现象，所有试剂溶液或其他物品等全部做成独立的类，包含需要用到的属性，动态计算发生的反应，而不是直接定义哪些试剂溶液会和哪些发生反应」。旧版 `reaction_engine.gd` 虽然已是「参数表 + 通用规则」，但仍是单文件字典 + 静态函数，药品与离子只是字典条目而非对象，不满足「独立类」的要求。
+- **决定**：
+  - **离子对象**：`modules/chemistry/chem_ion.gd`（`ChemIon`）封装电荷、元素式、离子符号、金属活动性（H = 2.0 基准）、析氢速率 `h2_rate`、溶液 / 析出物颜色、难溶物表 `precipitates`（如 Cu²⁺ 的 OH⁻ 蓝色絮状沉淀、CO₃²⁻ 蓝色沉淀）、微溶盐表 `slightly_soluble_anions`（Ca²⁺ 与 SO₄²⁻ → 系数 0.65）、弱酸根 `weak_acid_root`、多原子标记 `polyatomic`；`ION_DEFS` 登记 H⁺ / Na⁺ / K⁺ / Ca²⁺ / Cu²⁺ / Fe²⁺ / Zn²⁺ 与 OH⁻ / Cl⁻ / NO₃⁻ / SO₄²⁻ / CO₃²⁻。
+  - **试剂对象**：`chem_reagent.gd`（`ChemReagent` 基类：显示字段 + 状态字段 + `chem_type() / nature() / is_soluble() / cation() / anion() / to_def()`）与 6 个独立类文件：`chem_acid.gd`（`ChemAcid`，H⁺ + 酸根，显酸性）、`chem_base.gd`（`ChemBase`，阳离子 + OH⁻，溶解度由氢氧化物难溶物表决定）、`chem_salt.gd`（`ChemSalt`，阳离子 + 酸根 + 溶解性，`nature()` 按水解规则：可溶弱酸强碱盐显碱性，如 Na₂CO₃）、`chem_metal.gd`（`ChemMetal`，活动性 / 析氢速率取金属阳离子参数）、`chem_indicator.gd`（`ChemIndicator`，自带酸 / 中性 / 碱三态显色表，`look(nature)` 查表）、`chem_water.gd`（`ChemWater`，溶剂）。
+  - **反应结果与规则**：`chem_reaction.gd`（`ChemReaction`：现象名、溶液色、叠加效果、产气速率 / 气体名、沉淀色、配平方程式、`to_info()`）；`chem_formula.gd`（`ChemFormula`：电荷守恒写化学式 + 按原子守恒配平六类方程式）；`chem_rules.gd`（`ChemRules`：金属 + 酸、碳酸盐 + 酸（含分步）、酸 + 碱、碱 + 盐、金属 + 盐、碳酸盐 + 盐六条通用规则 + `react_core()` 优先级调度 + `nature_of()` 共存酸碱性）。
+  - **药品库**：`chem_library.gd`（`ChemLibrary`）只做参数化实例化，共 11 种药品；添加新药品 = `ChemAcid.new({...})` / `ChemSalt.new({...})` 等填参数，**不写任何反应对**；添加新离子 = 在 `ION_DEFS` 填参数。
+  - **门面兼容**：`reaction_engine.gd`（`ReactionEngine`）保留全部对外静态接口（`reagents() / reagent() / state_info() / mix() / display_name() / inds_of() / core_of()`）与旧状态 id（`LEGACY_IDS / TOKEN_ALIASES`），内部委托 `ChemLibrary` 与 `ChemRules`；`ChemistrySolver` / `ChemistryModule` / 界面卡片不改接口。
+- **理由**：规则与数据分离后，新药品只填客观属性即可参与所有已有规则（自检用从未定义过的 K₂CO₃ / HNO₃ / CuCl₂ / CaCl₂ 验证了中和、金属 + 酸、碳酸盐分步、碱 + 盐沉淀、碳酸盐沉淀、置换、水解全部自动成立）；对象自带属性也让判定更贴近现实（如溶解度由离子对决定，而非按药品写分支）；门面保持兼容使旧存档、旧测试与界面零回归。
+- **影响**：`modules/chemistry/` 新增 9 个 `.gd`（含 `.uid`）；`tools/smoke_chem.gd` 新增 `_test_oo()`（对象类型、离子组成、活动性、水解、6 类动态规则与未定义试剂自动推导），共 174 项；其余 8 个冒烟 OK。**本原则为项目长期约定**，已写入 `.workbuddy/memory/MEMORY.md` 与 `docs/ARCHITECTURE.md`：后续新增物品 / 板块优先采用「独立对象类 + 现实属性参数 + 通用规则」，不在模块里写「A 与 B 反应」这类成对特例。
+
+## D-062 用量与滴加顺序规则：可溶一元碳酸盐分步、反滴与微溶钝化都走参数（v0.18.0）
+- **背景**：补充化学药品（稀硫酸、锌粒、碳酸钠溶液）与「药品用量 / 滴加顺序」课型：向 Na₂CO₃ 溶液逐滴加盐酸，酸不足时无明显现象、过量才放出 CO₂；反滴（Na₂CO₃ 滴入盐酸）立即产气；CaCO₃ 与稀硫酸反应因 CaSO₄ 微溶覆盖而变慢。
+- **决定**：
+  - `ChemLibrary` 新增 `h2so4` 稀硫酸（`ChemAcid`，anion = so4）、`zn` 锌粒（`ChemMetal`，活动性 4、`h2_rate 2.8`）、`na2co3` 碳酸钠溶液（`ChemSalt`：cation = na、anion = co3、`soluble = true`、`gas_rate 3.0`；`nature()` 由水解规则得 `base`）；药品库共 11 种。
+  - `ChemRules.carbonate_and_acid(carb, acid, stage)`：可溶一元碳酸盐（`soluble && cation.charge == 1`）且 `stage == 1` 时先按 `ChemFormula.eq_carbonate_stage1` 生成碳酸氢盐（无气泡、`kind = "stage1"`、`effect = ""`，仍显弱碱性）；否则按 `eq_carbonate_acid` 放出 CO₂。速率 = `carb.gas_rate × cat.slightly_soluble_factor(an.key)`：CaSO₄ 微溶（0.65）使 CaCO₃ + 稀硫酸速率为 1.56 mL/s 并在说明里写明微溶覆盖钝化。
+  - 状态 id：分步中间体仍用 `_canonical_id(parts, 1)` 追加 `_1`（`hcl_na2co3_1` / `h2so4_na2co3_1`）；`mix()` 中「可溶一元碳酸盐 + 少量酸」只置 `new_stage = 1`，继续加酸时 `probe.reacted` 或 `new_stage == 1` 决定规范 id（到 `hcl_na2co3`）；反滴（容器为酸，加入 `na2co3`）不经过中间体，直接得 `hcl_na2co3`。
+  - `ChemistrySolver`：新增 `_note_transition(old, new)` 在 `_step()` 与 `overlay_for()` 状态变化时记录 `_saw_low_acid`（进入 `hcl_na2co3_1`）、`_saw_excess_co2`（`hcl_na2co3_1 → hcl_na2co3`）、`_saw_reverse_drop`（`hcl → hcl_na2co3`）；`order_summary()` 暴露给模块步骤判定；`_sample()` 与 `overlay_for()` 产气读数改用 `info.gas_name`（「生成 H₂ 体积」「冒气泡 · H₂」）。
+- **理由**：分步与反滴是离子反应顺序的自然结果（CO₃²⁻ 先结合 H⁺ 成 HCO₃⁻，再结合一个 H⁺ 才放出 CO₂），用 `stage` 与状态迁移判定而不为 Na₂CO₃ 写特例；微溶覆盖用离子对的 `slightly_soluble_anions` 系数表达，换成其它微溶盐也能复用。
+- **影响**：化学药品 11 种；`smoke_chem` 的 `_test_rules / _test_hydrogen_gas / _test_order` 覆盖硫酸 / 锌 / 碳酸钠、分步与反滴、1.56 mL/s 钝化；旧有断言不变全部通过。
+
+## D-063 化学式与方程式生成修复：多原子酸根加括号、碳酸盐 + 酸按原子守恒求最简系数（v0.18.0）
+- **背景**：对象化后用从未定义过的试剂自测（K₂CO₃ + HNO₃、Zn + HNO₃）暴露两处原引擎遗留缺陷：① `_salt_formula` 直接拼接「阳离子 + 个数 + 酸根 + 个数」，多原子酸根个数 > 1 时输出 `ZnNO₃₂` 这类错误式子；② `_eq_carbonate_acid` 的系数推导对一价阳离子碳酸盐会多出前导系数 2（实际生成 `2Na₂CO₃ + 2HCl → 2NaCl + H₂O + CO₂↑`，原子不守恒；旧测试用 `contains` 恰好被前缀掩盖）。
+- **决定**：
+  - `ChemIon` 增加 `polyatomic` 标记（OH⁻ / NO₃⁻ / SO₄²⁻ / CO₃²⁻ 为 true）；`ChemFormula.ion_part(ion, count)` 在 `polyatomic && count > 1` 时输出 `(NO₃)₂` 形式，`salt_formula` 改用它。
+  - `ChemFormula.eq_carbonate_acid` 改为按 H / C / 阳离子 / 酸根四种守恒在 `k2 ∈ [1, 24]` 内搜索最小整数解后约分：`H：a·k2 = 2·k4`、`C：mc·k1 = k4`、`阳离子：kc·k1 = sm·k3`、`酸根：k2 = sa·k3`。
+- **理由**：化学式与方程式必须按守恒律生成，才配得上「对象化 + 规则引擎」；旧实现把系数凑巧写成了只对二价阳离子碳酸盐成立的形式。
+- **影响**：`CaCO₃ + 2HCl → CaCl₂ + H₂O + CO₂↑`、`Na₂CO₃ + 2HCl → 2NaCl + H₂O + CO₂↑`、`CaCO₃ + H₂SO₄ → CaSO₄ + H₂O + CO₂↑`、`Zn + 2HNO₃ → Zn(NO₃)₂ + H₂↑`、`K₂CO₃ + 2HNO₃ → 2KNO₃ + H₂O + CO₂↑` 等均正确；旧冒烟 162 项与新增 12 项（`_test_oo()`）全部通过。
+
+## D-064 化学新实验「用量与滴加顺序」「锌与稀硫酸制氢气」、演示节点快照与截图（v0.18.0）
+- **背景**：新药品与新规则需要落到课型、步骤判定、一键演示与视觉回归；同时补 P5 的一键演示稳定性问题。
+- **决定**：
+  - 新实验 `na2co3_hcl_order`「探究碳酸钠与稀盐酸反应的用量与滴加顺序」（章「化学 · 酸碱盐」，进阶，20 分钟，5 步：碳酸钠溶液加入稀盐酸无明显现象 → 继续加至过量冒气泡 → 反滴立即冒气泡 → 运行并记录「生成 CO₂ 体积」→ 手写方程式手动勾选；布局两烧杯 `(-175, 40) na2co3` 与 `(95, 40) hcl`，间距 270 px 避免读数胶囊重叠）。
+  - 新实验 `zn_h2so4_hydrogen`「探究锌与稀硫酸反应制取氢气」（章「化学 · 金属与金属材料」，进阶，20 分钟，4 步：加入锌粒 → 加入稀硫酸冒 H₂ 气泡 → 点燃酒精灯并移到试管附近（≤ 240 px）加热 → 运行记录「生成 H₂ 体积」；布局试管 `(0, 0)`、酒精灯 `(-170, 40)`、温度计 `(130, -10)`）。
+  - 两个实验各配 `demo_plan`（切药品页 → 加药 → 吐司说明 → `run` → 切记录页 → `pause`），`step_checks()` 通过 `_order_info()`（复用 `ctx.solver` 的 `order_summary()`）判定。
+  - 通用层：`LabPage` 新增 `_demo_order`，`_toggle_demo()` / `_run_next_demo_action()` 在演示开始时对 `canvas.get_nodes()` 拍快照，`_demo_node(def_id, index)` 优先从快照按 `def_id + index` 取节点；解决「选中器材会置顶节点、导致演示脚本里同名烧杯的 `index` 漂移」的问题。
+  - 版本 `AppState.APP_VERSION = "0.18.0"`；`qa_shot.gd` 新增 `lab_chem_order`（左杯碳酸钠 + 两次盐酸、右杯盐酸 + 碳酸钠，都冒 CO₂ 气泡，选中左杯看面板方程式）与 `lab_chem_hydrogen`（锌粒 + 稀硫酸，点燃并移近酒精灯，选中试管看「冒气泡 · H₂」与温度 37.2 ℃）；截图共 39 张。
+  - 首次截图发现两只烧杯读数胶囊因 210 px 间距重叠，调整实验布局为 270 px 后重拍。
+- **理由**：5 步 / 4 步把「用量、滴加顺序、金属活动性、加热加快」这些变量都落到可观测现象上；演示节点快照是通用层修复，后续任何含多件同名器材的演示都受益。
+- **影响**：全站 5 板块 28 个实验（化学 6）、化学 11 种药品 / 8 件器材；`smoke_chem` 174 项全部通过（`_test_order()`、`_test_hydrogen_gas()`、`_test_order_page()`、`_test_hydrogen_page()` 含演示 5 / 5 与 4 / 4）；其余 8 个冒烟 OK；`check_text.py OK`。

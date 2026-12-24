@@ -32,6 +32,9 @@ var _saw_fade := false              # 本次会话观察到酚酞褪为无色
 var _saw_neutral := false           # 本次会话观察到 pH ≈ 7 的恰好完全反应点
 var _saw_basic := false
 var _saw_acidic := false
+var _saw_low_acid := false          # 可溶碳酸盐 + 少量酸：碳酸氢盐中间体（无明显现象）
+var _saw_excess_co2 := false        # 碳酸氢盐中间体继续加酸至过量：放出 CO₂
+var _saw_reverse_drop := false      # 把碳酸钠溶液滴入稀盐酸：立即产生气泡
 
 
 func _on_reset() -> void:
@@ -52,6 +55,9 @@ func _on_reset() -> void:
 	_saw_neutral = false
 	_saw_basic = false
 	_saw_acidic = false
+	_saw_low_acid = false
+	_saw_excess_co2 = false
+	_saw_reverse_drop = false
 	for n in nodes:
 		if n is ApparatusNode:
 			_init_node(n as ApparatusNode)
@@ -82,6 +88,28 @@ func _init_node(node: ApparatusNode) -> void:
 ## 本次求解器生命周期内容器曾出现过的物质状态集合（id → true）。
 func seen_states() -> Dictionary:
 	return _seen_states
+
+
+## 记录「用量 / 滴加顺序」相关的状态迁移：
+## hcl_na2co3_1 为可溶碳酸盐 + 少量酸的碳酸氢盐中间体（无明显现象）；
+## hcl_na2co3 为酸过量放出 CO₂（由中间体继续加酸，或把碳酸钠溶液滴入稀盐酸）。
+func _note_transition(old_state: String, new_state: String) -> void:
+	if new_state == "hcl_na2co3_1":
+		_saw_low_acid = true
+	elif new_state == "hcl_na2co3":
+		if old_state == "hcl_na2co3_1":
+			_saw_excess_co2 = true
+		elif old_state == "hcl":
+			_saw_reverse_drop = true
+
+
+## 用量 / 滴加顺序摘要（供模块步骤判定，不依赖是否正在运行）。
+func order_summary() -> Dictionary:
+	return {
+		"saw_low_acid": _saw_low_acid,
+		"saw_excess_co2": _saw_excess_co2,
+		"saw_reverse_drop": _saw_reverse_drop,
+	}
 
 
 func _is_container(node: ApparatusNode) -> bool:
@@ -303,7 +331,9 @@ func _step(dt: float) -> void:
 		var state := str(node.get_prop("content", ""))
 		if state != "":
 			_seen_states[state] = true
-		if str(_last_state.get(key, "")) != state:
+		var prev_state := str(_last_state.get(key, ""))
+		if prev_state != state:
+			_note_transition(prev_state, state)
 			_last_state[key] = state
 			_gas[key] = 0.0
 			if state != "":
@@ -346,7 +376,7 @@ func _sample() -> void:
 		var t := float(_temps.get(key, AMBIENT_TEMP))
 		_push("%s温度" % node.title, t, "℃")
 		if float(info.get("gas_rate", 0.0)) > 0.0:
-			_push("生成 CO₂ 体积", float(_gas.get(key, 0.0)), "mL")
+			_push("生成 %s 体积" % str(info.get("gas_name", "CO₂")), float(_gas.get(key, 0.0)), "mL")
 		if not series_done:
 			_series.append(Vector2(time, t))
 			if _series.size() > MAX_SERIES:
@@ -424,6 +454,11 @@ func overlay_for(node: Variant) -> Dictionary:
 	if state == "":
 		return {}
 	_seen_states[state] = true
+	var nkey := n.get_instance_id()
+	var prev_st := str(_last_state.get(nkey, ""))
+	if prev_st != state:
+		_note_transition(prev_st, state)
+		_last_state[nkey] = state
 	var info := ReactionEngine.state_info(state)
 	var rate := float(info.get("gas_rate", 0.0))
 	var heated2 := rate > 0.0 and _is_heated(n)
