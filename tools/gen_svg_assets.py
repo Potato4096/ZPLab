@@ -150,6 +150,10 @@ ICONS = {
         '<circle cx="5" cy="17" r="2.2"/><circle cx="19" cy="7" r="2.2"/>'
         '<path d="M6.6 15.4c3.2-1.2 3.4-6.8 6.4-6.8 2.6 0 2.6 4.4 4.6 4.4"/>'
     ),
+    "optics": (
+        '<ellipse cx="12" cy="12" rx="3.1" ry="8.6"/>'
+        '<path d="M2 7.5h6.9M15.1 7.5L20 12M2 16.5h6.9M15.1 16.5L20 12"/>'
+    ),
 }
 
 ICON_TPL = (
@@ -541,6 +545,103 @@ def _meter_art(badge: str, letter: str) -> str:
 # 电流表：蓝色 A 徽标；电压表：紫色 V 徽标
 APPARATUS["ammeter"] = _meter_art("#2563EB", "M73 103l7-10 7 10M75.5 99.5h9")
 APPARATUS["voltmeter"] = _meter_art("#7C3AED", "M73 93l7 10 7-10")
+
+
+# --------------------------------------------------------------------------
+# 光学器材（v0.5.0）：光源 / 凸透镜 / 光屏 / 光具座
+# 光源与凸透镜的光学中心 / 物体箭头底端对齐在器材中心（局部 y = 0），
+# 以便 OpticsSolver 以器材中心为光轴原点叠加光线与像箭头。
+# --------------------------------------------------------------------------
+APPARATUS["light_source"] = svg_art(
+    """
+  <ellipse cx="80" cy="156" rx="42" ry="4.5" fill="#0F1B2D" fill-opacity="0.12"/>
+  <rect x="75" y="98" width="10" height="46" rx="3" fill="url(#lsSteel)"/>
+  <rect x="42" y="138" width="76" height="18" rx="9" fill="#1E293B" stroke="#0F172A" stroke-width="2.2"/>
+  <rect x="48" y="141.5" width="64" height="3.6" rx="1.8" fill="#FFFFFF" fill-opacity="0.16"/>
+  <rect x="42" y="14" width="76" height="86" rx="13" fill="#1E293B" stroke="#0F172A" stroke-width="2.6"/>
+  <rect x="48" y="20" width="64" height="74" rx="8" fill="#0B1220"/>
+  <circle cx="80" cy="58" r="31" fill="#F59E0B" fill-opacity="0.20"/>
+  <circle cx="80" cy="58" r="20" fill="#FCD34D" fill-opacity="0.28"/>
+  <path d="M80 26l13 19h-7.5v35h-11V45H67z" fill="url(#lsWarm)" stroke="#FDE68A" stroke-width="1.4" stroke-linejoin="round"/>
+  <path d="M47 20v22" stroke="#FFFFFF" stroke-opacity="0.16" stroke-width="3" stroke-linecap="round"/>
+  <circle cx="104" cy="28" r="2.4" fill="#34D399"/>
+""",
+    '<linearGradient id="lsSteel" x1="0" y1="0" x2="1" y2="0">'
+    '<stop offset="0" stop-color="#94A3B8"/><stop offset="1" stop-color="#475569"/></linearGradient>'
+    '<linearGradient id="lsWarm" x1="0" y1="0" x2="0" y2="1">'
+    '<stop offset="0" stop-color="#FEF3C7"/><stop offset="1" stop-color="#F59E0B"/></linearGradient>',
+)
+
+APPARATUS["convex_lens"] = svg_art(
+    """
+  <ellipse cx="80" cy="152" rx="38" ry="4.5" fill="#0F1B2D" fill-opacity="0.12"/>
+  <rect x="75" y="112" width="10" height="34" rx="3" fill="url(#lensSteel)"/>
+  <rect x="44" y="142" width="72" height="13" rx="6.5" fill="#1E293B" stroke="#0F172A" stroke-width="2.2"/>
+  <rect x="50" y="144.5" width="60" height="3" rx="1.5" fill="#FFFFFF" fill-opacity="0.16"/>
+  <path d="M80 34 C 108 50, 108 110, 80 126 C 52 110, 52 50, 80 34 Z" fill="url(#lensGlass)" stroke="#2563EB" stroke-width="2.6" stroke-linejoin="round"/>
+  <path d="M80 44 C 94 58, 94 102, 80 116 C 66 102, 66 58, 80 44 Z" fill="#FFFFFF" fill-opacity="0.30"/>
+  <path d="M66 50 C 60 66, 60 94, 66 110" fill="none" stroke="#FFFFFF" stroke-opacity="0.85" stroke-width="2.8" stroke-linecap="round"/>
+  <path d="M97 56 C 101 70, 100 90, 95 104" fill="none" stroke="#93C5FD" stroke-opacity="0.85" stroke-width="2.2" stroke-linecap="round"/>
+  <ellipse cx="80" cy="80" rx="30" ry="48" fill="none" stroke="#475569" stroke-width="4.4" stroke-opacity="0.92"/>
+  <path d="M56 118 C 62 128, 70 133, 80 136 C 90 133, 98 128, 104 118" fill="none" stroke="#475569" stroke-width="4.4" stroke-linecap="round"/>
+  <circle cx="80" cy="80" r="2.4" fill="#1D4ED8"/>
+""",
+    '<linearGradient id="lensSteel" x1="0" y1="0" x2="1" y2="0">'
+    '<stop offset="0" stop-color="#94A3B8"/><stop offset="1" stop-color="#475569"/></linearGradient>'
+    '<linearGradient id="lensGlass" x1="0" y1="0" x2="1" y2="1">'
+    '<stop offset="0" stop-color="#DBEAFE"/><stop offset="0.5" stop-color="#93C5FD"/><stop offset="1" stop-color="#BFDBFE"/></linearGradient>',
+)
+
+APPARATUS["screen"] = svg_art(
+    """
+  <ellipse cx="80" cy="154" rx="46" ry="4.5" fill="#0F1B2D" fill-opacity="0.12"/>
+  <rect x="74" y="134" width="12" height="12" rx="2" fill="url(#scrSteel)"/>
+  <rect x="58" y="144" width="44" height="11" rx="5.5" fill="#1E293B" stroke="#0F172A" stroke-width="2"/>
+  <rect x="8" y="8" width="144" height="128" rx="11" fill="#FFFFFF" stroke="#94A3B8" stroke-width="3.2"/>
+  <rect x="15" y="15" width="130" height="114" rx="5" fill="url(#scrFace)" stroke="#E2E8F0" stroke-width="1.6"/>
+  <path d="M15 52h130M15 92h130M58 15v114M102 15v114" stroke="#EEF2F7" stroke-width="1.2"/>
+  <path d="M22 22h22" stroke="#FFFFFF" stroke-width="3" stroke-linecap="round" stroke-opacity="0.9"/>
+""",
+    '<linearGradient id="scrSteel" x1="0" y1="0" x2="1" y2="0">'
+    '<stop offset="0" stop-color="#94A3B8"/><stop offset="1" stop-color="#475569"/></linearGradient>'
+    '<linearGradient id="scrFace" x1="0" y1="0" x2="0" y2="1">'
+    '<stop offset="0" stop-color="#FFFFFF"/><stop offset="1" stop-color="#F1F5F9"/></linearGradient>',
+)
+
+
+def svg_wide(body: str, w: int = 160, h: int = 32, scale: int = 4, defs: str = "") -> str:
+    """宽幅器材插画（如光具座）：非正方形 viewBox，输出 width/height = scale × 逻辑尺寸。"""
+    return (
+        f'<svg xmlns="http://www.w3.org/2000/svg" width="{w * scale}" height="{h * scale}" '
+        f'viewBox="0 0 {w} {h}">\n  <defs>{defs}</defs>\n{body}\n</svg>'
+    )
+
+
+def _bench_ticks() -> str:
+    out = []
+    for x in range(2, 159, 2):  # 1 cm = 2 art units
+        cm = x // 2
+        if cm % 5 == 0:
+            out.append(f'<path d="M{x} 11.5v9" stroke="#F8FAFC" stroke-width="1" stroke-opacity="0.95"/>')
+            out.append(f'<circle cx="{x}" cy="21.5" r="0.75" fill="#F59E0B"/>')
+        else:
+            out.append(f'<path d="M{x} 11.5v5" stroke="#CBD5E1" stroke-width="0.6" stroke-opacity="0.75"/>')
+    return "".join(out)
+
+
+APPARATUS["optical_bench"] = svg_wide(
+    f"""
+  <rect x="4" y="25" width="152" height="4.5" rx="2.2" fill="#0F1B2D" fill-opacity="0.12"/>
+  <rect x="0.5" y="7" width="4" height="20" rx="2" fill="#334155"/>
+  <rect x="155.5" y="7" width="4" height="20" rx="2" fill="#334155"/>
+  <rect x="2" y="8" width="156" height="17" rx="4.5" fill="url(#rail)" stroke="#475569" stroke-width="1.3"/>
+  <rect x="5" y="9.6" width="150" height="3" rx="1.5" fill="#FFFFFF" fill-opacity="0.28"/>
+  <path d="M12 25v4M148 25v4" stroke="#475569" stroke-width="2.4" stroke-linecap="round"/>
+  {_bench_ticks()}
+""",
+    defs='<linearGradient id="rail" x1="0" y1="0" x2="0" y2="1">'
+    '<stop offset="0" stop-color="#64748B"/><stop offset="1" stop-color="#334155"/></linearGradient>',
+)
 
 
 def gen_apparatus() -> None:

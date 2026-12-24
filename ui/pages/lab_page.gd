@@ -341,6 +341,7 @@ func _build_canvas_host() -> Control:
 	canvas.apparatus_count_changed.connect(_on_count_changed)
 	canvas.zoom_changed.connect(_on_zoom_changed)
 	canvas.drag_finished.connect(_on_drag_finished)
+	canvas.node_moved.connect(_on_node_moved)
 	canvas.apparatus_dropped.connect(_on_apparatus_dropped)
 	canvas.wire_requested.connect(_on_wire_requested)
 	canvas.wire_remove_requested.connect(_on_wire_remove_requested)
@@ -717,6 +718,18 @@ func _on_drag_finished(node, from_pos: Vector2, to_pos: Vector2) -> void:
 	history.record("移动 %s" % n.title,
 		func() -> void: canvas.move_node_to(n, to_pos),
 		func() -> void: canvas.move_node_to(n, from_pos))
+	if not _running and _supports_content_preview():
+		_preview_overlay()
+
+
+## 拖动过程中实时刷新叠加显示（光学光路 / 化学加热范围等）；运行中由 _process 每帧刷新。
+func _on_node_moved(_node) -> void:
+	if _running:
+		return
+	if solver != null and solver.live_props():
+		_apply_overlay()
+	elif _supports_content_preview():
+		_preview_overlay()
 
 
 func _delete_selected() -> void:
@@ -962,7 +975,7 @@ func _apply_prop(node: ApparatusNode, key: String, value: Variant) -> void:
 
 
 func _supports_content_preview() -> bool:
-	return module != null and not module.reagents.is_empty()
+	return module != null and module.supports_preview()
 
 
 ## 不为运行、只创建求解器并渲染一次现象叠加（化学容器内容 / 火焰等在未运行时就可见）。
@@ -1011,6 +1024,7 @@ func _build_overview_panel() -> void:
 		"单击画布中的器材，可在此调节参数",
 		"电学实验：切换到「连线」工具，依次点击两个接线柱即可连线，右键点击导线可删除",
 		"化学实验：选中烧杯或试管后，切到左侧「药品」页签点击药品加入容器",
+		"运行中也可拖动器材或调节参数，光路 / 现象叠加会实时跟随",
 		"Ctrl+Z 撤销，Ctrl+Y 重做，Delete 删除",
 	]:
 		var l := UiKit.label("· " + tip, "Caption")
@@ -1093,7 +1107,8 @@ func _build_records_panel() -> void:
 				if chart_script != null:
 					var chart: Control = chart_script.new()
 					_panel_body.add_child(chart)
-					chart.call("setup", str(series.get("title", "图像")), str(series.get("unit", "")), pts, series.get("color", ZPPalette.PHYSICS))
+					chart.call("setup", str(series.get("title", "图像")), str(series.get("unit", "")), pts, series.get("color", ZPPalette.PHYSICS),
+						str(series.get("x_label", "t")), str(series.get("x_unit", "s")), str(series.get("y_label", "v")))
 
 	var header := PanelContainer.new()
 	header.add_theme_stylebox_override("panel", ZpTheme.box(ZPPalette.PANEL_SOFT, 8, 10, 6))

@@ -10,7 +10,13 @@ func _ready() -> void:
 	print("CORE modules=", mods.size(), " order=", AppState.module_order)
 	var physics: LabModule = AppState.get_module("physics")
 	var chemistry: LabModule = AppState.get_module("chemistry")
-	ok = ok and physics != null and chemistry != null
+	var optics: LabModule = AppState.get_module("optics")
+	ok = ok and physics != null and chemistry != null and optics != null and mods.size() == 3
+	if optics != null:
+		print("CORE optics apparatus=", optics.apparatus.size(), " experiments=", optics.experiments.size(), " accent=", optics.accent.to_html(false), " available=", optics.is_available())
+		ok = ok and optics.is_available() and optics.apparatus.size() == 4 and optics.experiments.size() >= 3
+		var lens_def: Dictionary = optics.find_apparatus("convex_lens")
+		ok = ok and not lens_def.is_empty() and optics.default_props(lens_def).has("focal") and optics.find_experiment("convex_lens_imaging").get("title", "") == "探究凸透镜成像的规律"
 	if physics != null:
 		print("CORE physics apparatus=", physics.apparatus.size(), " experiments=", physics.experiments.size(), " available=", physics.is_available())
 		ok = ok and physics.apparatus.size() == 8 and physics.experiments.size() >= 3

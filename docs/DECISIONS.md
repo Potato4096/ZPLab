@@ -121,3 +121,28 @@
 - **决定**：`LabSolver` 新增 `live_props() -> bool`（默认 `false`），`ChemistrySolver` 覆写为 `true`：`LabPage._apply_prop` 在求解器 `live_props()` 为真时只刷新叠加层而不 `_stop_sim()`，因此运行中加药 / 点灯会继续采样；`_supports_content_preview()`（`module.reagents` 非空）时，改属性、撤销重做后会调用 `_preview_overlay()` 预创建 `ChemistrySolver` 并渲染叠加层，未运行即可看到颜色 / 气泡 / 火焰；`_toggle_run` / `_step_once` / `_preview_overlay` 在 `solver.nodes.size()` 与画布器材数不一致时重建求解器。`ChemistrySolver` 模型：初始温度 25 ℃；容器距任一点燃酒精灯 ≤ 240 px 视为加热，+6 ℃/s 至上限 85 ℃，否则 −0.8 ℃/s 回落；含气泡状态产生 CO₂ 2.4 mL/s，加热时 ×1.8；每 0.25 s 采样写入 `「<容器名>温度」`（℃）与 `生成 CO₂ 体积`（mL），并把首个容器的温度写入 `series()` 供折线图；温度计 overlay 显示 280 px 内最近容器的温度。
 - **理由**：化学现象是状态映射而非随时间演化的物理量，实时读取属性最直观；预览求解器让「加药即见现象」；温度 / 气体体积用简单线性模型满足中学定量观察即可。
 - **影响**：`_stop_sim()` 仍用于重置 / 打开存档 / 删除等场景；清理叠加层后 `_after_history` 会重新预览；物理 / 电学 `live_props()` 为 `false`，行为与 v0.3.0 完全一致（`smoke_sim` / `smoke_circuit` 回归通过）。
+
+
+## D-021 光学独立成板块 OpticsModule，并在 LabModule 增加通用预览钩子 supports_preview()
+- **背景**：`docs/ARCHITECTURE.md` 路线图把光学列在 P3，但 `PhysicsModule` 已有 8 件力学 / 电学器材，继续把光学器材塞进物理板块会让 `create_solver` 与分类体系越来越拥挤；同时光学与化学一样需要「未运行也能看到叠加现象（光路）」，而 v0.4.0 的预览条件写死为 `module.reagents` 非空。
+- **决定**：新增 `modules/optics/optics_module.gd`（`OpticsModule extends LabModule`，`id="optics"`，名称「光学实验室」，accent `#7C3AED`，分类 `["光学元件", "光具座"]`，4 件器材 + 3 个实验），在 `AppState._register_builtin()` 注册为第 3 个板块；`LabModule` 新增 `supports_preview() -> bool`（默认 `return not reagents.is_empty()`，`OpticsModule` 覆写为 `true`），`LabPage._supports_content_preview()` 改为 `module.supports_preview()`。
+- **理由**：以最小改动验证「新增板块不改通用层」——主页、实验库、工作台、记录页、CSV 导出全部零修改接入；预览语义从「化学药品库」抽象为模块能力。
+- **影响**：主页 / 实验库 / 设置弹窗 / 主页页脚均改为遍历 `AppState.get_modules()` 渲染板块数量与状态；`smoke_core` 模块数断言更新为 3。后续新增热学、声学等板块按 `OpticsModule` 模式接入。
+
+## D-022 光学坐标与薄透镜模型约定：1 cm = 8 px、符号约定与五种成像情形
+- **背景**：光具座实验需要「像素位置 ↔ 厘米刻度」稳定对应，且画布恢复初始布局时会按 8 px 网格吸附节点坐标。
+- **决定**：`OpticsSolver` 采用 `PX_PER_CM = V_PX_PER_CM = 8.0`，光具座尺寸 640×128 px 对应 80 cm（1 小格 = 1 cm），所有实验布局坐标取 8 的倍数（30 cm = 240 px、20 cm = 160 px、15 cm = 120 px、10 cm = 80 px、5 cm = 40 px）；光轴为凸透镜节点中心所在的水平线；光源必须在透镜左侧（否则 `wrong_side` 警示），u < 2 cm 视为过近；`u - f` 绝对值 ≤ 0.35 cm 判为 `at_focus` 不成像；否则 `v = u·f/(u−f)`（u > f 时 v > 0 为右侧倒立实像，u < f 时 v < 0 为同侧正立虚像），`m = |v|/u`，像高 = m × 物高；光屏清晰判据 `|v_screen − v| ≤ 0.35 cm`。
+- **理由**：8 px/cm 让 1 cm 刻度与吸附网格天然对齐；首版 8.5 px/cm 时 255 px 被吸附为 256 px，导致测定焦距实验像距显示 19.9 cm 而非 20.0 cm。符号约定直接写进记录（虚像像距为负），便于学生理解实 / 虚像。
+- **影响**：布局坐标若新增实验需保持 8 的倍数（或以 0.5 cm 为最小步长）；`overlay_for` 输出读数与提示全部由 `_compute()` 单一入口派生，`live_props()` 为 `true`，运行中移动器材 / 改焦距即时更新。
+
+## D-023 光线与像叠加复用 ChemLayer 扩展字段（rays / optics_marks / pill_dy），LineChart 泛化为通用坐标轴
+- **背景**：光学光路跨越多个器材（光源 → 透镜 → 光屏），但现有叠加层挂在单个 `ApparatusNode` 上；读数胶囊固定绘制在节点上方，光源 / 透镜 / 光屏距离较近（120–240 px）时互相遮挡；原 `LineChart` 只支持「t 为横轴、非负纵轴」。
+- **决定**：所有光线与像标记统一以凸透镜节点局部坐标（原点 = 光心）输出到透镜 overlay 的 `rays: [{points, color, width, dashed, arrow}]` 与 `optics_marks: [{type:"arrow"|"dot", x, y, h, color, alpha, dashed, blur, glow, label}]`，由 `ApparatusNode.ChemLayer._draw()` 在插画之上绘制（实线 / 虚线折线、箭头头部、散焦光晕、焦点圆点与文字）；光屏节点输出自己的 `optics_marks`（清晰光晕 / 散焦光斑，像高显示封顶 46 px，真实像高见读数与记录）。实像倒立在光轴下方、虚像正立在光轴上方，约定 `h > 0` 为屏幕坐标向下；衬线方向由 `h` 符号决定。overlay 新增可选 `pill_dy` 微调读数 / 警示胶囊纵向位置（透镜 `-36`）。`LineChart.setup()` 增加可选 `x_label / x_unit / y_label`（默认 `t / s / v`，向后兼容），自动计算 x / y 范围并支持负值，绘制零线与范围标注；`series()` 通过 `x_label / x_unit / y_label` 提供轴信息。
+- **理由**：不改动 `LabSolver` 既有字段，`rays` / `optics_marks` 为通用矢量叠加协议（后续热学箭头、声波可复用）；单点锚定的局部坐标自动跟随拖动与缩放；通用图表可直接显示 u–v 曲线（含虚像负值）。
+- **影响**：`ChemLayer` 中 `chem` 为空时不再直接 return，先画 rays / marks 再画 chem；`_draw_optics_mark` 与 `_draw_ray` 只使用 ZPPalette / ZpTheme 字体，不引入新资源。
+
+## D-024 拖动过程实时刷新叠加：LabCanvas.node_moved + LabPage._on_node_moved；光学记录只在装置变化时追加
+- **背景**：化学 / 光学预览求解器只在 `_apply_prop` 与 `_after_history` 时刷新，拖动器材过程中叠加层停留在旧位置；光学装置静止时若每 0.5 s 无条件写记录会产生大量重复行。
+- **决定**：`LabCanvas` 新增信号 `node_moved(node)`，在左键拖动节点位置变化时发出；`LabPage._on_node_moved()` 在未运行时若 `solver.live_props()` 为真则 `_apply_overlay()`，否则在 `_supports_content_preview()` 时 `_preview_overlay()`；`_on_drag_finished()` 在记录移动历史后同样刷新一次预览。`OpticsSolver` 采样周期 0.5 s，`_on_start()` 立即写入初始 4 项记录（物距 u / 像距 v / 放大率 m / 像高 h′）与首个 u–v 点，之后仅在状态签名 `{state, u, v, m, h, sharp}` 变化时追加记录与数据点；u=f 不成像或布局非法时不写记录，`series()` 少于 2 点返回空字典。
+- **理由**：拖动光源 / 光屏或酒精灯时现象与光路即时跟随，符合「看到即所得」；记录对应每次有意义的装置状态，u–v 曲线描绘同一透镜在不同物距下的像距变化（如 u=30→v=15、u=20→v=20、u=15→v=30）。
+- **影响**：运行中仍由 `_process` 每帧 `step` + `_apply_overlay` 刷新；`live_props()` 为 false 的力学 / 电学求解器不受 `_on_node_moved` 影响，回归测试全部通过。

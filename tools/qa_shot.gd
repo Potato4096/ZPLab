@@ -42,6 +42,14 @@ func RunIt() -> void:
 			Router.navigate("lab", {"module": "chemistry", "experiment": "acid_base_indicator"})
 		"lab_chem_records":
 			Router.navigate("lab", {"module": "chemistry", "experiment": "ca_co3_hcl"})
+		"lab_optics":
+			Router.navigate("lab", {"module": "optics", "experiment": "convex_lens_imaging"})
+		"lab_optics_virtual":
+			Router.navigate("lab", {"module": "optics", "experiment": "convex_lens_imaging"})
+		"lab_optics_records":
+			Router.navigate("lab", {"module": "optics", "experiment": "convex_lens_imaging"})
+		"lab_optics_measure":
+			Router.navigate("lab", {"module": "optics", "experiment": "measure_focal"})
 		_:
 			Router.navigate("home")
 	await _frames(4)
@@ -120,6 +128,52 @@ func RunIt() -> void:
 				chem_page.call("_on_reagent_clicked", "naoh")
 			chem_page.call("_toggle_run")
 			await _frames(30)
+	if shot.begins_with("lab_optics") and host != null and host.get_child_count() > 0:
+		var op_page: Node = host.get_child(0)
+		var occ: LabCanvas = op_page.get("canvas")
+		if occ != null:
+			var osrc: ApparatusNode = null
+			var olens: ApparatusNode = null
+			var oscr: ApparatusNode = null
+			for n in occ.get_nodes():
+				if n.def_id == "light_source":
+					osrc = n
+				elif n.def_id == "convex_lens":
+					olens = n
+				elif n.def_id == "screen":
+					oscr = n
+			if shot == "lab_optics_records":
+				op_page.call("_toggle_run")
+				await get_tree().create_timer(0.65).timeout
+				if osrc != null:
+					osrc.position = Vector2(-160, 40)
+				await get_tree().create_timer(0.65).timeout
+				if osrc != null:
+					osrc.position = Vector2(-120, 40)
+				await get_tree().create_timer(0.65).timeout
+				op_page.set("_right_tab", "records")
+				op_page.call("_refresh_panel")
+				await _frames(15)
+			elif shot == "lab_optics_virtual":
+				if osrc != null:
+					osrc.position = Vector2(-40, 40)
+				op_page.call("_preview_overlay")
+				await _frames(15)
+				if olens != null:
+					occ.select_node(olens)
+				await _frames(10)
+			elif shot == "lab_optics_measure":
+				op_page.call("_toggle_run")
+				await get_tree().create_timer(0.5).timeout
+				if oscr != null:
+					occ.select_node(oscr)
+				await _frames(10)
+			else:
+				op_page.call("_toggle_run")
+				await get_tree().create_timer(0.7).timeout
+				if olens != null:
+					occ.select_node(olens)
+				await _frames(10)
 	await _frames(40)
 	await RenderingServer.frame_post_draw
 	var img: Image = get_viewport().get_texture().get_image()

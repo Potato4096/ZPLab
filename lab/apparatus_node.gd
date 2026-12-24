@@ -10,6 +10,12 @@ class ChemLayer extends Node2D:
 	var phase := 0.0
 
 	func _draw() -> void:
+		var rays: Array = overlay.get("rays", [])
+		for r in rays:
+			_draw_ray(r)
+		var marks: Array = overlay.get("optics_marks", [])
+		for m in marks:
+			_draw_optics_mark(m)
 		var chem: Dictionary = overlay.get("chem", {})
 		if chem.is_empty():
 			return
@@ -22,6 +28,90 @@ class ChemLayer extends Node2D:
 			_draw_vessel(u, -40.0, 40.0, -46.0, 56.0, 16.0, chem)
 		elif vessel == "test_tube":
 			_draw_vessel(u, -16.0, 16.0, -50.0, 48.0, 16.0, chem)
+
+	func _draw_ray(r: Dictionary) -> void:
+		var pts: Array = r.get("points", [])
+		if pts.size() < 2:
+			return
+		var color: Color = r.get("color", Color("#F59E0B"))
+		var width := float(r.get("width", 2.0))
+		var dashed := bool(r.get("dashed", false))
+		for i in pts.size() - 1:
+			var a: Vector2 = pts[i]
+			var b: Vector2 = pts[i + 1]
+			if b.distance_to(a) < 0.01:
+				continue
+			if dashed:
+				_draw_dashed(a, b, color, width, float(r.get("dash", 7.0)), float(r.get("gap", 5.0)))
+			else:
+				draw_line(a, b, color, width, true)
+		if bool(r.get("arrow", false)):
+			var last: Vector2 = pts[pts.size() - 1]
+			var prev: Vector2 = pts[pts.size() - 2]
+			var dir := (last - prev)
+			if dir.length() > 0.01:
+				_draw_arrow_head(last, dir.normalized(), color, 7.0)
+
+	func _draw_dashed(a: Vector2, b: Vector2, color: Color, width: float, dash: float, gap: float) -> void:
+		var total := a.distance_to(b)
+		if total < 0.01:
+			return
+		var dir := (b - a) / total
+		var d := 0.0
+		while d < total:
+			var e := minf(d + dash, total)
+			draw_line(a + dir * d, a + dir * e, color, width, true)
+			d += dash + gap
+
+	func _draw_arrow_head(tip: Vector2, dir: Vector2, color: Color, sz: float) -> void:
+		var side := Vector2(-dir.y, dir.x)
+		var base := tip - dir * sz
+		draw_colored_polygon(PackedVector2Array([tip, base + side * sz * 0.52, base - side * sz * 0.52]), color)
+
+	func _draw_optics_mark(m: Dictionary) -> void:
+		var kind := str(m.get("type", "arrow"))
+		var color: Color = m.get("color", Color("#F97316"))
+		var alpha := clampf(float(m.get("alpha", 1.0)), 0.0, 1.0)
+		var col := Color(color.r, color.g, color.b, alpha)
+		if kind == "dot":
+			var c := Vector2(float(m.get("x", 0.0)), float(m.get("y", 0.0)))
+			var r := float(m.get("r", 3.0))
+			draw_circle(c, r + 1.6, Color(1, 1, 1, 0.92))
+			draw_circle(c, r, Color(color.r, color.g, color.b, maxf(alpha, 0.85)))
+			var label := str(m.get("label", ""))
+			if label != "":
+				var font := ZpTheme.cached_font(700)
+				var lp := c + Vector2(float(m.get("label_dx", -5.0)), float(m.get("label_dy", 15.0)))
+				draw_string_outline(font, lp, label, HORIZONTAL_ALIGNMENT_LEFT, -1, 11, 3, Color(1, 1, 1, 0.92))
+				draw_string(font, lp, label, HORIZONTAL_ALIGNMENT_LEFT, -1, 11, col)
+			return
+		var x := float(m.get("x", 0.0))
+		var base := Vector2(x, float(m.get("y", 0.0)))
+		var h := float(m.get("h", -40.0))
+		if absf(h) < 1.0:
+			return
+		var tip := Vector2(x, base.y + h)
+		var blur := float(m.get("blur", 0.0))
+		if blur > 1.0:
+			var mid := (base + tip) * 0.5
+			for i in 3:
+				draw_circle(mid, (7.0 + blur) * (0.75 + 0.4 * float(i)), Color(color.r, color.g, color.b, 0.085 * (1.0 - 0.22 * float(i))))
+		if bool(m.get("glow", false)):
+			draw_circle(tip, 11.0, Color(1.0, 0.88, 0.5, 0.32 * alpha))
+			draw_circle(base, 6.5, Color(1.0, 0.88, 0.5, 0.2 * alpha))
+		var width := float(m.get("width", 3.2))
+		if bool(m.get("dashed", false)):
+			_draw_dashed(base, tip, col, width, 6.0, 4.0)
+		else:
+			draw_line(base, tip, col, width, true)
+		_draw_arrow_head(tip, (tip - base).normalized(), col, clampf(absf(h) * 0.24, 5.0, 11.0))
+		var label2 := str(m.get("label", ""))
+		if label2 != "":
+			var font2 := ZpTheme.cached_font(700)
+			var lx := tip.x + 7.0
+			var ly := tip.y + (4.0 if h >= 0.0 else 11.0)
+			draw_string_outline(font2, Vector2(lx, ly), label2, HORIZONTAL_ALIGNMENT_LEFT, -1, 11, 3, Color(1, 1, 1, 0.92))
+			draw_string(font2, Vector2(lx, ly), label2, HORIZONTAL_ALIGNMENT_LEFT, -1, 11, col)
 
 	func _draw_vessel(u: float, x0: float, x1: float, top_v: float, bot_v: float, rad_v: float, chem: Dictionary) -> void:
 		var l := x0 * u
@@ -412,12 +502,13 @@ func _draw_solver_overlay() -> void:
 
 	var readout := str(solver_overlay.get("readout", ""))
 	var warning := str(solver_overlay.get("warning", ""))
+	var pill_dy := float(solver_overlay.get("pill_dy", 0.0))
 	var top_y := -half.y - 20.0
 	if readout != "":
-		_draw_pill(readout, Vector2(0, -half.y - 40.0), ZPPalette.AMBER_SOFT_2, ZPPalette.AMBER, ZPPalette.AMBER_DARK)
+		_draw_pill(readout, Vector2(0, -half.y - 40.0 + pill_dy), ZPPalette.AMBER_SOFT_2, ZPPalette.AMBER, ZPPalette.AMBER_DARK)
 		top_y = -half.y - 42.0
 	if warning != "":
-		_draw_pill(warning, Vector2(0, -half.y - 66.0), ZPPalette.DANGER_SOFT, ZPPalette.DANGER, ZPPalette.DANGER)
+		_draw_pill(warning, Vector2(0, -half.y - 66.0 + pill_dy), ZPPalette.DANGER_SOFT, ZPPalette.DANGER, ZPPalette.DANGER)
 
 
 func _draw_pill(text: String, center: Vector2, bg: Color, border: Color, fg: Color) -> void:

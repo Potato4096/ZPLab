@@ -17,14 +17,15 @@ func _build() -> void:
 	var about := UiKit.vbox(6)
 	add_child(about)
 	about.add_child(UiKit.label("关于", "Strong"))
-	var physics: LabModule = AppState.get_module("physics")
-	var chemistry: LabModule = AppState.get_module("chemistry")
-	var lines := [
+	var lines: Array[String] = [
 		"版本：v%s" % AppState.APP_VERSION,
 		"引擎：Godot 4.8 · GL Compatibility",
-		"物理板块：%s" % ("已开放，%d 件器材 / %d 个实验" % [physics.apparatus.size(), physics.experiments.size()] if physics != null else "未注册"),
-		"化学板块：%s" % ("已开放" if chemistry != null and chemistry.is_available() else "建设中（即将上线）"),
 	]
+	for m in AppState.get_modules():
+		if m.is_available():
+			lines.append("%s：已开放（%d 件器材 / %d 个实验）" % [m.name, m.apparatus.size(), m.experiments.size()])
+		else:
+			lines.append("%s：建设中（即将上线）" % m.name)
 	for line in lines:
 		about.add_child(UiKit.label(line, "Muted"))
 

@@ -6,6 +6,7 @@ signal selection_changed(node)
 signal apparatus_count_changed(count: int)
 signal zoom_changed(zoom: float)
 signal drag_finished(node, from_pos: Vector2, to_pos: Vector2)
+signal node_moved(node)
 signal apparatus_dropped(def_id: String, world_pos: Vector2)
 signal wire_requested(from_node, from_terminal: String, to_node, to_terminal: String)
 signal wire_remove_requested(wire: Dictionary)
@@ -159,6 +160,7 @@ func _handle_mouse_motion(event: InputEventMouseMotion) -> void:
 		if target != _dragging_node.position:
 			_dragging_node.position = target
 			queue_redraw()
+			node_moved.emit(_dragging_node)
 			if not _drag_moved and target != _drag_start:
 				_drag_moved = true
 

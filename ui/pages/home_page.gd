@@ -219,7 +219,9 @@ func _build_capabilities() -> Control:
 func _build_footer() -> Control:
 	var row := UiKit.hbox(8)
 	row.add_child(UiKit.spacer())
-	row.add_child(UiKit.label("扎啤实验室 ZPLab v%s · Godot 4.8 · 物理板块已开放，化学板块建设中" % AppState.APP_VERSION, "Caption"))
+	var open_count := AppState.available_modules().size()
+	var total_count := AppState.get_modules().size()
+	row.add_child(UiKit.label("扎啤实验室 ZPLab v%s · Godot 4.8 · 已开放 %d / %d 个学科板块" % [AppState.APP_VERSION, open_count, total_count], "Caption"))
 	row.add_child(UiKit.spacer())
 	return row
 

@@ -1,0 +1,371 @@
+class_name OpticsSolver
+extends LabSolver
+## 物理 · 光学求解器（v0.5.0）：凸透镜成像规律。
+## - 薄透镜成像公式 1/f = 1/u + 1/v（u 物距、v 像距，单位 cm；u < f 时 v < 0 为同侧虚像，u = f 不成像）；
+## - 放大率 m = |v| / u，像高 = m × 物高；u > 2f 倒立缩小实像、u = 2f 倒立等大实像、
+##   f < u < 2f 倒立放大实像、u < f 正立放大虚像；
+## - 画布坐标约定：1 cm = 8 px（与光具座刻度一致：640 px = 80 cm），光轴为凸透镜中心所在的水平线；
+## - overlay 输出：凸透镜节点上的三条特殊光线（平行光线过焦点、过光心不偏折、过焦点后平行）、
+##   虚像 / 实像箭头、焦点标记；光屏节点上的像（清晰度随光屏偏离像距而变化）；
+## - 数据记录：物距 u、像距 v、放大率 m、像高 h′，以及 u–v 图像（运行中移动器材或调焦距自动追加）。
+
+const PX_PER_CM := 8.0
+const V_PX_PER_CM := 8.0
+const U_MIN_CM := 2.0
+const FOCUS_EPS := 0.35
+const SHARP_EPS := 0.35
+const BENCH_HALF_PX := 320.0
+const MAX_SERIES := 120
+
+const COL_PARALLEL := Color("#F59E0B")
+const COL_CENTER := Color("#7C3AED")
+const COL_FOCAL := Color("#0EA5E9")
+const COL_AXIS := Color("#94A3B8")
+const COL_IMAGE := Color("#F97316")
+const COL_VIRTUAL := Color("#EA580C")
+
+var _source: ApparatusNode
+var _lens: ApparatusNode
+var _screen: ApparatusNode
+var _last_sig := ""
+var _points: Array = []
+
+
+func _init() -> void:
+	sample_interval = 0.5
+
+
+func _on_reset() -> void:
+	_source = null
+	_lens = null
+	_screen = null
+	_last_sig = ""
+	_points = []
+
+
+func _on_start() -> void:
+	_last_sig = ""
+	_points = []
+	_record_if_changed(true)
+
+
+func live_props() -> bool:
+	return true
+
+
+func start_message() -> String:
+	return "运行中：移动光源 / 光屏或调节焦距，自动记录 u、v、m"
+
+
+func _find_nodes() -> void:
+	if _source != null and _lens != null and _screen != null:
+		return
+	for n in nodes:
+		if not (n is ApparatusNode):
+			continue
+		match n.def_id:
+			"light_source":
+				if _source == null:
+					_source = n
+			"convex_lens":
+				if _lens == null:
+					_lens = n
+			"screen":
+				if _screen == null:
+					_screen = n
+
+
+func _step(_dt: float) -> void:
+	pass
+
+
+func _sample() -> void:
+	_record_if_changed(false)
+
+
+func _record_if_changed(force: bool) -> void:
+	_find_nodes()
+	var g := _compute()
+	var sig := "%s|%.2f|%.2f|%.2f|%.2f|%s" % [
+		str(g.get("state", "")), float(g.get("u", 0.0)), float(g.get("v", 0.0)),
+		float(g.get("m", 0.0)), float(g.get("h", 0.0)), str(g.get("sharp", false)),
+	]
+	if sig == _last_sig:
+		return
+	_last_sig = sig
+	if not bool(g.get("valid", false)) or bool(g.get("no_image", false)):
+		return
+	_push("物距 u", float(g.u), "cm")
+	_push("像距 v", float(g.v), "cm")
+	_push("放大率 m", float(g.m), "倍")
+	_push("像高 h′", float(g.img_h), "cm")
+	_points.append(Vector2(float(g.u), float(g.v)))
+	if _points.size() > MAX_SERIES:
+		_points.pop_front()
+	if not force:
+		readings_changed.emit()
+
+
+func series() -> Dictionary:
+	if _points.size() < 2:
+		return {}
+	return {
+		"title": "u–v 图像（像距随物距变化）",
+		"unit": "cm",
+		"points": _points.duplicate(),
+		"color": Color("#7C3AED"),
+		"x_label": "u",
+		"x_unit": "cm",
+		"y_label": "v",
+	}
+
+
+## 计算当前成像状态。
+func _compute() -> Dictionary:
+	_find_nodes()
+	if _lens == null:
+		return {"state": "no_lens", "valid": false}
+	var f_cm := clampf(float(_lens.get_prop("focal", 10.0)), 5.0, 30.0)
+	var h_cm := clampf(float(_source.get_prop("height", 4.0)), 1.0, 8.0) if _source != null else 4.0
+	var out := {"state": "no_source", "valid": false, "f": f_cm, "h": h_cm, "u": 0.0, "v": 0.0, "m": 0.0}
+	if _source == null:
+		return out
+	var dx := _lens.position.x - _source.position.x
+	var u_cm := dx / PX_PER_CM
+	out["u"] = u_cm
+	if _source.position.x >= _lens.position.x - 1.0:
+		out["state"] = "wrong_side"
+		return out
+	if u_cm < U_MIN_CM:
+		out["state"] = "too_close"
+		return out
+	out["state"] = "ok"
+	out["valid"] = true
+	var diff := u_cm - f_cm
+	if absf(diff) <= FOCUS_EPS:
+		out["state"] = "at_focus"
+		out["no_image"] = true
+		out["real"] = false
+		return out
+	var v_cm := u_cm * f_cm / diff
+	var m_abs := absf(v_cm) / u_cm
+	out["v"] = v_cm
+	out["m"] = m_abs
+	out["real"] = v_cm > 0.0
+	out["no_image"] = false
+	out["img_h"] = m_abs * h_cm
+	out["nature"] = _nature(out)
+	if _screen != null:
+		var sdx := _screen.position.x - _lens.position.x
+		out["has_screen"] = true
+		out["screen_right"] = sdx > 1.0
+		out["v_screen"] = sdx / PX_PER_CM
+		if out["screen_right"]:
+			var dev := float(out["v_screen"]) - v_cm
+			out["dev"] = dev
+			out["sharp"] = bool(out["real"]) and absf(dev) <= SHARP_EPS
+	return out
+
+
+func _nature(g: Dictionary) -> String:
+	if bool(g.get("no_image", false)):
+		return "不成像"
+	if not bool(g.get("real", false)):
+		return "正立放大虚像"
+	var m := float(g.get("m", 1.0))
+	if m > 1.03:
+		return "倒立放大实像"
+	if m < 0.97:
+		return "倒立缩小实像"
+	return "倒立等大实像"
+
+
+func overlay_for(node: Variant) -> Dictionary:
+	if not (node is ApparatusNode):
+		return {}
+	_find_nodes()
+	var n := node as ApparatusNode
+	if n == _lens:
+		return _lens_overlay()
+	if n == _source:
+		return _source_overlay()
+	if n == _screen:
+		return _screen_overlay()
+	return {}
+
+
+func _lens_overlay() -> Dictionary:
+	var g := _compute()
+	var f_cm := float(g.get("f", 10.0))
+	var state := str(g.get("state", ""))
+	var out := {"pill_dy": -36.0}
+	match state:
+		"no_source":
+			out["readout"] = "f=%.1fcm · 等待光源" % f_cm
+		"wrong_side":
+			out["readout"] = "f=%.1fcm" % f_cm
+			out["warning"] = "光源应放在透镜左侧"
+		"too_close":
+			out["readout"] = "u=%.1fcm" % float(g.u)
+			out["warning"] = "光源太靠近透镜（至少 2cm）"
+		"at_focus":
+			out["readout"] = "u=f=%.1fcm" % f_cm
+			out["warning"] = "物距等于焦距，不成像"
+		"ok":
+			out["readout"] = "v=%.1fcm · m=%.2f · %s" % [float(g.v), float(g.m), str(g.get("nature", ""))]
+	out["rays"] = _build_rays(g)
+	out["optics_marks"] = _build_lens_marks(g)
+	return out
+
+
+func _source_overlay() -> Dictionary:
+	var g := _compute()
+	var h_cm := float(g.get("h", 4.0))
+	var state := str(g.get("state", ""))
+	var out := {}
+	match state:
+		"no_lens":
+			out["readout"] = "h=%.1fcm" % h_cm
+			out["warning"] = "请放置凸透镜"
+		"wrong_side":
+			out["readout"] = "h=%.1fcm" % h_cm
+			out["warning"] = "拖到凸透镜左侧"
+		"too_close":
+			out["readout"] = "u=%.1fcm" % float(g.u)
+			out["warning"] = "太靠近透镜"
+		"at_focus":
+			out["readout"] = "u=%.1fcm · h=%.1fcm" % [float(g.u), h_cm]
+			out["warning"] = "u=f，不成像"
+		"ok":
+			out["readout"] = "u=%.1fcm · h=%.1fcm" % [float(g.u), h_cm]
+	return out
+
+
+func _screen_overlay() -> Dictionary:
+	var g := _compute()
+	var state := str(g.get("state", ""))
+	var base_y := _lens.position.y - _screen.position.y if _lens != null else 0.0
+	var out := {"optics_marks": []}
+	match state:
+		"no_lens", "no_source":
+			out["readout"] = "光屏待成像"
+			return out
+		"at_focus":
+			out["readout"] = "不成像"
+			out["warning"] = "物距等于焦距，光屏上无像"
+			return out
+		"ok":
+			if bool(g.get("no_image", false)):
+				out["readout"] = "不成像"
+				out["warning"] = "物距等于焦距，光屏上无像"
+				return out
+			var v_cm := float(g.v)
+			if not bool(g.get("screen_right", false)):
+				out["readout"] = "光屏在透镜左侧"
+				out["warning"] = "移到凸透镜右侧"
+				return out
+			if not bool(g.get("real", false)):
+				out["readout"] = "虚像不能用光屏承接"
+				out["warning"] = "光屏上无像（u<f）"
+				return out
+			var sharp := bool(g.get("sharp", false))
+			var dev := float(g.get("dev", 0.0))
+			var m_abs := float(g.m)
+			var img_h_px := m_abs * float(g.h) * V_PX_PER_CM
+			var shown_h := minf(img_h_px, 46.0)
+			var blur := 0.0 if sharp else clampf(absf(dev) * 5.5, 3.0, 30.0)
+			out["optics_marks"] = [{
+				"type": "arrow",
+				"x": 0.0,
+				"y": base_y,
+				"h": shown_h,
+				"color": COL_IMAGE,
+				"alpha": 0.96 if sharp else 0.5,
+				"blur": blur,
+				"glow": sharp,
+				"width": 3.4,
+				"label": "像" if sharp else "",
+			}]
+			if sharp:
+				out["readout"] = "清晰成像 · v=%.1fcm" % v_cm
+			else:
+				out["readout"] = "像模糊 · 偏离%.1fcm" % absf(dev)
+				out["warning"] = "把光屏移到 %.1fcm 处" % v_cm
+			return out
+		_:
+			out["readout"] = "光屏待成像"
+			return out
+
+
+func _build_rays(g: Dictionary) -> Array:
+	var st := str(g.get("state", ""))
+	if st != "ok" and st != "at_focus":
+		return []
+	var f_px := float(g.f) * PX_PER_CM
+	var h_px := float(g.h) * V_PX_PER_CM
+	var u_px := float(g.u) * PX_PER_CM
+	var rays: Array = []
+	var x_left := maxf(BENCH_HALF_PX, u_px + 40.0)
+	rays.append({"points": [Vector2(-x_left, 0.0), Vector2(BENCH_HALF_PX, 0.0)], "color": COL_AXIS, "width": 1.2, "dashed": true, "dash": 8.0, "gap": 6.0})
+	var x_stop := BENCH_HALF_PX
+	if _screen != null:
+		var sdx := _screen.position.x - _lens.position.x
+		if sdx > 6.0:
+			x_stop = minf(sdx, BENCH_HALF_PX)
+
+	var a := Vector2(-u_px, -h_px)   # 物体顶端（箭头向上）
+	var at_focus := bool(g.get("no_image", false))
+	var real := bool(g.get("real", false)) and not at_focus
+	var virtual := (not real) and not at_focus
+
+	# 光线 1：平行于主光轴 → 经透镜后过另一侧焦点 F′
+	var y1_end := -h_px + (h_px / f_px) * x_stop
+	rays.append({"points": [a, Vector2(0.0, -h_px), Vector2(x_stop, y1_end)], "color": COL_PARALLEL, "width": 2.2, "arrow": true})
+	# 光线 2：过光心 → 传播方向不改变
+	var y2_end := (h_px / u_px) * x_stop
+	rays.append({"points": [a, Vector2.ZERO, Vector2(x_stop, y2_end)], "color": COL_CENTER, "width": 2.2, "arrow": true})
+	# 光线 3：过焦点 F → 经透镜后平行于主光轴（仅 u > f，物体在焦点之外）
+	if real:
+		var y3 := h_px * f_px / (u_px - f_px)
+		rays.append({"points": [a, Vector2(-f_px, 0.0), Vector2(0.0, y3), Vector2(x_stop, y3)], "color": COL_FOCAL, "width": 2.0, "arrow": true})
+
+	if virtual:
+		var v_px := float(g.v) * PX_PER_CM      # 负值：与物同侧
+		var x_ext := maxf(v_px - 36.0, -BENCH_HALF_PX)
+		var k := x_ext / v_px
+		# 平行光线的反向延长线（过虚像顶端）
+		var y_tip := -h_px * float(g.m)
+		var y_b := y_tip + (y_tip + h_px) * (k - 1.0)
+		rays.append({"points": [Vector2.ZERO, Vector2(x_ext, y_b)], "color": COL_PARALLEL, "width": 1.6, "dashed": true, "dash": 6.0, "gap": 5.0})
+		# 过光心光线的反向延长线
+		var y_c := (h_px / u_px) * x_ext
+		rays.append({"points": [Vector2.ZERO, Vector2(x_ext, y_c)], "color": COL_CENTER, "width": 1.6, "dashed": true, "dash": 6.0, "gap": 5.0})
+	return rays
+
+
+func _build_lens_marks(g: Dictionary) -> Array:
+	var marks: Array = []
+	var f_px := float(g.f) * PX_PER_CM
+	marks.append({"type": "dot", "x": -f_px, "y": 0.0, "r": 3.0, "color": COL_AXIS, "label": "F", "label_dx": -4.0, "label_dy": 16.0})
+	marks.append({"type": "dot", "x": f_px, "y": 0.0, "r": 3.0, "color": COL_AXIS, "label": "F′", "label_dx": -6.0, "label_dy": 16.0})
+	if str(g.get("state", "")) != "ok" or bool(g.get("no_image", false)):
+		return marks
+	var v_px := float(g.v) * PX_PER_CM
+	var m_abs := float(g.m)
+	var img_h_px := m_abs * float(g.h) * V_PX_PER_CM
+	if bool(g.get("real", false)):
+		# 实像倒立：像箭头在光轴下方（h 为正 = 屏幕坐标向下）
+		var shown := minf(img_h_px, 120.0)
+		marks.append({
+			"type": "arrow", "x": v_px, "y": 0.0, "h": shown,
+			"color": COL_IMAGE, "alpha": 0.9, "width": 3.2, "dashed": false,
+		})
+	else:
+		# 虚像正立：像箭头在光轴上方（h 为负）
+		var shown_v := -minf(img_h_px, 120.0)
+		marks.append({
+			"type": "arrow", "x": v_px, "y": 0.0, "h": shown_v,
+			"color": COL_VIRTUAL, "alpha": 0.9, "width": 3.0, "dashed": true,
+			"label": "虚像",
+		})
+	return marks

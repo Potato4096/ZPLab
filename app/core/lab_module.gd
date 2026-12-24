@@ -69,5 +69,11 @@ func mix_content(current_state: String, reagent_id: String) -> Dictionary:
 	return {"state": current_state, "changed": false, "note": "当前板块不支持药品混合", "effect": ""}
 
 
+## 是否在未运行前也创建求解器并显示一次叠加层预览（如化学容器现象、光学光路）；
+## 默认对有药品库的板块开启，光学等其他需要实时预览的板块可覆写返回 true。
+func supports_preview() -> bool:
+	return not reagents.is_empty()
+
+
 func create_solver(_experiment: Dictionary, _nodes: Array) -> RefCounted:
 	return null
