@@ -1,6 +1,6 @@
 # 扎啤实验室 ZPLab · 开发者交接文档
 
-> **交接时间**：2026-12-24 19:15 ｜ **当前版本**：`v0.16.0` ｜ **代码基线**：`c1fe186`（本轮交接提交见 `git log -1 -- docs/HANDOFF.md`）
+> **交接时间**：2026-12-24 19:15 ｜ **交接时版本**：`v0.16.0` ｜ **当前版本**：`v0.17.0`（接手后已完成 §9 第 1 项「化学 · 酸碱中和滴定曲线」，见 `docs/DECISIONS.md` D-057 ~ D-060）｜ **交接时代码基线**：`c1fe186`（最新提交见 `git log -1`）
 > **上一任**：2026-12-24 无人值守开发（08:00–19:00，27 个功能提交）
 > **交接对象**：接手的下一位开发者（人或 AI 编程助手）。建议先读本文 §1–§3，再按 §6 动手，§7–§8 是避坑手册。
 > 原始无人值守任务书（2026-12-23 版）已被本文取代，如需查阅：`git show ba655f2:docs/HANDOFF.md`。
@@ -246,7 +246,7 @@ ZPLab/
 
 | 优先级 | 任务 | 关键落点 | 验收 |
 | --- | --- | --- | --- |
-| 1 | **化学 · 酸碱中和滴定曲线** | `chemistry_module.gd` 加滴定管 / pH 计器材；`chemistry_solver.gd` 加中和当量模型（NaOH + HCl，pH 随滴加体积 S 曲线，指示剂变色区间与突跃）；`series()` 出 pH–体积曲线；新实验 5 步 + 演示；`smoke_chem` 扩断言 | 曲线突跃、指示剂变色、步骤判定、演示走完 |
+| 1 | ~~**化学 · 酸碱中和滴定曲线**~~ ✅ 已完成（v0.17.0，D-057 ~ D-060：`burette / ph_meter`、中和当量 pH 模型、酚酞变色、pH–体积曲线、`neutralization_titration` 5 步 + 演示、`smoke_chem` 102 项） | `chemistry_module.gd` 加滴定管 / pH 计器材；`chemistry_solver.gd` 加中和当量模型（NaOH + HCl，pH 随滴加体积 S 曲线，指示剂变色区间与突跃）；`series()` 出 pH–体积曲线；新实验 5 步 + 演示；`smoke_chem` 扩断言 | 曲线突跃、指示剂变色、步骤判定、演示走完 |
 | 2 | **化学 · 更多反应与药品用量** | `reaction_engine.gd` 加 Na₂CO₃ + HCl、Zn + H₂SO₄；药品用量 / 过量判断 | 冒烟 + 现象动画正确 |
 | 3 | **P5 深化 · 报告分页与实验日期 / 教材目录上次实验标记 / 卡片一键继续** | `core/report_writer.gd`、`ui/pages/library_page.gd`、`ui/components/textbook_row.gd` | 导出报告 / 教材目录截图 |
 | 4 | **热学 · 比热容 / 热量计算题课型 & 水浴对比** | `thermal_module.gd` / `thermal_solver.gd`、新实验 | 冒烟 + 演示 |
@@ -254,7 +254,7 @@ ZPLab/
 | 6 | **光学 · 光的折射与色散（水槽 / 玻璃砖 / 三棱镜）** | `optics_module.gd`、`optics_solver.gd`（新增折射分支，沿用 `rays / optics_marks`）；`gen_svg_assets.py` 新增插画 | 冒烟 + 截图 |
 | 7 | **工程化** | `tools/run_tests.sh`（批量跑 9 个冒烟）、截图对比回归、Windows 导出预设 | 一条命令全绿 |
 
-**开工前先读**：`docs/ARCHITECTURE.md`（架构与实现备忘）、`docs/DECISIONS.md`（D-054~D-056 是最近的设计）、`docs/REPORT-2026-12-24.md`（全貌）、`docs/wiki/模块开发指南.md`（新增模块 / 器材 / 实验的示例）。
+**开工前先读**：`docs/ARCHITECTURE.md`（架构与实现备忘）、`docs/DECISIONS.md`（D-057 ~ D-060 是最近的设计，D-054 ~ D-056 为光学三期）、`docs/REPORT-2026-12-24.md`（全貌与 §8 交接后补充）、`docs/wiki/模块开发指南.md`（新增模块 / 器材 / 实验的示例）。
 
 ---
 

@@ -456,6 +456,60 @@ APPARATUS["test_tube"] = svg_art(
 """,
 )
 
+def svg_portrait(body: str, w: int = 64, h: int = 160, scale: int = 2, defs: str = "") -> str:
+    """竖长器材插画（如滴定管）：窄高 viewBox，输出 width/height = scale × 逻辑尺寸。"""
+    return (
+        f'<svg xmlns="http://www.w3.org/2000/svg" width="{w * scale}" height="{h * scale}" '
+        f'viewBox="0 0 {w} {h}">\n  <defs>{defs}</defs>\n{body}\n</svg>'
+    )
+
+
+# --------------------------------------------------------------------------
+# 化学扩展（v0.17.0）：滴定管（竖长）与 pH 计
+# --------------------------------------------------------------------------
+APPARATUS["burette"] = svg_portrait(
+    """
+  <ellipse cx="32" cy="155" rx="14" ry="2.6" fill="#0F1B2D" fill-opacity="0.10"/>
+  <rect x="22" y="5" width="20" height="105" rx="4" fill="#E0F2FE" fill-opacity="0.5" stroke="#475569" stroke-width="2.4"/>
+  <rect x="24" y="58" width="16" height="49" rx="2" fill="#93C5FD" fill-opacity="0.78"/>
+  <path d="M24 58h16" stroke="#FFFFFF" stroke-opacity="0.7" stroke-width="1.6" stroke-linecap="round"/>
+  <path d="M26.6 12v38" stroke="#FFFFFF" stroke-opacity="0.85" stroke-width="2" stroke-linecap="round"/>
+  <path d="M35 20h6M35 27h4M35 34h6M35 41h4M35 48h6M35 55h4M35 62h6M35 69h4M35 76h6M35 83h4M35 90h6M35 97h4"
+        stroke="#475569" stroke-opacity="0.55" stroke-width="1.4" stroke-linecap="round"/>
+  <rect x="12" y="108" width="40" height="11" rx="4.5" fill="#CBD5E1" stroke="#475569" stroke-width="2.2"/>
+  <circle cx="32" cy="113.5" r="6.4" fill="#F1F5F9" stroke="#475569" stroke-width="1.8"/>
+  <path d="M26 113.5h12" stroke="#475569" stroke-width="1.6" stroke-linecap="round"/>
+  <path d="M23.5 119h17l-2.2 12.5-3 21.5h-6.6l-3-21.5z" fill="#E0F2FE" fill-opacity="0.55" stroke="#475569" stroke-width="2.2" stroke-linejoin="round"/>
+  <path d="M32 148.5c2.3 2.8 2.3 5 0 6.4-2.3-1.4-2.3-3.6 0-6.4z" fill="#93C5FD"/>
+""",
+)
+
+APPARATUS["ph_meter"] = svg_art(
+    f"""
+  {SHADOW}
+  <path d="M44 46c0-14 26-17 46-9" fill="none" stroke="#475569" stroke-width="3.2" stroke-linecap="round"/>
+  <rect x="38" y="40" width="12" height="13" rx="3.4" fill="#94A3B8" stroke="#475569" stroke-width="2"/>
+  <rect x="39" y="53" width="10" height="62" rx="5" fill="#E0F2FE" fill-opacity="0.55" stroke="#475569" stroke-width="2.2"/>
+  <path d="M41.6 60v36" stroke="#FFFFFF" stroke-opacity="0.85" stroke-width="1.8" stroke-linecap="round"/>
+  <circle cx="44" cy="121" r="7.6" fill="#93C5FD" fill-opacity="0.82" stroke="#475569" stroke-width="2.2"/>
+  <circle cx="42" cy="118.6" r="2.1" fill="#FFFFFF" fill-opacity="0.55"/>
+  <rect x="82" y="33" width="62" height="90" rx="13" fill="url(#phBody)" stroke="#475569" stroke-width="2.6"/>
+  <rect x="90" y="42" width="46" height="31" rx="6" fill="#0F1B2D"/>
+  <path d="M97 65v-12h5a3.6 3.6 0 0 1 0 7.2h-5M109 53v12M109 59h7M116 53v12"
+        fill="none" stroke="#34D399" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M123 53v12" stroke="#34D399" stroke-opacity="0.35" stroke-width="2.4" stroke-linecap="round"/>
+  <circle cx="98" cy="88" r="5" fill="#CBD5E1" stroke="#64748B" stroke-width="1.6"/>
+  <circle cx="116" cy="88" r="5" fill="#CBD5E1" stroke="#64748B" stroke-width="1.6"/>
+  <circle cx="134" cy="88" r="5" fill="#F59E0B" stroke="#B45309" stroke-width="1.6"/>
+  <rect x="92" y="101" width="42" height="8" rx="4" fill="#E2E8F0" stroke="#CBD5E1" stroke-width="1.2"/>
+  <path d="M98 105h12M114 105h8" stroke="#94A3B8" stroke-width="1.4" stroke-linecap="round"/>
+  <circle cx="136" cy="39.5" r="2.4" fill="#F59E0B"/>
+  <path d="M88 40v74" stroke="#FFFFFF" stroke-opacity="0.6" stroke-width="2.4" stroke-linecap="round"/>
+""",
+    '<linearGradient id="phBody" x1="0" y1="0" x2="0" y2="1">'
+    '<stop offset="0" stop-color="#F8FAFC"/><stop offset="1" stop-color="#CBD5E1"/></linearGradient>',
+)
+
 APPARATUS["alcohol_lamp"] = svg_art(
     f"""
   {SHADOW}

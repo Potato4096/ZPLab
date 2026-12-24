@@ -86,6 +86,26 @@ func _build_apparatus() -> void:
 				{"key": "load", "label": "称量质量", "type": "float", "value": 0.0, "min": 0.0, "max": 200.0, "step": 0.1, "unit": "g"},
 			],
 		},
+		{
+			"id": "burette",
+			"name": "滴定管",
+			"category": "测量与加热",
+			"icon": "res://assets/apparatus/burette.svg",
+			"size": Vector2(64, 190),
+			"desc": "带刻度和活塞的精密加液仪器。把「滴加体积」滑块从小调大，相当于逐滴加入稀盐酸，观察烧杯中溶液 pH 与指示剂颜色的变化。",
+			"props": [
+				{"key": "volume", "label": "滴加体积", "type": "float", "value": 0.0, "min": 0.0, "max": 25.0, "step": 0.5, "unit": "mL"},
+			],
+		},
+		{
+			"id": "ph_meter",
+			"name": "pH 计",
+			"category": "测量与加热",
+			"icon": "res://assets/apparatus/ph_meter.svg",
+			"size": Vector2(130, 130),
+			"desc": "实时测量溶液的 pH：放在待测烧杯附近，读数胶囊显示 pH 数值与酸碱性（< 7 酸性、= 7 中性、> 7 碱性）。",
+			"props": [],
+		},
 	]
 
 
@@ -162,6 +182,27 @@ func _build_experiments() -> void:
 				{"def": "iron_stand", "pos": Vector2(-190, 0), "props": {}},
 			],
 		},
+		{
+			"id": "neutralization_titration",
+			"title": "用 pH 传感器探究酸碱中和反应",
+			"chapter": "化学 · 常见的酸和碱",
+			"difficulty": "进阶",
+			"minutes": 25,
+			"tags": ["化学", "中和反应", "pH", "滴定曲线", "实验探究"],
+			"summary": "向滴有无色酚酞的氢氧化钠溶液中逐滴加入稀盐酸，借助 pH 计观察溶液 pH 与颜色的变化，绘制 pH–滴加体积曲线，认识中和反应与恰好完全反应点。",
+			"steps": [
+				"选中烧杯，切换到左侧「药品」页签，点击「无色酚酞试液」：溶液由无色变为红色。",
+				"选中滴定管并点击「运行」，把「滴加体积」从小调大：当 pH 降到 8.2 以下时，酚酞由红色褪为无色。",
+				"继续滴加到 pH = 7 附近（V(HCl) ≈ 20.0 mL），找到酸碱恰好完全反应的点。",
+				"把滴加体积调到 20.5 mL 以上，观察 pH 从碱性突跃到强酸性（≤ 4），溶液显酸性。",
+				"在记录页查看「溶液 pH–滴加体积图像」，确认至少记录了 5 组不同滴加体积的数据。",
+			],
+			"layout": [
+				{"def": "beaker", "pos": Vector2(10, 70), "props": {"content": "naoh"}},
+				{"def": "burette", "pos": Vector2(-95, -75), "props": {"volume": 0.0}},
+				{"def": "ph_meter", "pos": Vector2(135, 70), "props": {}},
+			],
+		},
 	]
 
 
@@ -198,6 +239,15 @@ func step_checks(experiment: Dictionary, ctx: Dictionary) -> Array:
 			out.append(_chk(seen.has("fe_cuso4") or contents.has("fe_cuso4") or _parts_has(contents, "cuso4"), "再加入硫酸铜溶液，观察铁表面析出红色铜、溶液变浅绿"))
 			out.append(_chk(readings.size() >= 2, "点击「运行」，在记录页查看温度记录"))
 			out.append({"done": false, "hint": "对照现象写出化学方程式，达成后点击手动勾选"})
+		"neutralization_titration":
+			var t := _titration_info(experiment, ctx)
+			var has_phen := _parts_has(contents, "phenolphthalein") and _parts_has(contents, "naoh")
+			out.append(_chk(has_phen or seen.has("naoh_phen"), "选中烧杯，在「药品」页签加入无色酚酞试液：溶液由无色变为红色"))
+			out.append(_chk(bool(t.get("saw_fade", false)), "运行后调大滴定管「滴加体积」，当 pH 降到 8.2 以下时酚酞褪为无色"))
+			out.append(_chk(bool(t.get("saw_neutral", false)), "继续滴加到 pH ≈ 7（V(HCl) ≈ 20.0 mL），找到恰好完全反应点"))
+			out.append(_chk(bool(t.get("saw_basic", false)) and bool(t.get("saw_acidic", false)),
+				"把滴加体积调到 20.5 mL 以上，观察 pH 由碱性突跃到强酸性（≤ 4）"))
+			out.append(_chk(int(t.get("distinct", 0)) >= 5, "运行后在不同滴加体积下至少记录 5 组数据，再到记录页查看 pH–滴加体积图像"))
 	return out
 
 
@@ -276,6 +326,43 @@ func demo_plan(experiment: Dictionary) -> Array:
 				{"action": "pause"},
 				{"action": "toast", "text": "演示完成：记录页可导出 CSV 或实验报告"},
 			]
+		"neutralization_titration":
+			return [
+				{"action": "tab", "tab": "steps"},
+				{"action": "toast", "text": "演示：向滴有酚酞的 NaOH 溶液中逐滴加入稀盐酸，观察 pH 与颜色变化"},
+				{"action": "wait", "seconds": 0.8},
+				{"action": "left_mode", "mode": "reagents"},
+				{"action": "select", "def": "beaker"},
+				{"action": "mix", "def": "beaker", "reagent": "phenolphthalein"},
+				{"action": "wait", "seconds": 0.8},
+				{"action": "toast", "text": "无色酚酞遇氢氧化钠溶液变红：pH 13.00，溶液显碱性"},
+				{"action": "wait", "seconds": 0.8},
+				{"action": "run"},
+				{"action": "wait", "seconds": 0.5},
+				{"action": "select", "def": "burette"},
+				{"action": "set_prop", "def": "burette", "key": "volume", "value": 10.0},
+				{"action": "wait", "seconds": 0.45},
+				{"action": "set_prop", "def": "burette", "key": "volume", "value": 18.0},
+				{"action": "wait", "seconds": 0.45},
+				{"action": "set_prop", "def": "burette", "key": "volume", "value": 19.5},
+				{"action": "wait", "seconds": 0.5},
+				{"action": "toast", "text": "滴加到 19.5 mL：pH 11.10，酚酞仍为红色"},
+				{"action": "wait", "seconds": 0.8},
+				{"action": "set_prop", "def": "burette", "key": "volume", "value": 20.0},
+				{"action": "wait", "seconds": 0.5},
+				{"action": "toast", "text": "20.0 mL 时 pH = 7.00：酚酞恰好褪为无色，酸碱恰好完全反应"},
+				{"action": "wait", "seconds": 0.9},
+				{"action": "set_prop", "def": "burette", "key": "volume", "value": 20.5},
+				{"action": "wait", "seconds": 0.5},
+				{"action": "toast", "text": "再加 0.5 mL：pH 突跃到 2.91，盐酸过量，溶液显酸性"},
+				{"action": "wait", "seconds": 0.8},
+				{"action": "set_prop", "def": "burette", "key": "volume", "value": 21.0},
+				{"action": "wait", "seconds": 0.45},
+				{"action": "tab", "tab": "records"},
+				{"action": "wait", "seconds": 1.2},
+				{"action": "pause"},
+				{"action": "toast", "text": "演示完成：记录页可查看 pH–滴加体积曲线并导出报告"},
+			]
 	return []
 
 
@@ -283,6 +370,16 @@ func _seen_map(solver: Variant) -> Dictionary:
 	if solver is ChemistrySolver:
 		return (solver as ChemistrySolver).seen_states()
 	return {}
+
+
+func _titration_info(experiment: Dictionary, ctx: Dictionary) -> Dictionary:
+	var nodes: Array = ctx.get("nodes", [])
+	var s: Variant = ctx.get("solver")
+	if s is ChemistrySolver and (s as ChemistrySolver).nodes.size() == nodes.size():
+		return (s as ChemistrySolver).titration_summary()
+	var tmp := ChemistrySolver.new()
+	tmp.setup(self, experiment, nodes)
+	return tmp.titration_summary()
 
 
 func _container_states(nodes: Array) -> Array:

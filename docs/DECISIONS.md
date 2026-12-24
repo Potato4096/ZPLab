@@ -391,3 +391,41 @@
   - 截图新增 `lab_optics_reflection`（入射角 50°、选中激光笔看属性面板的滑块与开关）与 `lab_optics_reverse`（20° + 光路可逆，切到记录页看 i / r / r − i 与 i–r 图）。
 - **理由**：步骤 3 / 4 用「≤ 30.5° 与 ≥ 49.5°」而不是精确等于演示值，允许学生自由拖动滑块只要覆盖「小角度 / 大角度」两端即可，与凸透镜「五种成像情形」的判定风格一致；可逆开关单独成步，确保学生亲手操作一次。
 - **影响**：`tools/smoke_optics.gd` 扩至 132 项（新增 `_test_reflection()`：i = 40 读数、法线虚线 + 两条箭头实线、40° 角弧分居两侧、激光笔 readout、O 点端点、20° / 60° 均 r = i、可逆时方向互换、缺镜 warning、i / r / r − i 记录、点集 `(40,40)(20,20)(60,60)`、轴标签、4 / 5 → 5 / 5、预览态仅第 1 步），`tools/smoke_core.gd` 光学计数改 8 器材 / ≥6 实验；`qa_shot` 共 35 张。
+
+## D-057 化学 · 中和滴定模型：20.0 mL 0.10 mol/L NaOH 被 0.10 mol/L HCl 滴定，按过量 OH⁻ / 剩余 H⁺ 求 pH（v0.17.0）
+- **背景**：化学板块已有反应规则与温度 / CO₂ 采集，但缺少教材「酸和碱的中和反应 / 用 pH 传感器探究中和反应」的定量曲线；需要滴定管与 pH 计两件新器材、可调滴加体积、pH 随体积变化的 S 形突跃、指示剂变色区间与自动记录。
+- **决定**：
+  - `ChemistryModule` 新增 `burette` 滴定管（`volume` 滴加体积 0–25 mL 步长 0.5，默认 0）与 `ph_meter` pH 计（无参数），化学共 8 件器材 / 4 个实验；`create_solver()` 在含 `burette` 时也创建 `ChemistrySolver`。
+  - 滴定模型常量 `TIT_NAOH_VOL = 20.0`、`TIT_NAOH_MMOL = 2.0`、`TIT_CONC = 0.10`、`TIT_PHENOL_PH = 8.2`；`_find_titration()` 找滴定管与最近的 `naoh / hcl` 容器（两者都没有时不进入滴定模式，沿用原加热逻辑）。
+  - `_compute_titration_ph()`：20.0 mL 0.10 mol/L NaOH（2.0 mmol）被 0.10 mol/L HCl 滴定，`diff = 2.0 − 0.10·V`；容器同时含 `naoh + hcl` 为 7.0，仅含 `hcl` 为 1.0；`diff > 0` 按过量 OH⁻ `pH = 14 + lg(diff / (20 + V))`，否则按剩余 H⁺ `pH = −lg(−diff / (20 + V))`；`diff == 0`（V = 20.0 mL）为 7.00，结果 clamp 到 0–14。典型读数：0 mL → 13.00、19.5 mL → 11.10、20.0 mL → 7.00、20.5 mL → 2.91、21.0 mL → 2.61。
+  - `_titration_view(parts, ph)` 输出 `{name, color, note}`：含酚酞且 pH > 8.2 为红色 `#F472B6`「酚酞变红 · 碱性」，pH ≤ 8.2 褪为 `#E0F2FE`「酚酞褪色 · 酸性」并记 `_saw_fade`；石蕊 < 5 红 `#EF4444` / ≤ 8 紫 `#A78BFA` / > 8 蓝 `#3B82F6`；无指示剂按酸性 `#93C5FD`「稀盐酸 · 酸性」/ 中性 `#E0F2FE`「氯化钠溶液 · 中性」/ 碱性 `#BAE6FD`「氢氧化钠溶液 · 碱性」区分。
+  - 会话标记在 `_refresh_titration()` 内统一更新（`_step()` 先调用它，`overlay_for()` 被调用时也同步），`_on_reset()` 清空 `_tit_points / _tit_last_v / _tit_ph / _tit_mode` 与全部 `_saw_*`；滴定模式下 `_step()` / `_sample()` 只在滴加体积变化时推送「滴加 HCl 体积（mL）/ 溶液 pH」并追加 `(V, pH)` 数据点（上限 `MAX_SERIES`）。
+- **理由**：把滴加体积做成滴定管的 `volume` 属性（滑块拖动即精确可验）而不是动画滴落，便于学生做「每加 0.5 mL 记一次」的定量实验；强酸 / 强碱的过量近似在中学范围内足够，`diff == 0` 显式返回 7.0 避免 `log(0)`；无滴定管或容器不含 `naoh / hcl` 时完全不影响原有加热 / 温度 / CO₂ 逻辑。
+- **影响**：`AppState.APP_VERSION = "0.17.0"`；全站 5 板块 26 个实验（化学 4）；`tools/smoke_chem.gd` 扩至 102 项（新增 `_test_titration()` 覆盖公式、变色、读数、曲线与 5 步判定，`_test_titration_page()` 覆盖实验台预览 / 演示 5 / 5 / 曲线 ≥5 组），`tools/smoke_core.gd` 化学计数改 8 器材 / ≥4 实验。
+
+## D-058 滴定曲线与无量纲轴标签：`series()` 返回 `unit = ""`，`LineChart` / `ZPReport` 省略单位后缀（v0.17.0）
+- **背景**：pH 没有单位，而 `LineChart.setup()` 与 `ZPReport.chart_svg()` 原先把 y 轴标题一律拼成「y_label / (unit)」，会出现「pH / ()」这样的空单位后缀。
+- **决定**：
+  - `ChemistrySolver.series()` 在滴定模式且 `_tit_points.size() >= 2` 时返回 `{title: "溶液 pH–滴加体积图像", unit: "", points: _tit_points, color: Color("#10B981"), x_label: "V(HCl)", x_unit: "mL", y_label: "pH"}`；点数不足 2 时返回 `{}`。
+  - `LineChart.setup()` 底部轴标签行改为 `y_label if unit == "" else "%s / (%s)" % [y_label, unit]`；`core/report_writer.gd` 的 `ZPReport.chart_svg()` 同步改为 `var y_title := y_label if unit == "" else "%s / %s" % [y_label, unit]`，并输出 `%s   %s ~ %s %s` 形式。
+- **理由**：保持 `series()` 协议不变，空字符串是对既有 `unit` 字段的自然解释；有单位的图（热学 `℃`、光学 `cm`、反射 `°` 等）行为完全不变。
+- **影响**：`ui/components/line_chart.gd` 与 `core/report_writer.gd` 各改 1 行；`smoke_chem` 断言滴定曲线轴标签 `V(HCl) / mL / pH` 与记录页数据表。
+
+## D-059 中和滴定实验、步骤判定与演示脚本：5 步覆盖「指示剂变色 → 中性点 → 突跃 → 多组数据」（v0.17.0）
+- **背景**：新实验需进入实验库与教材目录（章「化学 · 常见的酸和碱」），支持步骤自动判定与一键示例演示，并在未运行时即可预览现象。
+- **决定**：
+  - 实验 `neutralization_titration`「用 pH 传感器探究酸碱中和反应」（进阶，25 分钟，5 步），初始布局：烧杯 `(10, 70)` `content = "naoh"`、滴定管 `(-95, -75)` `volume = 0`、pH 计 `(135, 70)`。
+  - `step_checks()` 的 5 步：① 器材就位且加入酚酞变红（`_saw_red_phen`）② 滴加后酚酞褪色（`_saw_fade`）③ 观测到中性点（`_saw_neutral`，pH 6.5–7.5）④ 碱性（pH ≥ 10）与酸性（pH ≤ 4）都观测到（`_saw_basic and _saw_acidic`）⑤ 至少 5 组不同滴加体积的数据（`distinct >= 5`，按 `snapped(0.01)` 去重）。`_titration_info(experiment, ctx)` 优先复用 `ctx.solver`，否则临时 `ChemistrySolver.new()` 按当前节点计算，使预览态步骤 1 也能正确判定。
+  - `demo_plan()`：切药品页 → `mix` 酚酞 → `run` → 选滴定管依次 `set_prop` `volume = 10 / 18 / 19.5 / 20.0 / 20.5 / 21.0` → 切记录页 → `pause`。
+  - `overlay_for()` 滴定模式：滴定管读数「已滴加 x.x mL」，pH 计读数「pH x.xx · 酸性 / 中性 / 碱性」（pH < 6.8 酸性、> 7.2 碱性），容器 `chem` 取 `_titration_view()` 的 `color` 与 `name`。
+- **理由**：5 组不同体积（含恰在中性的 20.0 mL）才能画出 S 形曲线并覆盖突跃两端；阈值用 pH ≥ 10 / ≤ 4 而不写死 13 / 2，允许学生从 0 逐步滴到 21 mL 时在较低过量端也达标；演示按体积单调递增，符合真实滴定操作；演示会重置布局重建节点，`smoke_chem` 的页面测试在演示结束后重新遍历 `canvas.get_nodes()` 取节点引用，避免 `previously freed`。
+- **影响**：`smoke_chem` 新增 `_test_titration()` 与 `_test_titration_page()`（断言 pH 13.00 / 11.10 / 7.00 / 2.91 / 2.61、酚酞由 `#F472B6`「酚酞变红 · 碱性」到 `#E0F2FE`「酚酞褪色 · 酸性」、5 步判定、预览态 3 件器材并仅第 1 步达成、点击 `_toggle_demo` 后 5 / 5、暂停后曲线 ≥5 组、最终读数「pH 2.61 · 酸性」「酚酞褪色 · 酸性」「已滴加 21.0 mL」）。
+
+## D-060 滴定素材与截图：新增 `burette / ph_meter` 自绘 SVG 与 `lab_chem_titration(_curve)` 两张截图（v0.17.0）
+- **背景**：两件新器材与新实验需要视觉回归证据，并遵守「全部自绘、不引入商业素材」。
+- **决定**：
+  - `tools/gen_svg_assets.py` 新增 `svg_portrait(body, w=64, h=160, scale=2, defs="")`，并用它绘制 `burette.svg`（竖长玻璃刻度管 + 刻度线 + 蓝色液面 + 活塞 + 尖嘴 + 液滴）；`ph_meter.svg` 用 `svg_art` 绘制（电极棒 + 圆形探头 + 带屏主机，屏上绿色「PH」字样 + 三个旋钮 + 指示灯）。素材共 33 件器材、图标仍为 48。
+  - `qa_shot.gd` 新增 `lab_chem_titration`（滴加 19.5 mL、选中滴定管看 `volume` 滑块与「已滴加 19.5 mL」读数）与 `lab_chem_titration_curve`（滴加 20.0 / 20.5 / 21.0 mL 后切到记录页看「溶液 pH–滴加体积图像」与记录表）。
+  - 首版 `lab_chem_titration_curve` 中酚酞褪色调 `#F8FAFC` 与浅灰玻璃底几乎一致、液面看不清，改为 `#E0F2FE` 后重拍并同步断言。
+- **理由**：`#E0F2FE` 保留「无色溶液」的观感，又与玻璃底形成可辨边界；滴定管用 64×160 竖长画幅贴合细长造型，`svg_portrait` 沿用 2x 光栅约定；两张截图分别覆盖滴定中段（碱性、酚酞红）与过量后（酸性、褪色、曲线突跃）。
+- **影响**：`docs/ASSETS.md` 器材总数改 33（化学 7）；`qa_shot` 共 37 张；`smoke_core` / `smoke_chem` 计数断言同步。

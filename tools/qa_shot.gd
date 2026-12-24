@@ -53,6 +53,10 @@ func RunIt() -> void:
 			Router.navigate("lab", {"module": "chemistry", "experiment": "acid_base_indicator"})
 		"lab_chem_records":
 			Router.navigate("lab", {"module": "chemistry", "experiment": "ca_co3_hcl"})
+		"lab_chem_titration":
+			Router.navigate("lab", {"module": "chemistry", "experiment": "neutralization_titration"})
+		"lab_chem_titration_curve":
+			Router.navigate("lab", {"module": "chemistry", "experiment": "neutralization_titration"})
 		"lab_optics":
 			Router.navigate("lab", {"module": "optics", "experiment": "convex_lens_imaging"})
 		"lab_optics_virtual":
@@ -126,6 +130,42 @@ func RunIt() -> void:
 							canvas2.select_node(n)
 			elif shot == "lab_circuit":
 				await _frames(40)
+	if (shot == "lab_chem_titration" or shot == "lab_chem_titration_curve") and host != null and host.get_child_count() > 0:
+		# v0.17.0：中和滴定——加酚酞变红，运行后滴加稀盐酸观察 pH 与颜色（曲线截图切记录页）
+		var tp: Node = host.get_child(0)
+		var tc: LabCanvas = tp.get("canvas")
+		if tc != null:
+			var t_beaker: ApparatusNode = null
+			var t_burette: ApparatusNode = null
+			for n in tc.get_nodes():
+				if n.def_id == "beaker":
+					t_beaker = n
+				elif n.def_id == "burette":
+					t_burette = n
+			tp.set("_left_mode", "reagents")
+			tp.call("_refresh_left_mode")
+			tp.call("_refresh_apparatus_grid")
+			if t_beaker != null:
+				tc.select_node(t_beaker)
+				tp.call("_on_reagent_clicked", "phenolphthalein")
+			tp.call("_toggle_run")
+			await get_tree().create_timer(0.4).timeout
+			if t_burette != null:
+				for vol in [10.0, 18.0, 19.5]:
+					tp.call("_apply_prop", t_burette, "volume", vol)
+					await get_tree().create_timer(0.4).timeout
+			if shot == "lab_chem_titration":
+				if t_burette != null:
+					tc.select_node(t_burette)
+				await _frames(10)
+			else:
+				if t_burette != null:
+					for vol in [20.0, 20.5, 21.0]:
+						tp.call("_apply_prop", t_burette, "volume", vol)
+						await get_tree().create_timer(0.4).timeout
+				tp.set("_right_tab", "records")
+				tp.call("_refresh_panel")
+				await _frames(20)
 	if (shot == "lab_chem" or shot == "lab_chem_reagents" or shot == "lab_chem_records") and host != null and host.get_child_count() > 0:
 		var chem_page: Node = host.get_child(0)
 		var cc: LabCanvas = chem_page.get("canvas")

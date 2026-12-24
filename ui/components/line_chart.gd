@@ -131,5 +131,5 @@ func _draw() -> void:
 				draw_circle(cur, 2.4, scol)
 			prev = cur
 
-	draw_string(font_r, Vector2(12, size.y - 8.0), "%s / (%s)" % [y_label, unit if unit != "" else "?"], HORIZONTAL_ALIGNMENT_LEFT, -1, 10, ZPPalette.TEXT_3)
+	draw_string(font_r, Vector2(12, size.y - 8.0), y_label if unit == "" else "%s / (%s)" % [y_label, unit], HORIZONTAL_ALIGNMENT_LEFT, -1, 10, ZPPalette.TEXT_3)
 	draw_string(font_r, Vector2(left, size.y - 8.0), "%s / %s   %.1f ~ %.1f %s" % [x_label, x_unit, x_min, x_max, x_unit], HORIZONTAL_ALIGNMENT_LEFT, -1, 10, ZPPalette.TEXT_3)

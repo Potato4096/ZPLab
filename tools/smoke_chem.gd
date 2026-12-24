@@ -21,21 +21,23 @@ func _make_node(def_id: String, props: Dictionary = {}) -> ApparatusNode:
 
 
 func _ready() -> void:
-	get_tree().create_timer(30.0).timeout.connect(func() -> void:
+	get_tree().create_timer(90.0).timeout.connect(func() -> void:
 		print("CHEM_RESULT FAIL: timeout")
 		get_tree().quit(1)
 	)
 	_mod = ChemistryModule.new()
 	_test_rules()
 	_test_solver()
+	_test_titration()
 	await _test_page_integration()
+	await _test_titration_page()
 	_finish()
 
 
 func _test_rules() -> void:
 	_check(_mod.status == "available" and _mod.is_available(), "化学板块状态为 available")
 	_check(_mod.reagents.size() == 8, "药品库 8 种药品")
-	_check(_mod.apparatus.size() == 6 and _mod.experiments.size() == 3, "6 件器材 / 3 个可运行实验")
+	_check(_mod.apparatus.size() == 8 and _mod.experiments.size() == 4, "8 件器材 / 4 个可运行实验")
 	for e in _mod.experiments:
 		_check(not (e.get("layout", []) as Array).is_empty(), "实验「%s」带初始布局" % str(e.get("title", "")))
 
@@ -116,6 +118,119 @@ func _test_solver() -> void:
 	_check(str(s.overlay_for(therm).get("readout", "")) == "30.6 ℃", "熄灯 0.5 s 后温度下降到 30.6 ℃")
 	_check(s.overlay_for(lamp).is_empty(), "熄灭后酒精灯无火焰叠加层")
 	_check(str(s.start_message()).contains("采样"), "start_message 提示采样记录")
+
+
+func _test_titration() -> void:
+	var b_def: Dictionary = _mod.find_apparatus("burette")
+	var m_def: Dictionary = _mod.find_apparatus("ph_meter")
+	_check(not b_def.is_empty() and _mod.default_props(b_def).has("volume"), "新增滴定管（滴加体积 0–25 mL）")
+	_check(not m_def.is_empty() and ResourceLoader.exists(str(b_def.get("icon", ""))) and ResourceLoader.exists(str(m_def.get("icon", ""))), "滴定管 / pH 计自绘插画存在")
+	var exp: Dictionary = _mod.find_experiment("neutralization_titration")
+	_check(not exp.is_empty() and (exp.get("steps", []) as Array).size() == 5 and (exp.get("layout", []) as Array).size() == 3,
+		"中和滴定实验 5 步 / 3 件器材布局")
+	if exp.is_empty():
+		return
+	var beaker := _make_node("beaker", {"content": "naoh"})
+	beaker.position = Vector2(10, 70)
+	var burette := _make_node("burette", {"volume": 0.0})
+	burette.position = Vector2(-95, -75)
+	var meter := _make_node("ph_meter", {})
+	meter.position = Vector2(135, 70)
+	var nodes := [beaker, burette, meter]
+	var s: ChemistrySolver = _mod.create_solver(exp, nodes) as ChemistrySolver
+	_check(s != null, "化学模块为滴定装置创建 ChemistrySolver")
+	if s == null:
+		return
+	s.setup(_mod, exp, nodes)
+	var ov0: Dictionary = s.overlay_for(burette)
+	_check(str(ov0.get("readout", "")) == "已滴加 0.0 mL", "滴定管读数 已滴加 0.0 mL")
+	var ov_b: Dictionary = s.overlay_for(beaker)
+	_check(str(ov_b.get("readout", "")).contains("碱性") and (ov_b.get("chem", {}).get("color", Color.BLACK) as Color) == Color("#BAE6FD"),
+		"NaOH 溶液未加指示剂时显示碱性")
+	var m0: Dictionary = s.overlay_for(meter)
+	_check(str(m0.get("readout", "")) == "pH 13.00 · 碱性", "pH 计 0 mL 时读数为 pH 13.00 · 碱性")
+	# 加无色酚酞 → 红色
+	var mixr: Dictionary = _mod.mix_content("naoh", "phenolphthalein")
+	beaker.set_prop("content", str(mixr.get("state", "")))
+	var ov_red: Dictionary = s.overlay_for(beaker)
+	_check(str(beaker.get_prop("content", "")) == "naoh_phen" and str(ov_red.get("readout", "")).contains("酚酞变红")
+		and (ov_red.get("chem", {}).get("color", Color.BLACK) as Color) == Color("#F472B6"), "加入无色酚酞后溶液变红")
+	var ctx := {"nodes": nodes, "solver": s, "readings": s.readings(), "left_mode": "reagents"}
+	var c0: Array = _mod.step_checks(exp, ctx)
+	_check(bool(c0[0].done) and not bool(c0[1].done) and not bool(c0[2].done) and not bool(c0[3].done) and not bool(c0[4].done),
+		"滴定初始：仅第 1 步（加酚酞）自动达成 1 / 5")
+	s.start()
+	for i in 6:
+		s.step(0.05)
+	var has_ph := false
+	var has_vol := false
+	for r in s.readings():
+		if str(r.get("item", "")) == "溶液 pH" and absf(float(r.get("value", 0.0)) - 13.0) < 0.01:
+			has_ph = true
+		if str(r.get("item", "")) == "滴加 HCl 体积":
+			has_vol = true
+	_check(has_ph and has_vol, "运行后记录 溶液 pH 与 滴加 HCl 体积")
+	# 19.5 mL → pH 11.10（仍在酚酞变色区以上，红色）
+	burette.set_prop("volume", 19.5)
+	s.step(0.05)
+	_check(str(s.overlay_for(meter).get("readout", "")) == "pH 11.10 · 碱性", "滴加 19.5 mL：pH 11.10 · 碱性")
+	_check(str(s.overlay_for(beaker).get("readout", "")).contains("酚酞变红"), "pH 11.10 时酚酞仍为红色")
+	var c1: Array = _mod.step_checks(exp, ctx)
+	_check(not bool(c1[1].done) and not bool(c1[2].done), "19.5 mL 时褪色 / 恰好完全反应步骤尚未达成")
+	# 20.0 mL → pH 7.00 恰好完全反应，酚酞褪为无色
+	burette.set_prop("volume", 20.0)
+	s.step(0.05)
+	_check(str(s.overlay_for(meter).get("readout", "")) == "pH 7.00 · 中性", "滴加 20.0 mL：pH 7.00 · 中性（恰好完全反应）")
+	var ov_fade: Dictionary = s.overlay_for(beaker)
+	_check(str(ov_fade.get("readout", "")).contains("酚酞褪色") and (ov_fade.get("chem", {}).get("color", Color.BLACK) as Color) == Color("#E0F2FE"),
+		"pH ≤ 8.2 时酚酞由红色褪为无色")
+	var c2: Array = _mod.step_checks(exp, ctx)
+	_check(bool(c2[1].done) and bool(c2[2].done) and not bool(c2[3].done), "20.0 mL 时褪色与恰好完全反应两步达成，酸性突跃未达成")
+	# 20.5 mL → pH 2.91（过量 0.05 mmol HCl）
+	burette.set_prop("volume", 20.5)
+	s.step(0.05)
+	_check(str(s.overlay_for(meter).get("readout", "")) == "pH 2.91 · 酸性", "滴加 20.5 mL：pH 突跃到 2.91 · 酸性")
+	_check(str(s.overlay_for(beaker).get("readout", "")).contains("酸性"), "过量盐酸时酚酞无色、溶液显酸性")
+	var c3: Array = _mod.step_checks(exp, ctx)
+	_check(bool(c3[3].done) and not bool(c3[4].done), "pH 突跃后第 4 步达成，数据组数仍不足 5 组")
+	# 21.0 mL → pH 2.61；不同体积 0 / 19.5 / 20.0 / 20.5 / 21.0 共 5 组
+	burette.set_prop("volume", 21.0)
+	s.step(0.05)
+	_check(str(s.overlay_for(meter).get("readout", "")) == "pH 2.61 · 酸性", "滴加 21.0 mL：pH 2.61 · 酸性")
+	var ser: Dictionary = s.series()
+	var pts: Array = ser.get("points", [])
+	_check(str(ser.get("title", "")) == "溶液 pH–滴加体积图像" and str(ser.get("x_label", "")) == "V(HCl)"
+		and str(ser.get("x_unit", "")) == "mL" and str(ser.get("y_label", "")) == "pH" and str(ser.get("unit", "")) == "",
+		"series() 返回 pH–滴加体积图像与轴标签（无单位无量纲）")
+	var seen_v := {}
+	for p in pts:
+		seen_v[snappedf((p as Vector2).x, 0.05)] = true
+	_check(pts.size() >= 5 and seen_v.size() >= 5, "曲线包含 5 组不同滴加体积（实际 %d 点 / %d 组）" % [pts.size(), seen_v.size()])
+	var p20 := false
+	for p in pts:
+		if absf((p as Vector2).x - 20.0) < 0.01 and absf((p as Vector2).y - 7.0) < 0.01:
+			p20 = true
+	_check(p20, "曲线在 V(HCl) = 20.0 mL 处取 pH = 7（突跃中点）")
+	# 突跃幅度：19.5 → 20.5 pH 从 11.10 降到 2.91
+	var has_basic_pt := false
+	var has_acid_pt := false
+	for p in pts:
+		if (p as Vector2).y >= 10.0:
+			has_basic_pt = true
+		if (p as Vector2).y <= 4.0:
+			has_acid_pt = true
+	_check(has_basic_pt and has_acid_pt, "曲线上同时有 pH ≥ 10 与 pH ≤ 4 的数据点（S 形突跃）")
+	var c4: Array = _mod.step_checks(exp, ctx)
+	_check(_all_done(c4), "滴定实验 5 / 5 步全部自动达成")
+
+
+func _all_done(arr: Array) -> bool:
+	if arr.size() < 5:
+		return false
+	for a in arr:
+		if not bool(a.get("done", false)):
+			return false
+	return true
 
 
 func _test_page_integration() -> void:
@@ -255,6 +370,83 @@ func _test_page_integration() -> void:
 			lab2.call("_on_reagent_clicked", "cuso4")
 			await get_tree().process_frame
 			_check(str(beaker.get_prop("content", "")) == "fe_cuso4" and str(beaker.solver_overlay.get("chem", {}).get("effect", "")) == "copper", "烧杯中加入铁钉与硫酸铜 → 析出铜现象")
+
+
+func _test_titration_page() -> void:
+	var packed: PackedScene = load("res://app/main.tscn")
+	var app: Control = packed.instantiate()
+	add_child(app)
+	await get_tree().process_frame
+	await get_tree().process_frame
+	Router.navigate("lab", {"module": "chemistry", "experiment": "neutralization_titration"})
+	await get_tree().process_frame
+	await get_tree().process_frame
+	var host: Control = app.get_node("PageHost")
+	var page: Node = host.get_child(0)
+	var canvas: LabCanvas = page.get("canvas")
+	_check(canvas != null and canvas.get_nodes().size() == 3, "滴定实验台载入 3 件器材（烧杯 / 滴定管 / pH 计）")
+	if canvas == null:
+		return
+	var beaker: ApparatusNode = null
+	var burette: ApparatusNode = null
+	var meter: ApparatusNode = null
+	for n in canvas.get_nodes():
+		if n.def_id == "beaker":
+			beaker = n
+		elif n.def_id == "burette":
+			burette = n
+		elif n.def_id == "ph_meter":
+			meter = n
+	_check(beaker != null and burette != null and meter != null, "找到烧杯 / 滴定管 / pH 计")
+	if beaker == null or burette == null or meter == null:
+		return
+	_check(str(beaker.solver_overlay.get("readout", "")).contains("碱性") and str(meter.solver_overlay.get("readout", "")) == "pH 13.00 · 碱性",
+		"预览：烧杯显碱性、pH 计读数 pH 13.00 · 碱性")
+	_check(str(burette.solver_overlay.get("readout", "")) == "已滴加 0.0 mL", "预览：滴定管读数 已滴加 0.0 mL")
+	canvas.select_node(beaker)
+	page.set("_left_mode", "reagents")
+	page.call("_on_reagent_clicked", "phenolphthalein")
+	await get_tree().process_frame
+	_check(str(beaker.get_prop("content", "")) == "naoh_phen" and str(beaker.solver_overlay.get("readout", "")).contains("酚酞变红"),
+		"加酚酞后预览立即变红（未运行）")
+	page.call("_toggle_demo")
+	var waited := 0.0
+	while bool(page.get("_demo_active")) and waited < 30.0:
+		await get_tree().create_timer(0.25).timeout
+		waited += 0.25
+	_check(not bool(page.get("_demo_active")), "滴定一键演示自动播放完毕（%.1f s）" % waited)
+	page.call("_eval_steps")
+	var auto: Array = page.get("_auto_steps")
+	_check(auto.size() == 5 and _all_done(auto), "演示完成后 5 / 5 步自动判定达成")
+	_check(not bool(page.get("_running")), "演示结束时已自动暂停模拟")
+	# 演示开始前会重置到初始布局并重建节点，重新取得当前节点引用
+	beaker = null
+	burette = null
+	meter = null
+	for n in canvas.get_nodes():
+		if n.def_id == "beaker":
+			beaker = n
+		elif n.def_id == "burette":
+			burette = n
+		elif n.def_id == "ph_meter":
+			meter = n
+	if beaker == null or burette == null or meter == null:
+		_check(false, "演示后重新取得烧杯 / 滴定管 / pH 计节点")
+		return
+	var solver: ChemistrySolver = page.get("solver") as ChemistrySolver
+	_check(solver != null, "化学实验台使用 ChemistrySolver")
+	if solver != null:
+		var ser: Dictionary = solver.series()
+		var pts: Array = ser.get("points", [])
+		var seen_v := {}
+		for p in pts:
+			seen_v[snappedf((p as Vector2).x, 0.05)] = true
+		_check(str(ser.get("title", "")).contains("pH") and seen_v.size() >= 5,
+			"演示生成 pH–滴加体积曲线（%d 个数据点 / %d 组体积）" % [pts.size(), seen_v.size()])
+	_check(str(meter.solver_overlay.get("readout", "")) == "pH 2.61 · 酸性", "演示结束 pH 计显示 pH 2.61 · 酸性（实际 %s）" % str(meter.solver_overlay.get("readout", "")))
+	_check(str(beaker.solver_overlay.get("readout", "")).contains("酚酞褪色") and str(beaker.solver_overlay.get("readout", "")).contains("酸性"),
+		"演示结束烧杯为酚酞褪色 · 酸性")
+	_check(str(burette.solver_overlay.get("readout", "")) == "已滴加 21.0 mL", "演示结束滴定管读数 已滴加 21.0 mL")
 
 
 func _finish() -> void:

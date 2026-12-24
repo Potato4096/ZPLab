@@ -56,9 +56,13 @@ func _ready() -> void:
 		print("CORE apparatus_in 力学=", physics.apparatus_in("力学").size())
 	if chemistry != null:
 		print("CORE chemistry apparatus=", chemistry.apparatus.size(), " experiments=", chemistry.experiments.size(), " reagents=", chemistry.reagents.size(), " available=", chemistry.is_available())
-		ok = ok and chemistry.is_available() and chemistry.apparatus.size() == 6 and chemistry.experiments.size() >= 3 and chemistry.reagents.size() >= 8
+		ok = ok and chemistry.is_available() and chemistry.apparatus.size() == 8 and chemistry.experiments.size() >= 4 and chemistry.reagents.size() >= 8
 		var beaker: Dictionary = chemistry.find_apparatus("beaker")
 		ok = ok and beaker.has("props") and chemistry.find_reagent("hcl").get("name", "") == "稀盐酸"
+		ok = ok and chemistry.default_props(chemistry.find_apparatus("burette")).has("volume")
+		ok = ok and not chemistry.find_apparatus("ph_meter").is_empty()
+		ok = ok and chemistry.find_experiment("neutralization_titration").get("title", "") == "用 pH 传感器探究酸碱中和反应"
+		ok = ok and ResourceLoader.exists("res://assets/apparatus/burette.svg") and ResourceLoader.exists("res://assets/apparatus/ph_meter.svg")
 
 	var h := ZPHistory.new()
 	# 注意：GDScript lambda 按值捕获局部变量（含字典/数组的副本），

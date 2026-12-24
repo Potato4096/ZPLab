@@ -136,7 +136,8 @@ static func chart_svg(series: Dictionary, width: int = 520, height: int = 200) -
 			dots.append('<circle cx="%.1f" cy="%.1f" r="2.6" fill="%s"/>' % [sx, sy, hex])
 		out.append('<polyline fill="none" stroke="%s" stroke-width="2.2" points="%s"/>' % [hex, " ".join(coords)])
 		out.append_array(dots)
-	out.append('<text x="%.1f" y="%d" font-size="10" fill="#64748B">%s / %s   %s ~ %s %s</text>' % [left, height - 10, escape_html(y_label), escape_html(unit), _fmt(x_min, 1), _fmt(x_max, 1), escape_html(x_unit)])
+	var y_title := y_label if unit == "" else "%s / %s" % [y_label, unit]
+	out.append('<text x="%.1f" y="%d" font-size="10" fill="#64748B">%s   %s ~ %s %s</text>' % [left, height - 10, escape_html(y_title), _fmt(x_min, 1), _fmt(x_max, 1), escape_html(x_unit)])
 	out.append('<text x="%.1f" y="%d" font-size="10" fill="#64748B">%s</text>' % [right - 70.0, height - 10, escape_html(x_label)])
 	out.append('</svg>')
 	return "\n".join(out)
