@@ -1,0 +1,254 @@
+class_name HomePage
+extends Control
+## 主页：品牌顶栏、Hero 横幅、学科板块卡片、推荐实验、通用能力标签与页脚。全部数据来自 AppState 模块注册表。
+
+
+func _ready() -> void:
+	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_build()
+
+
+func _build() -> void:
+	var bg := ColorRect.new()
+	bg.color = ZPPalette.BG
+	bg.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(bg)
+	bg.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+
+	var root := UiKit.vbox(0)
+	add_child(root)
+	root.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+
+	root.add_child(_build_topbar())
+
+	var scroll := ScrollContainer.new()
+	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	root.add_child(scroll)
+
+	var column := UiKit.vbox(22)
+	var margin := UiKit.margins(column, 48, 26, 48, 32)
+	margin.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	scroll.add_child(margin)
+
+	column.add_child(_build_hero())
+	column.add_child(_build_modules())
+	column.add_child(_build_recommended())
+	column.add_child(_build_capabilities())
+	column.add_child(_build_footer())
+
+
+func _build_topbar() -> Control:
+	var bar := PanelContainer.new()
+	var sb := ZpTheme.box(ZPPalette.PANEL, 0, 32, 10)
+	sb.border_color = ZPPalette.BORDER
+	sb.border_width_bottom = 1
+	bar.add_theme_stylebox_override("panel", sb)
+
+	var row := UiKit.hbox(12)
+	bar.add_child(row)
+
+	var logo := TextureRect.new()
+	logo.texture = UiKit.tex("res://assets/brand/logo.svg")
+	logo.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	logo.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	logo.custom_minimum_size = Vector2(40, 40)
+	logo.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	row.add_child(logo)
+
+	var brand := UiKit.vbox(0)
+	brand.alignment = BoxContainer.ALIGNMENT_CENTER
+	row.add_child(brand)
+	brand.add_child(UiKit.label("扎啤实验室", "H3"))
+	brand.add_child(UiKit.label("ZPLab · 中学物理化学虚拟实验室", "Caption"))
+
+	row.add_child(UiKit.spacer())
+
+	var lib_btn := UiKit.btn("实验库", "library", "Ghost")
+	lib_btn.pressed.connect(func() -> void: Router.navigate("library"))
+	row.add_child(lib_btn)
+
+	var set_btn := UiKit.icon_btn("settings", "设置")
+	set_btn.pressed.connect(_open_settings)
+	row.add_child(set_btn)
+	return bar
+
+
+func _build_hero() -> Control:
+	var hero := HeroBanner.new()
+	var margin := UiKit.margins(UiKit.hbox(0), 40, 34, 380, 34)
+	margin.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	hero.add_child(margin)
+	margin.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+
+	var left := UiKit.vbox(12)
+	left.alignment = BoxContainer.ALIGNMENT_CENTER
+	left.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	(margin.get_child(0) as HBoxContainer).add_child(left)
+
+	var over := UiKit.label("ZPLAB · 虚拟仿真教学实验室", "Overline")
+	over.add_theme_color_override("font_color", ZPPalette.AMBER_LIGHT)
+	left.add_child(over)
+
+	var title := UiKit.label("把整个实验室搬进屏幕", "H1")
+	title.add_theme_color_override("font_color", ZPPalette.ON_DARK)
+	title.add_theme_font_size_override("font_size", 34)
+	left.add_child(title)
+
+	var sub := UiKit.label("拖拽真实器材、调节参数、运行模拟、自动记录数据——从力学到电学，从物理到化学。", "Muted")
+	sub.add_theme_color_override("font_color", ZPPalette.ON_DARK_2)
+	sub.add_theme_font_size_override("font_size", 14)
+	UiKit.text_wrap(sub, 480)
+	left.add_child(sub)
+
+	var actions := UiKit.hbox(10)
+	left.add_child(actions)
+	actions.add_child(UiKit.spacer())
+	var physics := AppState.get_module("physics")
+	var start_btn := UiKit.btn("进入物理实验室", "play", "Primary")
+	start_btn.pressed.connect(func() -> void: _enter_module(physics))
+	actions.add_child(start_btn)
+	var browse_btn := UiKit.btn("浏览实验库", "library", "Dark")
+	browse_btn.pressed.connect(func() -> void: Router.navigate("library"))
+	actions.add_child(browse_btn)
+	actions.add_child(UiKit.spacer())
+	return hero
+
+
+func _build_modules() -> Control:
+	var wrap := UiKit.vbox(12)
+	var head := UiKit.hbox(8)
+	head.add_child(UiKit.label("学科板块", "H2"))
+	head.add_child(UiKit.spacer())
+	head.add_child(UiKit.label("更多板块将陆续上线", "Caption"))
+	wrap.add_child(head)
+
+	var row := UiKit.hbox(16)
+	wrap.add_child(row)
+	for m in AppState.get_modules():
+		row.add_child(_module_card(m))
+	return wrap
+
+
+func _module_card(m: LabModule) -> Control:
+	var card := PanelContainer.new()
+	card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	var body := UiKit.vbox(10)
+	card.add_child(body)
+
+	var head := UiKit.hbox(12)
+	body.add_child(head)
+
+	var icon_bg := PanelContainer.new()
+	icon_bg.add_theme_stylebox_override("panel", ZpTheme.box(ZPPalette.alpha(m.accent, 0.12), 12, 10, 10))
+	head.add_child(icon_bg)
+	icon_bg.add_child(UiKit.icon(m.icon.get_file().get_basename(), m.accent, 26))
+
+	var names := UiKit.vbox(2)
+	names.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	head.add_child(names)
+	names.add_child(UiKit.label(m.name, "H3"))
+	names.add_child(UiKit.label(m.tagline, "Caption"))
+
+	if m.is_available():
+		head.add_child(UiKit.badge("已开放", ZPPalette.AMBER_SOFT, ZPPalette.AMBER_DARK))
+	else:
+		head.add_child(UiKit.badge("即将上线", Color("#EEF2F7"), ZPPalette.TEXT_2))
+
+	var desc := UiKit.label(m.description, "Muted")
+	UiKit.text_wrap(desc)
+	body.add_child(desc)
+
+	var foot := UiKit.hbox(10)
+	body.add_child(foot)
+	foot.add_child(UiKit.label("器材 %d 件" % m.apparatus.size(), "Caption"))
+	foot.add_child(UiKit.label("·", "Caption"))
+	foot.add_child(UiKit.label("实验 %d 个" % m.experiments.size(), "Caption"))
+	foot.add_child(UiKit.spacer())
+
+	var btn_text := "进入实验室" if m.is_available() else "敬请期待"
+	var btn := UiKit.btn(btn_text, "chevron_right" if m.is_available() else "clock", "Primary" if m.is_available() else "Ghost")
+	btn.disabled = not m.is_available()
+	btn.pressed.connect(func() -> void: _enter_module(m))
+	foot.add_child(btn)
+	return card
+
+
+func _build_recommended() -> Control:
+	var wrap := UiKit.vbox(12)
+	var head := UiKit.hbox(8)
+	head.add_child(UiKit.label("推荐实验", "H2"))
+	head.add_child(UiKit.spacer())
+	var more := UiKit.btn("查看全部", "chevron_right", "Link")
+	more.pressed.connect(func() -> void: Router.navigate("library"))
+	head.add_child(more)
+	wrap.add_child(head)
+
+	var grid := GridContainer.new()
+	grid.columns = 3
+	grid.add_theme_constant_override("h_separation", 16)
+	grid.add_theme_constant_override("v_separation", 16)
+	wrap.add_child(grid)
+
+	var count := 0
+	for m in AppState.get_modules():
+		for exp in m.experiments:
+			if count >= 3:
+				break
+			var card := ExperimentCard.new()
+			card.setup(m, exp)
+			card.pressed.connect(_on_experiment_pressed)
+			grid.add_child(card)
+			count += 1
+	return wrap
+
+
+func _build_capabilities() -> Control:
+	var card := PanelContainer.new()
+	var row := UiKit.hbox(12)
+	card.add_child(row)
+	row.add_child(UiKit.icon("sparkles", ZPPalette.AMBER_DARK, 18))
+	row.add_child(UiKit.label("通用能力", "Strong"))
+	row.add_child(UiKit.label("所有板块共享", "Caption"))
+	row.add_child(UiKit.spacer())
+	for label in ["拖拽器材", "参数调节", "撤销重做", "步骤引导", "数据记录", "存档读档"]:
+		row.add_child(UiKit.badge(label, ZPPalette.PANEL_SOFT, ZPPalette.TEXT_2))
+	return card
+
+
+func _build_footer() -> Control:
+	var row := UiKit.hbox(8)
+	row.add_child(UiKit.spacer())
+	row.add_child(UiKit.label("扎啤实验室 ZPLab v%s · Godot 4.8 · 物理板块已开放，化学板块建设中" % AppState.APP_VERSION, "Caption"))
+	row.add_child(UiKit.spacer())
+	return row
+
+
+func _enter_module(m: LabModule) -> void:
+	if m == null:
+		return
+	if not m.is_available():
+		EventBus.toast("%s即将上线，正在建设中" % m.name)
+		return
+	var exp_id := ""
+	if not m.experiments.is_empty():
+		exp_id = str(m.experiments[0].get("id", ""))
+	Router.navigate("lab", {"module": m.id, "experiment": exp_id})
+
+
+func _on_experiment_pressed(module_id: String, experiment_id: String) -> void:
+	var m: LabModule = AppState.get_module(module_id)
+	if m == null:
+		return
+	if not m.is_available():
+		EventBus.toast("%s即将上线，正在建设中" % m.name)
+		return
+	Router.navigate("lab", {"module": module_id, "experiment": experiment_id})
+
+
+func _open_settings() -> void:
+	var dialog_script = load("res://ui/dialogs/settings_dialog.gd")
+	if dialog_script == null:
+		return
+	var dlg = dialog_script.new()
+	Modal.open("设置", dlg, 460)
