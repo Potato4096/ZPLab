@@ -326,6 +326,18 @@ func _test_report() -> void:
 	_check(html.contains("@media print") and html.contains(".info{display:grid"), "HTML 报告含打印样式与信息栏布局")
 	var html_blank := ZPReport.build_html({"title": "空白抬头", "steps": [], "generated_at": "2026-12-24 11:00:00"})
 	_check(html_blank.contains("学 校") and html_blank.contains("—") and html_blank.contains("评分 0 分"), "未填写学生信息时抬头显示「—」且空步骤评分为 0 分")
+	# 报告分页与实验日期（v0.19.0）
+	_check(html.contains('class="sheet"') and html.split('class="sheet"').size() == 5 and html.contains("第 1 / 4 页") and html.contains("第 4 / 4 页"),
+		"HTML 报告分 4 页（抬头 + 步骤 / 装置 / 数据 / 说明）并带页码")
+	_check(html_blank.split('class="sheet"').size() == 4 and html_blank.contains("第 3 / 3 页") and html_blank.contains('data-page="3"'),
+		"无概述与说明的报告为 3 页")
+	_check(html.contains("break-after:page") and html.contains("@page{size:A4"), "HTML 含 A4 打印分页规则")
+	var data_dated := data.duplicate(true)
+	data_dated["experiment_date"] = "2026-12-20"
+	var html_dated := ZPReport.build_html(data_dated)
+	_check(ZPReport.experiment_date_of(data) == "2026-12-24" and ZPReport.experiment_date_of(data_dated) == "2026-12-20",
+		"experiment_date_of：自定义实验日期优先，否则取生成时间日期")
+	_check(html_dated.contains("2026-12-20") and ZPReport.build_markdown(data_dated).contains("实验日期：2026-12-20"), "自定义实验日期写入 HTML 与 Markdown 抬头")
 
 	var md := ZPReport.build_markdown(data)
 	_check(md.contains("# 探究凸透镜成像的规律 · 实验报告") and md.contains("[x] 第一步（自动判定）"), "Markdown 报告标题与自动勾选步骤")

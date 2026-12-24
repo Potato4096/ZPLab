@@ -102,6 +102,10 @@ func _ready() -> void:
 		if is_equal_approx((c as ProgressBar).value, float(chem_total)):
 			has_bar = true
 	_check(has_bar, "主页学习进度条按步骤完成数填充")
+	# 学习进度按板块统计（v0.19.0）：主页进度卡片列出各模块已完成 / 总数
+	_check(_find_label_text(home, "各板块") >= 0 and _find_label_text(home, "化学 1 / %d" % chem_mod.experiments.size()) >= 0
+		and _find_label_text(home, "物理 0 / %d" % AppState.get_module("physics").experiments.size()) >= 0,
+		"主页学习进度卡片按板块显示已完成 / 实验总数")
 	AppState.clear_progress()
 	await get_tree().process_frame
 	_check(int(AppState.overall_progress().started) == 0, "清除进度后汇总归零")
@@ -155,6 +159,27 @@ func _ready() -> void:
 	_check(_count_type(lib, "TextbookRow") == lib_cards, "清除进度筛选恢复全部实验行")
 	lib.call("_on_chip_pressed", lib.get("_view_chips"), "grid")
 	await get_tree().process_frame
+	# 上次实验标记与一键继续（v0.19.0）
+	var cbtn: Button = lib.get("_continue_btn")
+	_check(cbtn != null and cbtn.visible and cbtn.text.contains("继续上次实验"), "实验库顶栏显示「继续上次实验」按钮")
+	await get_tree().process_frame
+	_check(_find_label_text(lib, "上次实验") >= 0 and _find_label_text(lib, "继续实验") >= 0,
+		"卡片视图显示「上次实验」徽标与「继续实验」提示")
+	lib.call("_on_chip_pressed", lib.get("_view_chips"), "textbook")
+	await get_tree().process_frame
+	await get_tree().process_frame
+	_check(_find_label_text(tb, "上次实验") >= 0 and _find_label_text(tb, "继续实验") >= 0,
+		"教材目录视图显示「上次实验」徽标与「继续实验」提示")
+	lib.call("_on_chip_pressed", lib.get("_view_chips"), "grid")
+	await get_tree().process_frame
+	if cbtn != null:
+		cbtn.pressed.emit()
+		await get_tree().process_frame
+		await get_tree().process_frame
+	var quick_page: Control = host.get_child(0)
+	_check(quick_page != null and quick_page.has_method("_add_apparatus")
+		and str((quick_page.get("experiment") as Dictionary).get("id", "")) == "boil_water"
+		and str((quick_page.get("module") as LabModule).id) == "thermal", "点击「继续上次实验」一键回到上次实验")
 	# 主页「继续上次实验」：Hero 主按钮直达上次实验
 	Router.navigate("home")
 	await get_tree().process_frame

@@ -18,10 +18,10 @@ func _build() -> void:
 	var stu := UiKit.vbox(8)
 	add_child(stu)
 	stu.add_child(UiKit.label("实验报告信息", "Strong"))
-	var stu_hint := UiKit.label("填写后将显示在导出的实验报告抬头（学校 / 班级 / 姓名），留空则显示「—」。", "Caption")
+	var stu_hint := UiKit.label("填写后将显示在导出的实验报告抬头（学校 / 班级 / 姓名 / 实验日期），未填写显示「—」（实验日期留空取导出当天）。", "Caption")
 	UiKit.text_wrap(stu_hint)
 	stu.add_child(stu_hint)
-	for item in [["school", "学校", "例如：市第一中学"], ["student_class", "班级", "例如：九年级(2)班"], ["student_name", "姓名", "例如：张同学"]]:
+	for item in [["school", "学校", "例如：市第一中学"], ["student_class", "班级", "例如：九年级(2)班"], ["student_name", "姓名", "例如：张同学"], ["experiment_date", "实验日期", "留空则取导出当天，如 2026-12-24"]]:
 		stu.add_child(_text_row(str(item[1]), str(item[0]), str(item[2])))
 
 	add_child(UiKit.divider())
@@ -84,9 +84,18 @@ func _progress_summary() -> String:
 		tail = "上次实验：%s · %s。" % [str(last.get("module_name", "")), str(last.get("title", ""))]
 	if int(ov.started) == 0:
 		return "尚未开始实验（共 %d 个实验）。%s完成实验步骤后，实验库卡片与教材目录会显示「进行中 / 已完成」。" % [int(ov.total), tail]
-	return "已开始 %d 个实验，已完成 %d 个（共 %d 个）；步骤完成 %d / %d。%s进度与上次实验仅保存在本机 user://progress.cfg。" % [
-		int(ov.started), int(ov.completed), int(ov.total), int(ov.steps), int(ov.total_steps), tail,
+	return "已开始 %d 个实验，已完成 %d 个（共 %d 个）；步骤完成 %d / %d。%s进度与上次实验仅保存在本机 user://progress.cfg。\n各板块：%s" % [
+		int(ov.started), int(ov.completed), int(ov.total), int(ov.steps), int(ov.total_steps), tail, _module_breakdown(),
 	]
+
+
+## 各板块进度明细（v0.19.0）：「物理 1 / 5 · 化学 0 / 6 …」。
+func _module_breakdown() -> String:
+	var parts: Array = []
+	for m in AppState.available_modules():
+		var mp := AppState.module_progress(m.id)
+		parts.append("%s %d / %d" % [m.short_name, int(mp.completed), int(mp.total)])
+	return " · ".join(parts)
 
 
 func _toggle_row(title: String, desc: String, key: String) -> Control:

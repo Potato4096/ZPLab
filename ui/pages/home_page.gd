@@ -219,8 +219,10 @@ func _build_progress() -> Control:
 	var ov := AppState.overall_progress()
 	var card := PanelContainer.new()
 	card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	var col := UiKit.vbox(8)
+	card.add_child(col)
 	var row := UiKit.hbox(12)
-	card.add_child(row)
+	col.add_child(row)
 	row.add_child(UiKit.icon("star", ZPPalette.SUCCESS if int(ov.completed) > 0 else ZPPalette.AMBER_DARK, 18))
 	row.add_child(UiKit.label("学习进度", "Strong"))
 	var pb := ProgressBar.new()
@@ -243,6 +245,20 @@ func _build_progress() -> Control:
 			int(ov.started), int(ov.completed), int(ov.total), int(ov.steps), int(ov.total_steps),
 		]
 	row.add_child(UiKit.label(text, "Caption"))
+	# 学习进度按板块统计（v0.19.0）：每个已开放板块的已完成 / 实验总数
+	var mods := UiKit.hbox(14)
+	col.add_child(mods)
+	mods.add_child(UiKit.label("各板块", "Caption"))
+	for m in AppState.available_modules():
+		var mp := AppState.module_progress(m.id)
+		var item := UiKit.hbox(5)
+		var dot := ColorRect.new()
+		dot.color = m.accent
+		dot.custom_minimum_size = Vector2(8, 8)
+		dot.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		item.add_child(dot)
+		item.add_child(UiKit.label("%s %d / %d" % [m.short_name, int(mp.completed), int(mp.total)], "Caption"))
+		mods.add_child(item)
 	return card
 
 

@@ -1,6 +1,6 @@
 # 扎啤实验室 ZPLab · 开发者交接文档
 
-> **交接时间**：2026-12-24 19:15 ｜ **交接时版本**：`v0.16.0` ｜ **当前版本**：`v0.18.0`（接手后已完成 §9 第 1 项「化学 · 酸碱中和滴定曲线」v0.17.0，以及「化学引擎对象化 + 用量 / 滴加顺序 / 制氢气」v0.18.0，见 `docs/DECISIONS.md` D-057 ~ D-064）｜ **交接时代码基线**：`c1fe186`（最新提交见 `git log -1`）
+> **交接时间**：2026-12-24 19:15 ｜ **交接时版本**：`v0.16.0` ｜ **当前版本**：`v0.19.0`（接手后已完成 §9 第 1 项「化学 · 酸碱中和滴定曲线」v0.17.0、「化学引擎对象化 + 用量 / 滴加顺序 / 制氢气」v0.18.0，以及第 3 项「P5 深化 · 报告分页与实验日期 / 上次实验标记 / 一键继续 / 板块统计」v0.19.0，见 `docs/DECISIONS.md` D-057 ~ D-067）｜ **交接时代码基线**：`c1fe186`（最新提交见 `git log -1`）
 > **⚠️ 核心设计原则（2026-12-24 用户明确）**：所有试剂、溶液与物品都做成**独立的类**并携带现实属性，现象与反应由通用规则动态推导并配平，**不写「A 与 B 反应」这类成对定义**；新增药品只需填参数（见下方「化学 | chemistry」行与 `docs/wiki/模块开发指南.md`「化学板块的数据字段与对象模型」）。
 > **上一任**：2026-12-24 无人值守开发（08:00–19:00，27 个功能提交）
 > **交接对象**：接手的下一位开发者（人或 AI 编程助手）。建议先读本文 §1–§3，再按 §6 动手，§7–§8 是避坑手册。
@@ -67,11 +67,11 @@ cd "$PROJ" && python tools/check_text.py
 
 ### 3.2 通用层能力（`app/` `core/` `lab/` `ui/`）
 
-- **页面**：主页（Hero、学习进度条、5 板块卡片、推荐实验）、实验库（搜索 / 板块 / 难度 / 进度筛选；卡片视图 + 教材目录双视图）、实验台、设置弹窗。
+- **页面**：主页（Hero、学习进度条与「各板块」统计、5 板块卡片、推荐实验）、实验库（搜索 / 板块 / 难度 / 进度筛选；卡片视图 + 教材目录双视图；顶栏「继续上次实验」与「上次实验」徽标）、实验台、设置弹窗。
 - **实验台**：拖入 / 点击加器材、药品页签、选择 / 平移 / 缩放 / 适应视图、撤销重做（`ZPHistory`）、`.zplab` 保存与打开、重置、运行 / 暂停 / 单步、全屏、连线工具（电学）。
 - **右侧面板**：属性（滑块 / 开关 / 复制 / 删除 / 清空容器）、步骤（自动判定 + 评分行 + 一键演示 + 导出报告）、记录（数据表 + 折线图 + 导出 CSV / 报告）。
-- **教学能力**：`step_checks()` 自动判定、`demo_plan()` 一键演示、`ZPReport` HTML / Markdown 报告（学生信息、评分等级、打印样式、内联 SVG 图）。
-- **学习进度**：`user://progress.cfg`、徽标、进度条、教材目录联动、「继续上次实验」、进度筛选、设置弹窗清除。
+- **教学能力**：`step_checks()` 自动判定、`demo_plan()` 一键演示、`ZPReport` HTML / Markdown 报告（学生信息、可自定义实验日期、评分等级、HTML 分页 + 页码 + A4 打印样式、内联 SVG 图）。
+- **学习进度**：`user://progress.cfg`、徽标、进度条、教材目录联动、「继续上次实验」（主页 Hero + 实验库顶栏 + 卡片「上次实验」徽标 /「继续实验」）、进度筛选、按板块统计、设置弹窗清除。
 - **主题**：`ui/theme/palette.gd`（`ZPPalette`）、`zp_theme.gd`（`ZpTheme.build()`）、`ui_kit.gd`（`UiKit` 工厂）；中文用系统字体栈（`SystemFont`），不打包字体。
 
 ---
@@ -249,13 +249,13 @@ ZPLab/
 | --- | --- | --- | --- |
 | 1 | ~~**化学 · 酸碱中和滴定曲线**~~ ✅ 已完成（v0.17.0，D-057 ~ D-060：`burette / ph_meter`、中和当量 pH 模型、酚酞变色、pH–体积曲线、`neutralization_titration` 5 步 + 演示、`smoke_chem` 102 项） | `chemistry_module.gd` 加滴定管 / pH 计器材；`chemistry_solver.gd` 加中和当量模型（NaOH + HCl，pH 随滴加体积 S 曲线，指示剂变色区间与突跃）；`series()` 出 pH–体积曲线；新实验 5 步 + 演示；`smoke_chem` 扩断言 | 曲线突跃、指示剂变色、步骤判定、演示走完 |
 | 2 | ~~**化学 · 更多反应与药品用量**~~ ✅ 已完成（v0.18.0，D-061 ~ D-064：反应引擎对象化（`ChemIon / ChemReagent` 子类 / `ChemRules / ChemFormula / ChemLibrary`）、稀硫酸 / 锌粒 / 碳酸钠溶液、碳酸盐分步与反滴、微溶钝化、H₂ 采集、`na2co3_hcl_order` 5 步、`zn_h2so4_hydrogen` 4 步、`smoke_chem` 174 项） | `modules/chemistry/chem_*.gd`；`chemistry_module.gd`；`chemistry_solver.gd`；`lab_page.gd` `_demo_order` | 冒烟 + 截图 `lab_chem_order / lab_chem_hydrogen` |
-| 3 | **P5 深化 · 报告分页与实验日期 / 教材目录上次实验标记 / 卡片一键继续** | `core/report_writer.gd`、`ui/pages/library_page.gd`、`ui/components/textbook_row.gd` | 导出报告 / 教材目录截图 |
+| 3 | ~~**P5 深化 · 报告分页与实验日期 / 教材目录上次实验标记 / 卡片一键继续**~~ ✅ 已完成（v0.19.0，D-065 ~ D-067：`ZPReport.build_html` 多页 `section.sheet` + 页码 + A4 打印分页、`experiment_date_of` 与设置「实验日期」、`TextbookRow / ExperimentCard`「上次实验」徽标与「继续实验」、实验库顶栏「继续上次实验」、主页与设置按板块统计、`smoke_teach` 78 项 / `smoke_ui` 65 项 / 截图 `library_continue`） | `core/report_writer.gd`、`app/core/app_state.gd`、`ui/dialogs/settings_dialog.gd`、`ui/pages/lab_page.gd`、`ui/pages/library_page.gd`、`ui/components/textbook_row.gd`、`ui/components/experiment_card.gd`、`ui/pages/home_page.gd` | 冒烟 + 导出报告 / 实验库截图 |
 | 4 | **热学 · 比热容 / 热量计算题课型 & 水浴对比** | `thermal_module.gd` / `thermal_solver.gd`、新实验 | 冒烟 + 演示 |
 | 5 | **电学 · 故障综合探究 / 电功率测量 / 滑动变阻器** | `modules/physics/physics_module.gd`、`circuit_solver.gd`（改节点电压矩阵） | 冒烟 + 电路截图 |
 | 6 | **光学 · 光的折射与色散（水槽 / 玻璃砖 / 三棱镜）** | `optics_module.gd`、`optics_solver.gd`（新增折射分支，沿用 `rays / optics_marks`）；`gen_svg_assets.py` 新增插画 | 冒烟 + 截图 |
 | 7 | **工程化** | `tools/run_tests.sh`（批量跑 9 个冒烟）、截图对比回归、Windows 导出预设 | 一条命令全绿 |
 
-**开工前先读**：`docs/ARCHITECTURE.md`（架构与实现备忘）、`docs/DECISIONS.md`（D-061 ~ D-064 是最近的设计：化学引擎对象化与核心原则，D-057 ~ D-060 中和滴定，D-054 ~ D-056 光学三期）、`docs/REPORT-2026-12-24.md`（全貌与 §8 交接后补充）、`docs/wiki/模块开发指南.md`（新增模块 / 器材 / 实验 / 化学药品的示例）。
+**开工前先读**：`docs/ARCHITECTURE.md`（架构与实现备忘）、`docs/DECISIONS.md`（D-065 ~ D-067 是最近的设计：报告分页与实验日期、上次实验徽标与一键继续、按板块统计；D-061 ~ D-064 化学引擎对象化与核心原则，D-057 ~ D-060 中和滴定）、`docs/REPORT-2026-12-24.md`（全貌与 §8 交接后补充）、`docs/wiki/模块开发指南.md`（新增模块 / 器材 / 实验 / 化学药品的示例）。
 
 ---
 

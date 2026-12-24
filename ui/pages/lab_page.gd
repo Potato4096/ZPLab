@@ -1292,6 +1292,7 @@ func _collect_report_data() -> Dictionary:
 		"chapter": str(experiment.get("chapter", "")),
 		"summary": str(experiment.get("summary", "")),
 		"generated_at": Time.get_datetime_string_from_system(false, true),
+		"experiment_date": str(AppState.get_setting("experiment_date", "")),
 		"student": {
 			"school": str(AppState.get_setting("school", "")),
 			"class": str(AppState.get_setting("student_class", "")),

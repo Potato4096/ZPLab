@@ -31,6 +31,10 @@ func RunIt() -> void:
 			# v0.12.0：预置示例进度后按「进行中」筛选
 			_seed_progress()
 			Router.navigate("library")
+		"library_continue":
+			# v0.19.0：预置进度与上次实验，检查顶栏「继续上次实验」、卡片「上次实验」徽标与「继续实验」提示
+			_seed_progress()
+			Router.navigate("library")
 		"lab":
 			Router.navigate("lab", {"module": "physics", "experiment": "intro_mechanics"})
 		"lab_select":
@@ -568,7 +572,7 @@ func RunIt() -> void:
 	var path := dir_abs + "/" + shot + ".png"
 	var err := img.save_png(path)
 	print("QA_SHOT ", path, " err=", err)
-	if shot in ["home", "library_textbook", "library_progress"]:
+	if shot in ["home", "library_textbook", "library_progress", "library_continue"]:
 		AppState.clear_progress()
 	get_tree().quit()
 

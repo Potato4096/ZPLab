@@ -470,3 +470,26 @@
   - 首次截图发现两只烧杯读数胶囊因 210 px 间距重叠，调整实验布局为 270 px 后重拍。
 - **理由**：5 步 / 4 步把「用量、滴加顺序、金属活动性、加热加快」这些变量都落到可观测现象上；演示节点快照是通用层修复，后续任何含多件同名器材的演示都受益。
 - **影响**：全站 5 板块 28 个实验（化学 6）、化学 11 种药品 / 8 件器材；`smoke_chem` 174 项全部通过（`_test_order()`、`_test_hydrogen_gas()`、`_test_order_page()`、`_test_hydrogen_page()` 含演示 5 / 5 与 4 / 4）；其余 8 个冒烟 OK；`check_text.py OK`。
+
+## D-065 实验报告分页与实验日期可自定义（v0.19.0）
+- **背景**：v0.8.0 的 HTML 报告是单页连续卡片流，打印 / 另存 PDF 时各节随意跨页、没有页码；抬头「实验日期」固定取导出当天，不能填写实际上课日期。
+- **决定**：
+  - `ZPReport.build_html()` 改为多页 `section.sheet`：第 1 页 Hero + 实验信息抬头 + 实验概述（可选）+ 步骤评分；第 2 页 装置与参数；第 3 页 数据记录与图像；第 4 页 说明（可选，无说明时共 3 页）。`_wrap_pages(pages, foot_prefix)` 统一生成页脚「第 n / N 页」。
+  - 屏幕端 `.sheet` 独立白卡片（圆角 + 浅阴影 + 虚线上边框页脚），`.sheet .card` 去边框；打印端 `@page{size:A4;margin:12mm}` + `@media print` 中 `.sheet{break-after:page;page-break-after:always}` 且 `.sheet:last-child` 取消，实现一页一张。
+  - 新增 `ZPReport.experiment_date_of(data)`：优先 `data.experiment_date`（非空），否则回退 `generated_at` 的日期部分；`AppState.DEFAULTS` 新增 `experiment_date: ""`，设置弹窗「实验报告信息」增加「实验日期」输入框（占位提示「留空则取导出当天，如 2026-12-24」），`LabPage._collect_report_data()` 传入该设置；Markdown 抬头追加「实验日期：…」。
+- **理由**：报告要能被直接打印成学案 / 归档，分页与页码比连续长页更符合教师使用习惯；用 `break-after` 显式分页而不是依赖内容自动折页，测试可断言页数与页码且打印结果稳定。实验日期与学校 / 班级 / 姓名同属抬头信息，放进同一设置区、留空自动回退，向后兼容旧报告数据。
+- **影响**：`smoke_teach` 新增 5 项（4 页含页码、3 页无说明、A4 分页规则、`experiment_date_of` 优先 / 回退、自定义日期写入 HTML 与 Markdown）；原有报告断言（`class="info"`、评分 / 进度条 / 打印样式等）全部保持通过；样例报告以 Edge 无头渲染目检通过。
+
+## D-066 上次实验徽标与「继续上次实验」一键入口（v0.19.0）
+- **背景**：v0.12.0 已有 `progress.cfg [meta]` 记录最近实验，但只有主页 Hero 用了它；在实验库里学生仍需靠进度徽标自行寻找上次实验。
+- **决定**：
+  - `TextbookRow` 与 `ExperimentCard` 通过 `AppState.get_last_experiment()` 判断是否为最近实验，是则显示蓝色「上次实验」徽标（`#DBEAFE / #1D4ED8`）；操作提示依次为：已完成「再次实验」→ 进行中或为上次实验「继续实验」→ 其余「开始实验」。
+  - `LibraryPage` 顶栏新增 `_continue_btn`「继续上次实验」（`play` / `Soft`），`_refresh()` 调用 `_refresh_continue_button()` 按有无上次实验显示并设置 tooltip「继续上次实验：板块 · 实验名」，`_on_continue_last()` 直接 `Router.navigate("lab", {module, experiment})`。
+- **理由**：把「上次实验」做成徽标 + 顶部一键按钮，和卡片已有的点击进入行为互补：卡片上看得到状态，顶栏随时一键直达；复用既有 `progress_changed → _refresh()` 链路，清除进度后按钮与徽标自动消失，无需新事件。
+- **影响**：`smoke_ui` 新增 5 项（顶栏按钮可见与文案、卡片视图徽标 +「继续实验」、教材目录视图徽标 +「继续实验」、点击按钮直达热学 `boil_water`）；`qa_shot` 新增 `library_continue` 截图（顶栏按钮 + 卡片「已完成 / 再次实验」），`library_textbook` 同步重拍。
+
+## D-067 学习进度按板块统计（v0.19.0）
+- **背景**：主页「学习进度」卡片与设置弹窗此前只给出全局「已开始 / 已完成 / 共 n 个」汇总，看不出哪个板块薄弱。
+- **决定**：`HomePage._build_progress()` 卡片改为 `vbox`（主进度条行 + 新增「各板块」行），遍历 `AppState.available_modules()`，用板块强调色圆点 + `"{short_name} {completed} / {total}"` 展示 `module_progress()` 结果；`settings_dialog._progress_summary()` 追加 `_module_breakdown()`，在有进度记录时输出「各板块：物理 a / n · 化学 b / m …」。
+- **理由**：`module_progress()` 早已存在（v0.11.0），只差呈现；不新增数据结构，主页与设置共用同一汇总口径，清除进度后自动归零。
+- **影响**：`smoke_ui` 新增 1 项（主页显示「各板块」与「化学 1 / 6」「物理 0 / 5」）；`home.png`、`lab_settings.png` 重拍目检通过（设置弹窗可见「实验日期」输入框与「各板块：物理 0 / 5 · 化学 0 / 6 · 光学 0 / 6 · 热学 0 / 6 · 声学 0 / 5」）；版本升至 v0.19.0，截图共 40 张。

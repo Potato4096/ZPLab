@@ -77,15 +77,22 @@ func setup(module: LabModule, exp: Dictionary) -> void:
 	var completed := bool(prog.get("completed", false))
 	var steps_done := int(prog.get("steps", 0))
 	var steps_total := int(prog.get("total", 0))
+	# 上次实验标记（v0.19.0）：最近进入的实验卡片显示「上次实验」并可一键继续
+	var last := AppState.get_last_experiment()
+	var is_last := _module != null and not last.is_empty() \
+		and str(last.get("module", "")) == _module.id \
+		and str(last.get("experiment", "")) == str(_experiment.get("id", ""))
 	if not _disabled:
 		if completed:
 			foot.add_child(UiKit.badge("已完成", ZPPalette.SUCCESS_SOFT, ZPPalette.SUCCESS))
 		elif steps_done > 0 and steps_total > 0:
 			foot.add_child(UiKit.badge("进行中 %d/%d" % [steps_done, steps_total], ZPPalette.AMBER_SOFT, ZPPalette.AMBER_DARK))
+		if is_last:
+			foot.add_child(UiKit.badge("上次实验", Color("#DBEAFE"), Color("#1D4ED8")))
 	foot.add_child(UiKit.icon("clock", ZPPalette.TEXT_3, 14))
 	foot.add_child(UiKit.label("%d 分钟" % int(exp.get("minutes", 15)), "Caption"))
 	foot.add_child(UiKit.spacer())
-	var action_text := "即将上线" if _disabled else ("再次实验" if completed else "开始实验")
+	var action_text := "即将上线" if _disabled else ("再次实验" if completed else ("继续实验" if (steps_done > 0 or is_last) else "开始实验"))
 	var action := UiKit.label(action_text, "Strong")
 	action.add_theme_color_override("font_color", ZPPalette.TEXT_3 if _disabled else (ZPPalette.SUCCESS if completed else ZPPalette.AMBER_DARK))
 	foot.add_child(action)

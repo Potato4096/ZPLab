@@ -20,6 +20,8 @@ var _progress_chips: Dictionary = {}
 var _view_chips: Dictionary = {}
 var _view := "grid"
 var _search: LineEdit
+# 继续上次实验（v0.19.0）：顶栏一键回到最近进入的实验
+var _continue_btn: Button
 
 
 func _ready() -> void:
@@ -98,6 +100,13 @@ func _build_topbar() -> Control:
 	row.add_child(UiKit.icon("library", ZPPalette.AMBER_DARK, 20))
 	row.add_child(UiKit.label("实验库", "H2"))
 	row.add_child(UiKit.spacer())
+
+	# 继续上次实验（v0.19.0）：有上次实验记录时显示，点击直达实验台
+	_continue_btn = UiKit.btn("继续上次实验", "play", "Soft")
+	_continue_btn.pressed.connect(_on_continue_last)
+	_continue_btn.visible = false
+	row.add_child(_continue_btn)
+	row.add_child(UiKit.divider(true))
 
 	# 视图切换：卡片视图 / 教材目录
 	var view_group := ButtonGroup.new()
@@ -239,7 +248,27 @@ func _matches(module: LabModule, exp: Dictionary) -> bool:
 	return true
 
 
+## 顶栏「继续上次实验」按钮（v0.19.0）：按最近实验记录显示或隐藏。
+func _refresh_continue_button() -> void:
+	if _continue_btn == null:
+		return
+	var last := AppState.get_last_experiment()
+	_continue_btn.visible = not last.is_empty()
+	if not last.is_empty():
+		var title := str(last.get("title", ""))
+		_continue_btn.tooltip_text = "继续上次实验：%s · %s" % [str(last.get("module_name", "")), title]
+
+
+## 学生点击「继续上次实验」：一键进入最近一次进入的实验。
+func _on_continue_last() -> void:
+	var last := AppState.get_last_experiment()
+	if last.is_empty():
+		return
+	Router.navigate("lab", {"module": str(last.get("module", "")), "experiment": str(last.get("experiment", ""))})
+
+
 func _refresh() -> void:
+	_refresh_continue_button()
 	for c in _grid.get_children():
 		_grid.remove_child(c)
 		c.queue_free()

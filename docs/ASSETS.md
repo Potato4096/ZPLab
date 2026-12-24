@@ -40,6 +40,7 @@
 
 ## 更新备注
 
+- v0.19.0（2026-12-24）：P5 深化（报告分页与实验日期 / 上次实验徽标 / 一键继续 / 按板块统计）为纯数据与界面逻辑改动，复用现有 `play / star / clock / chevron_right` 等图标与报告内联 CSS，未新增或修改任何 SVG、位图与字体；器材插画仍为 33 件。
 - v0.18.0（2026-12-24）：化学引擎对象化与 2 个新实验纯粹为数据 / 规则与界面逻辑改动（稀硫酸 / 锌粒 / 碳酸钠溶液色样由对象属性给出，H₂ 气泡与读数胶囊沿用 `ChemLayer` 气泡 / `_draw_pill` 运行时绘制），未新增或修改任何 SVG、位图与字体；器材插画仍为 33 件。
 - v0.17.0（2026-12-24）：化学 · 酸碱中和滴定自绘新增 2 件器材插画 `assets/apparatus/burette.svg`（64×160 竖长玻璃刻度管，`svg_portrait` 生成）、`assets/apparatus/ph_meter.svg`（电极棒 + 带屏主机），共 33 件器材（图标仍为 46 个线性图标 + 2 个滑块手柄 = 48），均由 `tools/gen_svg_assets.py` 生成并 `--import`；液面 / 酚酞变红与褪色、滴定管读数、pH 计读数与 pH–滴加体积曲线均为 `ChemistrySolver` 数据驱动的 `ChemLayer` 自绘与 `LineChart` 运行时绘制，无新增位图或字体。
 - v0.16.0（2026-12-24）：光学三期自绘新增 2 件器材插画 `assets/apparatus/protractor.svg`、`assets/apparatus/laser_pen.svg`（共 31 件器材；图标仍为 46 个线性图标 + 2 个滑块手柄 = 48），均由 `tools/gen_svg_assets.py` 生成并 `--import`；反射光线、法线虚线、角弧与 `i / r` 文字标签为 `OpticsSolver` 数据驱动的运行时矢量自绘（`ChemLayer` 的 `rays` / `optics_marks`，新增 `arc` / `text` 图元），无新增位图或字体。

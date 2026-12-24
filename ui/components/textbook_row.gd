@@ -67,6 +67,11 @@ func setup(module: LabModule, exp: Dictionary, index: int) -> void:
 	# 右侧：进度 / 难度 / 时长 / 操作
 	var prog: Dictionary = AppState.get_progress(_module.id, str(_experiment.get("id", ""))) if _module != null else {}
 	var completed := bool(prog.get("completed", false))
+	# 上次实验标记（v0.19.0）：最近进入的实验行显示「上次实验」徽标并优先提示继续实验
+	var last := AppState.get_last_experiment()
+	var is_last := _module != null and not last.is_empty() \
+		and str(last.get("module", "")) == _module.id \
+		and str(last.get("experiment", "")) == str(_experiment.get("id", ""))
 	var steps_done := int(prog.get("steps", 0))
 	var steps_total := int(prog.get("total", 0))
 	var meta := UiKit.hbox(10)
@@ -79,13 +84,15 @@ func setup(module: LabModule, exp: Dictionary, index: int) -> void:
 			meta.add_child(UiKit.badge("已完成", ZPPalette.SUCCESS_SOFT, ZPPalette.SUCCESS))
 		elif steps_done > 0 and steps_total > 0:
 			meta.add_child(UiKit.badge("进行中 %d/%d" % [steps_done, steps_total], ZPPalette.AMBER_SOFT, ZPPalette.AMBER_DARK))
+		if is_last:
+			meta.add_child(UiKit.badge("上次实验", Color("#DBEAFE"), Color("#1D4ED8")))
 		meta.add_child(UiKit.badge(str(exp.get("difficulty", "入门"))))
 	var mins := UiKit.hbox(4)
 	mins.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	mins.add_child(UiKit.icon("clock", ZPPalette.TEXT_3, 14))
 	mins.add_child(UiKit.label("%d 分钟" % int(exp.get("minutes", 15)), "Caption"))
 	meta.add_child(mins)
-	var action_text := "即将上线" if _disabled else ("再次实验" if completed else "开始实验")
+	var action_text := "即将上线" if _disabled else ("再次实验" if completed else ("继续实验" if (steps_done > 0 or is_last) else "开始实验"))
 	var action := UiKit.label(action_text, "Strong")
 	action.add_theme_font_size_override("font_size", 13)
 	action.add_theme_color_override("font_color", ZPPalette.TEXT_3 if _disabled else (ZPPalette.SUCCESS if completed else ZPPalette.AMBER_DARK))

@@ -4,7 +4,7 @@ extends Node
 const SETTINGS_PATH := "user://settings.cfg"
 # v0.11.0：学习进度独立存档（不写入 settings.cfg），键为 "module_id/experiment_id"
 const PROGRESS_PATH := "user://progress.cfg"
-const APP_VERSION := "0.18.0"
+const APP_VERSION := "0.19.0"
 
 const DEFAULTS := {
 	"show_grid": true,
@@ -14,6 +14,8 @@ const DEFAULTS := {
 	"school": "",
 	"student_class": "",
 	"student_name": "",
+	# v0.19.0：实验报告「实验日期」留空时取报告生成当天，填写后按填写值显示（如 2026-12-24）
+	"experiment_date": "",
 }
 
 var settings: Dictionary = {}

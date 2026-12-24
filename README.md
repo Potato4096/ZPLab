@@ -9,7 +9,15 @@ ZPLab 是一个基于 **Godot 4.8** 的大型虚拟实验教学平台，对标 N
 实验步骤、数据记录、存档、撤销重做等能力由所有板块共用；物理、化学等学科板块以
 插件式模块接入，只负责自己的器材、实验预设与模拟内核。
 
-## 当前进度（v0.18.0 · 5 板块 28 个实验；化学引擎对象化 + 11 种药品 + 6 个化学实验）
+## 当前进度（v0.19.0 · 5 板块 28 个实验；P5 深化：报告分页与实验日期 / 上次实验标记 / 一键继续 / 板块统计）
+
+- **P5 深化 · 报告分页、实验日期与一键继续（v0.19.0）**：
+  - **实验报告分页**：`ZPReport.build_html()` 输出改为多页 `section.sheet`（第 1 页 抬头 + 概述 + 步骤评分，第 2 页 装置与参数，第 3 页 数据记录与图像，可选第 4 页 说明），每页页脚标注「第 n / N 页」，屏幕端为独立白卡片，打印端 `@page A4 + break-after: page` 一页一张可直接另存 PDF；`build_markdown()` 同步保留结构；
+  - **实验日期可自定义**：`AppState` 设置新增 `experiment_date`（设置弹窗「实验报告信息」第 4 栏，留空取导出当天），`ZPReport.experiment_date_of(data)` 优先读取 `data.experiment_date`，HTML 抬头与 Markdown 同步显示；
+  - **上次实验标记**：`TextbookRow` 与 `ExperimentCard` 对最近进入的实验显示蓝色「上次实验」徽标，操作提示改为「继续实验」（已完成仍为「再次实验」）；
+  - **一键继续**：实验库顶栏新增「继续上次实验」按钮（有记录时显示，tooltip 显示板块 · 实验名），点击直达实验台；
+  - **进度按板块统计**：主页学习进度卡片新增「各板块 物理 a / n · 化学 b / m …」一行（含板块强调色圆点），设置弹窗进度汇总同步追加「各板块：…」；
+  - 自检：`smoke_teach` 78 项（新增分页 4 页 / 3 页、A4 打印规则、实验日期优先与回退、Markdown 日期）、`smoke_ui` 65 项（新增顶栏继续按钮、卡片 / 教材行上次实验徽标与「继续实验」、点击一键跳转、主页板块统计）全部 OK，其余 7 个冒烟 OK；`check_text.py OK`；`qa_shot` 新增 `library_continue` 截图并重拍 `library_textbook / lab_settings / home`（共 40 张）；样例报告以 Edge 无头渲染目检通过。
 
 - **化学引擎对象化 · 用量与滴加顺序（v0.18.0，P4 深化）**：
   - **试剂对象化**：`modules/chemistry/` 新增 `chem_ion.gd`（`ChemIon` 离子模型：电荷、金属活动性、析氢速率、溶液 / 沉淀颜色、难溶物表、微溶盐）、`chem_reagent.gd`（`ChemReagent` 试剂基类）与 6 个具体类 `ChemAcid / ChemBase / ChemSalt / ChemMetal / ChemIndicator / ChemWater`、`chem_reaction.gd`（`ChemReaction` 反应结果）、`chem_formula.gd`（自动写化学式与配平方程式）、`chem_rules.gd`（6 条通用反应规则）、`chem_library.gd`（药品库，只填参数）；`reaction_engine.gd` 退为状态 id 与信息组装的门面，对外接口 `reagents() / reagent() / state_info() / mix()` 不变；
@@ -82,7 +90,7 @@ ZPLab 是一个基于 **Godot 4.8** 的大型虚拟实验教学平台，对标 N
 - **教学能力深化 · 实验报告 2.0（v0.8.0，P5）**：
   - **实验信息抬头**：HTML / Markdown 报告新增学校 / 班级 / 姓名 / 实验日期栏（未填写显示「—」）；在设置弹窗「实验报告信息」中填写，保存到本机 `user://settings.cfg`；
   - **步骤评分与等级**：`ZPReport.score_of(steps)` 按完成度折算百分制得分与等级（100 优秀 / ≥80 良好 / ≥60 合格 / 其余待完成）并生成评语；HTML 报告步骤卡显示评分徽标、等级、进度条与评价，Markdown 同步输出；
-  - **打印样式**：HTML 新增 `@media print`（白底、卡片防跨页），可直接打印或另存 PDF；表头列宽修正避免「序号」换行；
+  - **打印样式**：HTML 新增 `@media print`（白底、卡片防跨页），可直接打印或另存 PDF；表头列宽修正避免「序号」换行；v0.19.0 起报告按页分张（4 页，含页码与 A4 分页规则）且实验日期可自定义；
   - **步骤页评分行**：实验台步骤页进度条下显示「完成度 x%」与「得分 · 等级」徽标，与报告共用 `grade_for()`；
   - 自检：`smoke_teach` 新增评分 / 等级边界 / 抬头 / 打印样式 / 页面导出评分断言；重截 `lab_settings`、`lab_steps`；导出样例报告以 Edge 无界面渲染人工目检。
 
@@ -100,8 +108,8 @@ ZPLab 是一个基于 **Godot 4.8** 的大型虚拟实验教学平台，对标 N
   - 通用层新增钩子：`LabModule.step_checks(experiment, ctx)`、`LabModule.demo_plan(experiment)`、`LabSolver.has_started()`，新增报告导出器 `core/report_writer.gd`（`ZPReport`）；学科模块各自提供达成条件与演示脚本，通用层不含学科公式；
   - 自检：新增 `tools/smoke_teach.tscn`（63 项断言：三板块步骤判定、报告生成与回读、页面演示全流程）；`qa_shot` 新增 `lab_steps / lab_steps_chem` 截图。
 
-- 主页：品牌顶栏、Hero 横幅、学科板块卡片、推荐实验、通用能力条（数据全部来自模块注册表）
-- 实验库：关键词搜索 + 学科 / 难度 / **进度筛选**（v0.12.0：未开始 / 进行中 / 已完成）+ **卡片视图 / 教材目录视图**（v0.9.0：按板块 → 章节 → 实验行编排，遵循各模块 `chapter_order()` 教材章序）；未上线板块显示「即将上线」禁用态
+- 主页：品牌顶栏、Hero 横幅、学科板块卡片、推荐实验、**学习进度卡片（v0.19.0：按板块统计 已完成 / 总数）**、通用能力条（数据全部来自模块注册表）
+- 实验库：关键词搜索 + 学科 / 难度 / **进度筛选**（v0.12.0：未开始 / 进行中 / 已完成）+ **卡片视图 / 教材目录视图**（v0.9.0：按板块 → 章节 → 实验行编排，遵循各模块 `chapter_order()` 教材章序）+ 顶栏「**继续上次实验**」一键入口与「上次实验」徽标（v0.19.0）；未上线板块显示「即将上线」禁用态
 - 通用实验工作台：网格画布（滚轮缩放 0.4–2.2× / 平移 / 拖放 / 8px 吸附）、器材库、属性 / 步骤 / 记录三栏面板、状态栏
 - 完整交互：器材添加、选中、拖拽、参数调节、复制、删除、撤销 / 重做（Ctrl+Z / Ctrl+Y）、重置
 - **模拟内核（v0.2.0）**：`LabSolver` 通用求解器协议 + 运行 / 暂停 / 单步（+0.05 s）；物理力学求解器——
@@ -124,7 +132,7 @@ ZPLab 是一个基于 **Godot 4.8** 的大型虚拟实验教学平台，对标 N
 - 实验存档：保存为 `user://experiments/*.zplab`（含器材、参数与导线 `wires`），可在「打开」中重新加载并保持可撤销
 - 板块注册（5 个）：**物理**（8 件力学 / 电学器材、5 个演示实验）、**化学**（8 件器材、6 个实验、11 种药品，含滴定管 / pH 计、中和滴定曲线、用量与滴加顺序、制取氢气）、**光学**（8 件器材、6 个实验，含量角器 / 激光笔与光的反射定律）、**热学**（8 件器材、6 个实验，含试管（冰）与水浴热传递）、**声学**（8 件器材、5 个实验，含回声墙 / 声级计 / 噪声源 / 隔音板）—— 全部已开放，共 28 个实验
 - 自绘 SVG 视觉资源（品牌 2 / 图标 48 / 器材 33；化学与热学容器插画不预置液体与火焰，全部由状态驱动；光路、像与示波器波形为运行时矢量自绘）、统一主题系统（浅色教学工作台 + 墨蓝顶栏 + 琥珀品牌色）
-- 开发自检：`tools/smoke_core.tscn`、`tools/smoke_ui.tscn`、`tools/smoke_sim.tscn`、`tools/smoke_circuit.tscn`、`tools/smoke_chem.tscn`、`tools/smoke_optics.tscn`、`tools/smoke_teach.tscn`、`tools/smoke_thermal.tscn`、`tools/smoke_acoustics.tscn` 9 个端到端冒烟全部通过；`tools/qa_shot.gd` 39 张页面截图
+- 开发自检：`tools/smoke_core.tscn`、`tools/smoke_ui.tscn`、`tools/smoke_sim.tscn`、`tools/smoke_circuit.tscn`、`tools/smoke_chem.tscn`、`tools/smoke_optics.tscn`、`tools/smoke_teach.tscn`、`tools/smoke_thermal.tscn`、`tools/smoke_acoustics.tscn` 9 个端到端冒烟全部通过；`tools/qa_shot.gd` 40 张页面截图
 
 - **光学板块与凸透镜成像（v0.5.0）**：
   - 新增独立板块 **光学实验室**（`OpticsModule`，accent `#7C3AED`）：4 件自绘器材 —— **光源**（物高 1–8 cm 可调）、**凸透镜**（焦距 f 5–30 cm 可调）、**光屏**、**光具座**（刻度 1 小格 = 1 cm），3 个实验：`认识光学实验器材`、`探究凸透镜成像的规律`、`测定凸透镜的焦距`；
@@ -132,7 +140,7 @@ ZPLab 是一个基于 **Godot 4.8** 的大型虚拟实验教学平台，对标 N
   - 光路叠加：三条特殊光线（平行主光轴后过 F′ / 过光心不偏折 / 过 F 后平行主光轴）、虚线主光轴、F / F′ 标记、实像倒立箭头、虚像正立虚线箭头与反向延长虚线；光屏显示清晰光晕或散焦光斑并提示应移动到的位置；
   - 记录页：物距 u、像距 v、放大率 m、像高 h′ 数据表与 **u–v 图像**（通用折线图支持任意坐标轴与负值），运行中移动光源 / 光屏或调焦距实时更新并追加记录，可导出 CSV；
   - 通用层增强：`LabModule.supports_preview()` 预览钩子、`LabCanvas.node_moved` 拖动实时刷新、`LineChart` 通用坐标轴、`ApparatusNode` overlay 新增 `rays / optics_marks / pill_dy`；设置弹窗与主页页脚遍历模块注册表（不再写死学科）
-**下一步**：化学更多反应与药品用量（碳酸钠 + 稀盐酸、锌 + 稀硫酸）、热学比热容计算题课型、电学故障综合探究或光学光的折射与色散。详见 [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) 第 6 节与 [`docs/devlog/2026-12-24.md`](docs/devlog/2026-12-24.md)。
+**下一步**：热学比热容计算题课型、电学故障综合探究（断路 / 短路 / 电表正反接）与滑动变阻器、光的折射与色散，或化学继续延伸（氧化还原 / 溶解性表更多离子 / 浓度稀释）与工程化批量测试入口。详见 [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) 第 6 节与 [`docs/devlog/2026-12-24.md`](docs/devlog/2026-12-24.md)。
 
 ## 快速开始
 
@@ -189,4 +197,5 @@ docs/       设计文档
 - `0.16.0` 物理 · 光学三期：量角器 / 激光笔、光的反射定律（i = r）、光路可逆演示、`arc / text` 叠加图元、i–r 图像与 1 个新实验（已完成）
 - `0.17.0` 化学 · 酸碱中和滴定：滴定管 / pH 计、中和当量 pH 模型与酚酞变色、pH–滴加体积曲线与突跃、`用 pH 传感器探究酸碱中和反应` 5 步实验 + 一键演示（已完成）
 - `0.18.0` 化学 · 反应引擎对象化 + 用量与滴加顺序：`ChemIon / ChemReagent` 子类 / `ChemRules / ChemFormula / ChemLibrary`、新增稀硫酸 / 锌粒 / 碳酸钠溶液、碳酸盐分步与反滴、H₂ 采集、`na2co3_hcl_order / zn_h2so4_hydrogen` 两个新实验（已完成）
-- 后续：P5 报告分页 / 日期、热学比热容计算题课型、电学故障综合探究、光的折射与色散或工程化测试入口
+- `0.19.0` P5 深化 · 报告分页与实验日期、教材目录 / 卡片「上次实验」标记、「继续上次实验」一键入口、学习进度按板块统计（已完成）
+- 后续：热学比热容计算题课型、电学故障综合探究、光的折射与色散、化学氧化还原 / 浓度稀释或工程化测试入口

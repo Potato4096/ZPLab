@@ -143,6 +143,34 @@ static func chart_svg(series: Dictionary, width: int = 520, height: int = 200) -
 	return "\n".join(out)
 
 
+## 实验日期（v0.19.0）：data.experiment_date 优先（如 2026-12-24），否则取生成时间的日期部分。
+static func experiment_date_of(data: Dictionary) -> String:
+	var d := str(data.get("experiment_date", "")).strip_edges()
+	if d != "":
+		return d
+	var gen_at := str(data.get("generated_at", ""))
+	return gen_at.substr(0, 10) if gen_at.length() >= 10 else gen_at
+
+
+## 报告分页（v0.19.0）：把各内容块组装为带「第 n / N 页」页脚的 section.sheet 页面，打印时每页另起一张。
+static func _wrap_pages(pages: Array, foot_prefix: String = "") -> Array:
+	var total := pages.size()
+	var out: Array = []
+	for i in total:
+		var body := PackedStringArray()
+		var page: Variant = pages[i]
+		if page is PackedStringArray or page is Array:
+			for seg in page:
+				body.append(str(seg))
+		else:
+			body.append(str(page))
+		var foot := "第 %d / %d 页" % [i + 1, total]
+		if foot_prefix != "":
+			foot = foot_prefix + " · " + foot
+		out.append('<section class="sheet" data-page="%d"><div class="sheet-body">%s</div><div class="sheet-foot">%s</div></section>' % [i + 1, "\n".join(body), escape_html(foot)])
+	return out
+
+
 static func build_html(data: Dictionary) -> String:
 	var title := str(data.get("title", "实验报告"))
 	var o := PackedStringArray()
@@ -152,7 +180,9 @@ static func build_html(data: Dictionary) -> String:
 	o.append('<title>%s · 实验报告 · 扎啤实验室</title>' % escape_html(title))
 	o.append('<style>')
 	o.append('*{box-sizing:border-box}body{margin:0;background:#EEF2F7;color:#0F172A;font-family:"Microsoft YaHei UI","Microsoft YaHei","PingFang SC","Noto Sans CJK SC",sans-serif;line-height:1.65}')
-	o.append('.page{max-width:860px;margin:24px auto;padding:0 16px 40px}')
+	o.append('.page{max-width:880px;margin:18px auto;padding:0 16px 30px}')
+	o.append('.sheet{background:#fff;border:1px solid #E2E8F0;border-radius:18px;padding:24px 26px 12px;margin-top:16px;box-shadow:0 4px 16px rgba(15,23,42,.06)}')
+	o.append('.sheet-foot{margin-top:16px;padding-top:10px;border-top:1px dashed #E2E8F0;text-align:right;font-size:11px;color:#94A3B8;letter-spacing:.04em}')
 	o.append('.hero{background:#0F1B2D;color:#fff;border-radius:18px;padding:26px 28px}')
 	o.append('.hero .brand{font-size:12px;letter-spacing:.12em;color:#FBBF24;font-weight:700}')
 	o.append('.hero h1{margin:8px 0 6px;font-size:26px}')
@@ -179,38 +209,43 @@ static func build_html(data: Dictionary) -> String:
 	o.append('.bar{height:8px;border-radius:999px;background:#F1F5F9;overflow:hidden;margin:4px 0 8px}')
 	o.append('.bar-fill{height:100%;border-radius:999px;background:linear-gradient(90deg,#F59E0B,#FBBF24)}')
 	o.append('.comment{margin:2px 0 10px;font-size:13px;color:#475569}')
-	o.append('@media print{body{background:#fff}.page{margin:0;max-width:none;padding:0}.card,.info,.hero{break-inside:avoid;box-shadow:none}.hero{border-radius:0}}')
+	# v0.19.0：页内卡片去边框，信息栏与页脚缩进贴合纸张
+	o.append('.sheet .card{border:0;border-top:1px solid #EEF2F7;border-radius:0;padding:14px 0 0;margin-top:14px}')
+	o.append('.sheet .info{margin-top:12px;border-radius:12px}')
+	o.append('@page{size:A4;margin:12mm}')
+	o.append('@media print{body{background:#fff}.page{max-width:none;margin:0;padding:0}.sheet{border:0;border-radius:0;box-shadow:none;margin:0;padding:0 0 8px;break-after:page;page-break-after:always}.sheet:last-child{break-after:auto;page-break-after:auto}.card,.info,.hero{break-inside:avoid;box-shadow:none}}')
 	o.append('</style></head><body><div class="page">')
-	# Hero
-	o.append('<div class="hero"><div class="brand">扎啤实验室 ZPLab · 实验报告</div>')
-	o.append('<h1>%s</h1>' % escape_html(title))
+
+	# 第 1 页：Hero + 实验信息抬头 + 实验概述 + 步骤评分
+	var p1 := PackedStringArray()
+	p1.append('<div class="hero"><div class="brand">扎啤实验室 ZPLab · 实验报告</div>')
+	p1.append('<h1>%s</h1>' % escape_html(title))
 	var meta_parts: Array = []
 	if str(data.get("module", "")) != "":
 		meta_parts.append(str(data.get("module", "")))
 	if str(data.get("chapter", "")) != "":
 		meta_parts.append(str(data.get("chapter", "")))
 	meta_parts.append("生成时间 %s" % str(data.get("generated_at", "")))
-	o.append('<div class="meta">%s</div></div>' % escape_html(" · ".join(meta_parts)))
-	# 实验信息抬头（v0.8.0）：学校 / 班级 / 姓名 / 实验日期，未填写显示「—」
+	p1.append('<div class="meta">%s</div></div>' % escape_html(" · ".join(meta_parts)))
+	# 实验信息抬头（v0.8.0）：学校 / 班级 / 姓名 / 实验日期，未填写显示「—」；实验日期 v0.19.0 可自定义
 	var student: Dictionary = data.get("student", {}) if data.get("student", {}) is Dictionary else {}
-	var gen_at := str(data.get("generated_at", ""))
-	var exp_date := gen_at.substr(0, 10) if gen_at.length() >= 10 else gen_at
-	o.append('<div class="info">')
+	var exp_date := experiment_date_of(data)
+	p1.append('<div class="info">')
 	for pair in [["学 校", str(student.get("school", ""))], ["班 级", str(student.get("class", ""))], ["姓 名", str(student.get("name", ""))], ["实验日期", exp_date]]:
 		var val_text := str(pair[1]) if str(pair[1]) != "" else "—"
-		o.append('<div><div class="k">%s</div><div class="v">%s</div></div>' % [escape_html(str(pair[0])), escape_html(val_text)])
-	o.append('</div>')
+		p1.append('<div><div class="k">%s</div><div class="v">%s</div></div>' % [escape_html(str(pair[0])), escape_html(val_text)])
+	p1.append('</div>')
 	# Summary
 	if str(data.get("summary", "")) != "":
-		o.append('<div class="card"><h2>实验概述</h2><p>%s</p></div>' % escape_html(str(data.get("summary", ""))))
+		p1.append('<div class="card"><h2>实验概述</h2><p>%s</p></div>' % escape_html(str(data.get("summary", ""))))
 	# Steps
 	var steps: Array = data.get("steps", [])
 	var score := score_of(steps)
-	o.append('<div class="card"><h2>实验步骤与完成情况（%d / %d）</h2>' % [int(score.done), int(score.total)])
-	o.append('<div class="scoreline"><span class="score">评分 %d 分</span><span class="grade">%s</span><span style="font-size:12px;color:#64748B">完成度 %d%%</span></div>' % [int(score.points), escape_html(str(score.grade)), int(score.percent)])
-	o.append('<div class="bar"><div class="bar-fill" style="width:%d%%"></div></div>' % int(score.percent))
-	o.append('<p class="comment">评价：%s</p>' % escape_html(str(score.comment)))
-	o.append('<table><thead><tr><th style="width:56px">序号</th><th>步骤</th><th style="width:112px">状态</th></tr></thead><tbody>')
+	p1.append('<div class="card"><h2>实验步骤与完成情况（%d / %d）</h2>' % [int(score.done), int(score.total)])
+	p1.append('<div class="scoreline"><span class="score">评分 %d 分</span><span class="grade">%s</span><span style="font-size:12px;color:#64748B">完成度 %d%%</span></div>' % [int(score.points), escape_html(str(score.grade)), int(score.percent)])
+	p1.append('<div class="bar"><div class="bar-fill" style="width:%d%%"></div></div>' % int(score.percent))
+	p1.append('<p class="comment">评价：%s</p>' % escape_html(str(score.comment)))
+	p1.append('<table><thead><tr><th style="width:56px">序号</th><th>步骤</th><th style="width:112px">状态</th></tr></thead><tbody>')
 	for i in steps.size():
 		var st: Dictionary = steps[i]
 		var done := bool(st.get("done", false))
@@ -223,15 +258,17 @@ static func build_html(data: Dictionary) -> String:
 		var hint_html := ""
 		if not done and str(st.get("hint", "")) != "":
 			hint_html = '<span class="hint">提示：%s</span>' % escape_html(str(st.get("hint", "")))
-		o.append('<tr%s><td>%d</td><td>%s%s</td><td>%s</td></tr>' % [' class="done"' if done else "", i + 1, escape_html(str(st.get("text", ""))), hint_html, tag_markup])
-	o.append('</tbody></table></div>')
-	# Apparatus
+		p1.append('<tr%s><td>%d</td><td>%s%s</td><td>%s</td></tr>' % [' class="done"' if done else "", i + 1, escape_html(str(st.get("text", ""))), hint_html, tag_markup])
+	p1.append('</tbody></table></div>')
+
+	# 第 2 页：实验装置与参数
+	var p2 := PackedStringArray()
 	var apparatus: Array = data.get("apparatus", [])
-	o.append('<div class="card"><h2>实验装置与参数（%d 件器材）</h2>' % apparatus.size())
+	p2.append('<div class="card"><h2>实验装置与参数（%d 件器材）</h2>' % apparatus.size())
 	if apparatus.is_empty():
-		o.append('<p>当前画布上没有器材。</p>')
+		p2.append('<p>当前画布上没有器材。</p>')
 	else:
-		o.append('<table><thead><tr><th style="width:46px">#</th><th style="width:130px">器材</th><th style="width:110px">位置 (px)</th><th>参数</th></tr></thead><tbody>')
+		p2.append('<table><thead><tr><th style="width:46px">#</th><th style="width:130px">器材</th><th style="width:110px">位置 (px)</th><th>参数</th></tr></thead><tbody>')
 		for i in apparatus.size():
 			var a: Dictionary = apparatus[i]
 			var pstr := PackedStringArray()
@@ -241,30 +278,41 @@ static func build_html(data: Dictionary) -> String:
 				var val := str(p.get("value", ""))
 				pstr.append("%s：%s%s" % [str(p.get("label", "")), val, (" " + unit) if unit != "" else ""])
 			var ptext := "；".join(pstr) if not pstr.is_empty() else "—"
-			o.append('<tr><td>%d</td><td>%s</td><td>%s</td><td>%s</td></tr>' % [i + 1, escape_html(str(a.get("name", ""))), escape_html(str(a.get("pos", ""))), escape_html(ptext)])
-		o.append('</tbody></table>')
-	o.append('</div>')
-	# Readings
+			p2.append('<tr><td>%d</td><td>%s</td><td>%s</td><td>%s</td></tr>' % [i + 1, escape_html(str(a.get("name", ""))), escape_html(str(a.get("pos", ""))), escape_html(ptext)])
+		p2.append('</tbody></table>')
+	p2.append('</div>')
+
+	# 第 3 页：数据记录与图像
+	var p3 := PackedStringArray()
 	var readings: Array = data.get("readings", [])
-	o.append('<div class="card"><h2>数据记录（%d 条）</h2>' % readings.size())
+	p3.append('<div class="card"><h2>数据记录（%d 条）</h2>' % readings.size())
 	var chart := chart_svg(data.get("series", {}))
 	if chart != "":
-		o.append('<div class="chart">%s</div>' % chart)
+		p3.append('<div class="chart">%s</div>' % chart)
 	if readings.is_empty():
-		o.append('<p>尚未采集到数据。运行模拟后会自动记录。</p>')
+		p3.append('<p>尚未采集到数据。运行模拟后会自动记录。</p>')
 	else:
-		o.append('<table><thead><tr><th style="width:56px">序号</th><th style="width:86px">时间 (s)</th><th>项目</th><th style="width:104px">数值</th><th style="width:64px">单位</th></tr></thead><tbody>')
+		p3.append('<table><thead><tr><th style="width:56px">序号</th><th style="width:86px">时间 (s)</th><th>项目</th><th style="width:104px">数值</th><th style="width:64px">单位</th></tr></thead><tbody>')
 		for i in readings.size():
 			var r: Dictionary = readings[i]
-			o.append('<tr><td>%d</td><td>%s</td><td>%s</td><td>%s</td><td>%s</td></tr>' % [i + 1, _fmt(float(r.get("t", 0.0)), 2), escape_html(str(r.get("item", ""))), _fmt(float(r.get("value", 0.0)), 3), escape_html(str(r.get("unit", "")))])
-		o.append('</tbody></table>')
-	o.append('</div>')
+			p3.append('<tr><td>%d</td><td>%s</td><td>%s</td><td>%s</td><td>%s</td></tr>' % [i + 1, _fmt(float(r.get("t", 0.0)), 2), escape_html(str(r.get("item", ""))), _fmt(float(r.get("value", 0.0)), 3), escape_html(str(r.get("unit", "")))])
+		p3.append('</tbody></table>')
+	p3.append('</div>')
+
+	# 第 4 页（可选）：说明
+	var p4 := PackedStringArray()
 	var notes: Array = data.get("notes", [])
 	if not notes.is_empty():
-		o.append('<div class="card"><h2>说明</h2>')
+		p4.append('<div class="card"><h2>说明</h2>')
 		for n in notes:
-			o.append('<p>· %s</p>' % escape_html(str(n)))
-		o.append('</div>')
+			p4.append('<p>· %s</p>' % escape_html(str(n)))
+		p4.append('</div>')
+
+	# 分页组装（v0.19.0）：第 1 页 抬头 + 概述 + 步骤，第 2 页 装置，第 3 页 数据与图像，第 4 页 说明
+	var pages: Array = [p1, p2, p3]
+	if not p4.is_empty():
+		pages.append(p4)
+	o.append_array(_wrap_pages(pages, "扎啤实验室 ZPLab · 实验报告"))
 	o.append('<div class="foot">由 扎啤实验室 ZPLab 自动生成 · 实验报告可直接打印或另存为 PDF</div>')
 	o.append('</div></body></html>')
 	return "\n".join(o)
@@ -290,6 +338,7 @@ static func build_markdown(data: Dictionary) -> String:
 		stu_parts.append("班级：%s" % str(student_md.get("class", "")))
 	if str(student_md.get("name", "")) != "":
 		stu_parts.append("姓名：%s" % str(student_md.get("name", "")))
+	stu_parts.append("实验日期：%s" % experiment_date_of(data))
 	if not stu_parts.is_empty():
 		o.append(">")
 		o.append("> %s" % " ｜ ".join(stu_parts))
