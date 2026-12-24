@@ -291,10 +291,12 @@ func _ready() -> void:
 	await get_tree().process_frame
 	_check(true, "属性/步骤/记录页签可切换")
 
-	# 运行壳
+	# 实时运算（v0.20.0）：进入实验台即自动运行，顶栏按钮切换暂停 / 继续
+	_check(bool(lab.get("_running")), "进入实验台即自动进入实时运行状态")
 	lab.call("_toggle_run")
-	_check(bool(lab.get("_running")), "运行状态切换")
+	_check(not bool(lab.get("_running")), "点击暂停后实时运行暂停")
 	lab.call("_toggle_run")
+	_check(bool(lab.get("_running")), "再次点击恢复实时运行")
 
 	_finish()
 

@@ -213,10 +213,8 @@ func _test_page_integration() -> void:
 			"bulb": bulb = n
 			"battery": bat = n
 			"switch": sw = n
-	# 运行求解
-	lab.call("_toggle_run")
-	await get_tree().process_frame
-	_check(bool(lab.get("_running")), "点击运行进入运行状态")
+	# 实时电路求解（v0.20.0）：进入实验台已自动求解，无需点击运行
+	_check(bool(lab.get("_running")), "进入电路实验台即自动实时运算")
 	var solver: LabSolver = lab.get("solver")
 	_check(solver is CircuitSolver, "实验台使用 CircuitSolver")
 	if solver != null:
@@ -227,12 +225,13 @@ func _test_page_integration() -> void:
 	await get_tree().process_frame
 	lab.call("_toggle_run")
 	_check(not bool(lab.get("_running")), "再次点击暂停")
-	# 删除导线 → 自动停止 → 撤销恢复
+	# 删除导线 → 实时重算（不中断实时模式）→ 撤销恢复
+	lab.call("_ensure_running")
 	var w0: Dictionary = canvas.get_live_wires()[0]
 	lab.call("_on_wire_remove_requested", w0)
 	await get_tree().process_frame
 	_check(canvas.wire_count() == 5, "删除一根导线后剩 5 根")
-	_check(lab.get("solver") == null and not bool(lab.get("_running")), "改导线后停止并释放求解器")
+	_check(bool(lab.get("_running")) and lab.get("solver") is CircuitSolver, "改导线后实时电路立即重算且保持运行")
 	lab.call("_do_undo")
 	await get_tree().process_frame
 	_check(canvas.wire_count() == 6, "撤销恢复导线到 6 根")
@@ -274,12 +273,14 @@ func _test_page_integration() -> void:
 	for n in canvas.get_nodes():
 		if n.def_id == "switch":
 			sw2 = n
+	lab.call("_ensure_running")
+	var solver_before: LabSolver = lab.get("solver")
 	lab.call("_apply_prop", sw2, "closed", false)
-	lab.call("_toggle_run")
-	await get_tree().process_frame
 	var solver2: CircuitSolver = lab.get("solver") as CircuitSolver
-	_check(solver2 != null and solver2.status_text == "断路", "开关断开后运行判定断路")
-	lab.call("_toggle_run")
+	_check(solver2 != null and solver2 == solver_before and solver2.status_text == "断路", "开关断开瞬间原地重解判定断路（无需点击运行）")
+	lab.call("_apply_prop", sw2, "closed", true)
+	_check(solver2 != null and solver2.status_text == "通路", "开关闭合瞬间实时恢复通路判定")
+	lab.call("_pause_realtime")
 	# 认识电学器材实验：3 件器材 3 根导线，默认开关断开
 	Router.navigate("lab", {"module": "physics", "experiment": "intro_circuit"})
 	await get_tree().process_frame

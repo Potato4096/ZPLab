@@ -489,10 +489,10 @@ func _test_page_integration() -> void:
 	_check(solver is OpticsSolver, "未运行时预览创建 OpticsSolver")
 	_check(not lens.solver_overlay.is_empty() and (lens.solver_overlay.get("rays", []) as Array).size() >= 4, "凸透镜节点已写入光路叠加层")
 	_check(str(scr.solver_overlay.get("readout", "")).contains("清晰成像"), "光屏叠加层显示清晰成像")
-	page.call("_toggle_run")
+	page.call("_ensure_running")
 	await get_tree().process_frame
 	await get_tree().process_frame
-	_check(bool(page.get("_running")) and solver != null and solver.running, "点击运行后求解器运行中")
+	_check(bool(page.get("_running")) and solver != null and solver.running, "实时模式下求解器保持运行中")
 	_check(str(lens.solver_overlay.get("readout", "")).contains("倒立缩小实像"), "运行中凸透镜读数显示成像性质")
 	# 运行中移动光源（模拟拖动）→ _process 刷新叠加并在下一个采样周期追加记录
 	src.position = Vector2(-160.0, 40.0)
@@ -506,7 +506,7 @@ func _test_page_integration() -> void:
 	await get_tree().process_frame
 	var charts := _count_type(page, "line_chart.gd")
 	_check(charts >= 1, "记录页显示 u–v 折线图")
-	page.call("_toggle_run")
+	page.call("_pause_realtime")
 	# 切换实验：u = 2f = 30 时初始光屏就在像的位置
 	Router.navigate("lab", {"module": "optics", "experiment": "intro_optics"})
 	await get_tree().process_frame

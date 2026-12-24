@@ -493,3 +493,13 @@
 - **决定**：`HomePage._build_progress()` 卡片改为 `vbox`（主进度条行 + 新增「各板块」行），遍历 `AppState.available_modules()`，用板块强调色圆点 + `"{short_name} {completed} / {total}"` 展示 `module_progress()` 结果；`settings_dialog._progress_summary()` 追加 `_module_breakdown()`，在有进度记录时输出「各板块：物理 a / n · 化学 b / m …」。
 - **理由**：`module_progress()` 早已存在（v0.11.0），只差呈现；不新增数据结构，主页与设置共用同一汇总口径，清除进度后自动归零。
 - **影响**：`smoke_ui` 新增 1 项（主页显示「各板块」与「化学 1 / 6」「物理 0 / 5」）；`home.png`、`lab_settings.png` 重拍目检通过（设置弹窗可见「实验日期」输入框与「各板块：物理 0 / 5 · 化学 0 / 6 · 光学 0 / 6 · 热学 0 / 6 · 声学 0 / 5」）；版本升至 v0.19.0，截图共 40 张。
+
+## D-068 实验台全面改为实时运算（v0.20.0）
+- **背景**：此前实验台遵循「放置器材 → 点击运行 → 修改参数自动停止并清空叠加层 → 再次点击运行」的离散模拟流程。用户明确要求改为实时进行运算实验，而不是单击按钮后再开始，更接近真实实验台「通电即亮、加热即升温、改参数即变」的体验。
+- **决定**：
+  - 进入实验台（`_apply_experiment`）立即 `_running = true` 并调用幂等 `_ensure_running()` 创建并启动求解器；顶栏主按钮常态为「暂停」，点击或按 `Space` 在 `_pause_realtime()`（保留求解器、读数与叠加层）与 `_ensure_running()` 间切换；状态标签为「实时运行中 / 已暂停」。
+  - 所有器材 / 参数 / 导线 / 历史栈变动统一走 `_sync_scene_edit(rebuild_nodes)`：节点数变化或 `rebuild_nodes=true`（增删器材、撤销重做、重置、读档）时重建求解器并立即继续运行；仅参数或导线变化时，电路调用 `CircuitSolver.refresh_live()` 原地重解（不清空会话时间、不改变运行状态），其它非 `live_props` 求解器调 `LabSolver.refresh_live()`（`reset + start`，保留原运行状态），`live_props`（化学）直接刷新叠加层。
+  - `_process(delta)` 在 `_running` 时不再弹「模拟已暂停」提示，而是自动补齐求解器并持续 `solver.step(delta)` + `_apply_overlay()`。
+  - 单步 `_step_once()` 先暂停再推进 0.05 s；一键演示开始时先 `_pause_realtime()` 停稳在初始画面，之后完全由演示脚本里的 `run / pause` 动作通过 `_ensure_running()` / `_pause_realtime()` 接管。
+- **理由**：实时运算的关键是「区分运行开关与参数变更」——旧代码用 `_stop_sim()` 同时处理两者，导致任何改动都退回「就绪」态。拆分为幂等 `_ensure_running()` 与 `_pause_realtime()` 后，外部重复触发启动不会误暂停，参数变动也能保持运行状态。电路是静态求解，覆写 `refresh_live()` 原地重算可以避免拨动开关时读数被清空重计。
+- **影响**：更新 `smoke_ui / sim / circuit / chem / optics / teach / thermal` 中依赖手动 `_toggle_run` 启动和「改参数停止并释放求解器」的断言；`qa_shot` 全部 `_toggle_run` 调用改为 `_ensure_running`（原先把已自动运行的实验台暂停了）。`LabPage._stop_sim()` 保留为兼容方法（置 `_running=false` 并释放求解器，不会被自动重启）。重拍 5 张实验台截图确认「实时运行中」与实时数据曲线正常。

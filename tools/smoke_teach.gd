@@ -381,8 +381,9 @@ func _test_page_integration() -> void:
 	page.call("_refresh_panel")
 	await get_tree().process_frame
 	var auto0: Array = page.get("_auto_steps")
-	_check(auto0.size() == 4 and bool(auto0[0].done) and bool(auto0[2].done) and not bool(auto0[1].done),
-		"步骤页未运行时自动判定初始装置与 2f 清晰等大（2 / 4）")
+	# v0.20.0 实时模式：进入即运行，初始装置与 2f 清晰等大及运行态步骤自动达成（3 / 4），多组记录待移动光源完成
+	_check(auto0.size() == 4 and bool(auto0[0].done) and bool(auto0[2].done) and bool(auto0[1].done) and not bool(auto0[3].done),
+		"实时模式步骤页初始自动判定装置、2f 清晰等大与运行态（3 / 4）")
 	page.set("_steps_done", [false, false, false, true])
 	page.call("_refresh_panel")
 	await get_tree().process_frame
@@ -467,15 +468,15 @@ func _test_page_integration() -> void:
 		var ca: Array = cpage.get("_auto_steps")
 		_check(ca.size() == 4 and bool(ca[0].done) and bool(ca[1].done) and bool(ca[2].done) and not bool(ca[3].done),
 			"化学步骤页：加药与加热 3 项自动达成，运行记录待完成")
-		cpage.call("_toggle_run")
+		cpage.call("_ensure_running")
 		await get_tree().create_timer(1.2).timeout
 		await get_tree().process_frame
 		await get_tree().process_frame
 		var cc_solver: LabSolver = cpage.get("solver")
 		cpage.call("_eval_steps")
 		var ca2: Array = cpage.get("_auto_steps")
-		_check(cc_solver != null and cc_solver.readings().size() >= 4 and bool(ca2[3].done), "化学运行 1.2 s 后记录 CO₂ 体积 / 温度，4 / 4 步自动达成")
-		cpage.call("_toggle_run")
+		_check(cc_solver != null and cc_solver.readings().size() >= 4 and bool(ca2[3].done), "化学实时运行 1.2 s 后记录 CO₂ 体积 / 温度，4 / 4 步自动达成")
+		cpage.call("_pause_realtime")
 		# 停止演示会恢复按钮状态
 		cpage.call("_toggle_demo")
 		_check(bool(cpage.get("_demo_active")), "化学实验台可启动一键演示")

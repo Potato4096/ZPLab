@@ -94,6 +94,15 @@ func live_props() -> bool:
 	return false
 
 
+## 实时模式下属性或导线变化时的重算入口（v0.20.0）：默认按新参数重置求解器，并保持原来的运行 / 暂停状态；
+## 静态电路等覆写为原地重算，不重置计时与运行状态。节点数量变化由 LabPage 重建求解器处理。
+func refresh_live() -> void:
+	var was_running := running
+	reset()
+	if was_running:
+		start()
+
+
 func _advance(dt: float) -> void:
 	time += dt
 	_step(dt)

@@ -541,8 +541,9 @@ func _test_page_integration() -> void:
 	lab.call("_apply_prop", lamp, "lit", true)
 	await get_tree().process_frame
 	_check(float(lamp.solver_overlay.get("flame", 0.0)) > 0.5, "点燃酒精灯后显示火焰")
-	lab.call("_toggle_run")
-	_check(bool(lab.get("_running")), "点击运行进入运行状态")
+	# v0.20.0：实验台加载时已自动实时运算，无需再点「运行」
+	_check(bool(lab.get("_running")) and lab.get("solver") != null, "实验台进入即处于实时运行状态")
+	lab.call("_ensure_running")
 	var solver: ChemistrySolver = lab.get("solver") as ChemistrySolver
 	_check(solver != null, "实验台使用 ChemistrySolver")
 	if solver != null:

@@ -126,9 +126,8 @@ func _test_page_integration() -> void:
 	if lab == null:
 		return
 	var canvas: LabCanvas = lab.get("canvas")
-	lab.call("_toggle_run")
-	await get_tree().process_frame
-	_check(bool(lab.get("_running")), "点击运行后进入运行状态")
+	# v0.20.0：进入实验台已自动开始实时运算，无需点击运行按钮
+	_check(bool(lab.get("_running")), "进入实验台后自动进入实时运行状态")
 	var solver: LabSolver = lab.get("solver")
 	_check(solver != null, "实验台持有 solver")
 	# 手动推进若干帧，保证采样发生
@@ -168,16 +167,21 @@ func _test_page_integration() -> void:
 		_check(txt.contains("序号,时间(s),项目,数值,单位") and txt.contains("速度 v"), "CSV 表头与速度记录完整")
 	lab.call("_step_once")
 	_check(not bool(lab.get("_running")), "单步时自动暂停")
-	# 暂停后修改参数 → 模拟停止并清除叠加层
+	# v0.20.0 实时模式下改参数 / 加减器材不中断：保持实时运行并按新参数立即重算
+	lab.call("_ensure_running")
 	for n in canvas.get_nodes():
 		if n.def_id == "cart":
 			lab.call("_apply_prop", n, "mass", 0.8)
-	_check(lab.get("solver") == null and not bool(lab.get("_running")), "改参数后停止并释放求解器")
+	_check(bool(lab.get("_running")) and lab.get("solver") != null, "实时运行中改质量后仍保持实时运算")
 	var any_overlay := false
 	for n in canvas.get_nodes():
 		if not n.solver_overlay.is_empty():
 			any_overlay = true
-	_check(not any_overlay, "停止后叠加层已清除")
+	_check(any_overlay, "实时改参数后向量 / 读数叠加立即刷新")
+	var count_before: int = canvas.get_nodes().size()
+	lab.call("_add_apparatus", "spring_scale", Vector2(120, 120), false)
+	_check(canvas.get_nodes().size() == count_before + 1 and bool(lab.get("_running")) and lab.get("solver") != null,
+		"实时运行中新增器材不暂停，自动纳入求解器继续运算")
 
 
 func _finish() -> void:

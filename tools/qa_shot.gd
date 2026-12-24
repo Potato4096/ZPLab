@@ -125,7 +125,7 @@ func RunIt() -> void:
 					for n in cc.get_nodes():
 						if n.def_id == "bulb":
 							cc.select_node(n)
-			page.call("_toggle_run")
+			page.call("_ensure_running")
 			await _frames(60)
 			if shot == "lab_records":
 				page.set("_right_tab", "records")
@@ -156,7 +156,7 @@ func RunIt() -> void:
 			if t_beaker != null:
 				tc.select_node(t_beaker)
 				tp.call("_on_reagent_clicked", "phenolphthalein")
-			tp.call("_toggle_run")
+			tp.call("_ensure_running")
 			await get_tree().create_timer(0.4).timeout
 			if t_burette != null:
 				for vol in [10.0, 18.0, 19.5]:
@@ -193,7 +193,7 @@ func RunIt() -> void:
 					op.call("_on_reagent_clicked", "hcl")
 					oc.select_node(obs[1])
 					op.call("_on_reagent_clicked", "na2co3")
-				op.call("_toggle_run")
+				op.call("_ensure_running")
 				await get_tree().create_timer(0.9).timeout
 				if obs.size() >= 2:
 					oc.select_node(obs[0])
@@ -213,7 +213,7 @@ func RunIt() -> void:
 				if olamp != null:
 					op.call("_apply_prop", olamp, "lit", true)
 					oc.move_node_to(olamp, Vector2(-86, 36))
-				op.call("_toggle_run")
+				op.call("_ensure_running")
 				await get_tree().create_timer(1.2).timeout
 				if otube != null:
 					oc.select_node(otube)
@@ -235,7 +235,7 @@ func RunIt() -> void:
 				chem_page.call("_on_reagent_clicked", "hcl")
 			if lamp != null:
 				chem_page.call("_apply_prop", lamp, "lit", true)
-			chem_page.call("_toggle_run")
+			chem_page.call("_ensure_running")
 			if shot == "lab_chem_records":
 				await _frames(90)
 				chem_page.set("_right_tab", "records")
@@ -261,7 +261,7 @@ func RunIt() -> void:
 				cc.select_node(beakers[1])
 				chem_page.call("_on_reagent_clicked", "phenolphthalein")
 				chem_page.call("_on_reagent_clicked", "naoh")
-			chem_page.call("_toggle_run")
+			chem_page.call("_ensure_running")
 			await _frames(30)
 	if shot == "lab_steps" and host != null and host.get_child_count() > 0:
 		# 光学步骤页：运行并移动光源 / 光屏记录 3 种情形，展示自动判定进度
@@ -275,7 +275,7 @@ func RunIt() -> void:
 					ssrc = n
 				elif n.def_id == "screen":
 					sscr = n
-			stp.call("_toggle_run")
+			stp.call("_ensure_running")
 			await get_tree().create_timer(0.6).timeout
 			if ssrc != null:
 				ssrc.position = Vector2(-160, 40)
@@ -287,7 +287,7 @@ func RunIt() -> void:
 			if sscr != null:
 				sscr.position = Vector2(240, 40)
 			await get_tree().create_timer(0.65).timeout
-			stp.call("_toggle_run")
+			stp.call("_ensure_running")
 			stp.set("_right_tab", "steps")
 			stp.call("_refresh_panel")
 			await _frames(15)
@@ -314,9 +314,9 @@ func RunIt() -> void:
 				cstp.call("_apply_prop", slamp, "lit", true)
 				cstc.move_node_to(slamp, Vector2(-90, 40))
 			cstp.call("_preview_overlay")
-			cstp.call("_toggle_run")
+			cstp.call("_ensure_running")
 			await get_tree().create_timer(1.2).timeout
-			cstp.call("_toggle_run")
+			cstp.call("_ensure_running")
 			cstp.set("_right_tab", "steps")
 			cstp.call("_refresh_panel")
 			await _frames(15)
@@ -344,14 +344,14 @@ func RunIt() -> void:
 				# v0.16.0：光的反射定律——入射角 i = 50°，运行后选中激光笔展示属性（入射角 / 光路可逆）
 				if olaser != null:
 					op_page.call("_apply_prop", olaser, "angle", 50.0)
-				op_page.call("_toggle_run")
+				op_page.call("_ensure_running")
 				await get_tree().create_timer(0.7).timeout
 				if olaser != null:
 					occ.select_node(olaser)
 				await _frames(10)
 			elif shot == "lab_optics_reverse":
 				# v0.16.0：光路可逆——先 40° 再调到 20°，打开「光路可逆」，切记录页看 i–r 图像
-				op_page.call("_toggle_run")
+				op_page.call("_ensure_running")
 				await get_tree().create_timer(0.65).timeout
 				if olaser != null:
 					op_page.call("_apply_prop", olaser, "angle", 20.0)
@@ -369,20 +369,20 @@ func RunIt() -> void:
 				if olens != null:
 					op_page.call("_apply_prop", olens, "focal", 15.0)
 				op_page.call("_preview_overlay")
-				op_page.call("_toggle_run")
+				op_page.call("_ensure_running")
 				await get_tree().create_timer(0.7).timeout
 				if olens != null:
 					occ.select_node(olens)
 				await _frames(10)
 			elif shot == "lab_optics_mirror":
 				# v0.14.0：平面镜成像——u = 20 cm，镜后成正立等大虚像，光屏承接不到
-				op_page.call("_toggle_run")
+				op_page.call("_ensure_running")
 				await get_tree().create_timer(0.7).timeout
 				if omirror != null:
 					occ.select_node(omirror)
 				await _frames(10)
 			elif shot == "lab_optics_records":
-				op_page.call("_toggle_run")
+				op_page.call("_ensure_running")
 				await get_tree().create_timer(0.65).timeout
 				if osrc != null:
 					osrc.position = Vector2(-160, 40)
@@ -402,13 +402,13 @@ func RunIt() -> void:
 					occ.select_node(olens)
 				await _frames(10)
 			elif shot == "lab_optics_measure":
-				op_page.call("_toggle_run")
+				op_page.call("_ensure_running")
 				await get_tree().create_timer(0.5).timeout
 				if oscr != null:
 					occ.select_node(oscr)
 				await _frames(10)
 			else:
-				op_page.call("_toggle_run")
+				op_page.call("_ensure_running")
 				await get_tree().create_timer(0.7).timeout
 				if olens != null:
 					occ.select_node(olens)
@@ -429,9 +429,9 @@ func RunIt() -> void:
 					tice = n
 			if shot == "lab_thermal_ice":
 				# v0.13.0：水浴法冰熔化——运行到熔化中段（0 ℃ 平台），选中试管（冰）看读数与熔化进度
-				tp.call("_toggle_run")
+				tp.call("_ensure_running")
 				await get_tree().create_timer(5.2).timeout
-				tp.call("_toggle_run")
+				tp.call("_ensure_running")
 				if tice != null:
 					tc.select_node(tice)
 				await _frames(15)
@@ -439,14 +439,14 @@ func RunIt() -> void:
 				# v0.13.0：酒精灯水浴加热冰——熔化中段切到记录页看水与冰两条曲线
 				if tlamp != null:
 					tp.call("_apply_prop", tlamp, "lit", true)
-				tp.call("_toggle_run")
+				tp.call("_ensure_running")
 				await get_tree().create_timer(3.4).timeout
-				tp.call("_toggle_run")
+				tp.call("_ensure_running")
 				tp.set("_right_tab", "records")
 				tp.call("_refresh_panel")
 				await _frames(15)
 			elif shot == "lab_thermal_compare":
-				tp.call("_toggle_run")
+				tp.call("_ensure_running")
 				await get_tree().create_timer(5.4).timeout
 				var th: ApparatusNode = null
 				for n in tc.get_nodes():
@@ -460,18 +460,18 @@ func RunIt() -> void:
 			elif shot == "lab_thermal_melt":
 				if tlamp != null:
 					tp.call("_apply_prop", tlamp, "lit", true)
-				tp.call("_toggle_run")
+				tp.call("_ensure_running")
 				await get_tree().create_timer(4.2).timeout
-				tp.call("_toggle_run")
+				tp.call("_ensure_running")
 				if ttube != null:
 					tc.select_node(ttube)
 				await _frames(15)
 			else:
 				if tlamp != null:
 					tp.call("_apply_prop", tlamp, "lit", true)
-				tp.call("_toggle_run")
+				tp.call("_ensure_running")
 				await get_tree().create_timer(10.2).timeout
-				tp.call("_toggle_run")
+				tp.call("_ensure_running")
 				tp.set("_right_tab", "records")
 				tp.call("_refresh_panel")
 				await _frames(15)
@@ -507,7 +507,7 @@ func RunIt() -> void:
 					ap.call("_apply_prop", afork, "striking", true)
 				if awall != null:
 					ap.call("_apply_prop", awall, "distance", 80.0)
-				ap.call("_toggle_run")
+				ap.call("_ensure_running")
 				await get_tree().create_timer(1.1).timeout
 				if awall != null:
 					ac.select_node(awall)
@@ -516,7 +516,7 @@ func RunIt() -> void:
 				# v0.15.0：噪声防治——噪声源 90 dB 开启，隔音板移到声级计附近，选中声级计看 65 dB · 一般 · 降 25 dB
 				if anoisy != null:
 					ap.call("_apply_prop", anoisy, "on", true)
-				ap.call("_toggle_run")
+				ap.call("_ensure_running")
 				await get_tree().create_timer(0.7).timeout
 				if abarrier != null:
 					ac.move_node_to(abarrier, Vector2(205, 0))
@@ -525,7 +525,7 @@ func RunIt() -> void:
 					ac.select_node(ameter)
 				await _frames(15)
 			elif shot == "lab_acoustics_vacuum":
-				ap.call("_toggle_run")
+				ap.call("_ensure_running")
 				await get_tree().create_timer(0.6).timeout
 				if apump != null:
 					ap.call("_apply_prop", apump, "running", true)
@@ -536,7 +536,7 @@ func RunIt() -> void:
 			elif shot == "lab_acoustics_records":
 				if afork != null:
 					ap.call("_apply_prop", afork, "striking", true)
-				ap.call("_toggle_run")
+				ap.call("_ensure_running")
 				await get_tree().create_timer(0.8).timeout
 				if afork != null:
 					ap.call("_apply_prop", afork, "freq", 660.0)
@@ -550,7 +550,7 @@ func RunIt() -> void:
 			else:
 				if afork != null:
 					ap.call("_apply_prop", afork, "striking", true)
-				ap.call("_toggle_run")
+				ap.call("_ensure_running")
 				await get_tree().create_timer(1.0).timeout
 				if afork != null:
 					ac.select_node(afork)

@@ -476,8 +476,10 @@ func _test_page() -> void:
 	_check(ice_node != null and icanvas.get_nodes().size() == 4, "实验台载入 4 件器材（烧杯 / 试管冰 / 两支温度计）")
 	if ice_node != null:
 		var ipv: Dictionary = ice_node.get("solver_overlay")
-		_check(str(ipv.get("readout", "")) == "-10.0 ℃" and str((ipv.get("chem", {}) as Dictionary).get("effect", "")) == "solid",
-			"加载即预览：试管（冰）固态、读数 -10.0 ℃")
+		# v0.20.0 实时运算：进入实验台冰已在水浴中实时吸热升温（略高于初始 -10 ℃，尚未熔化成水）
+		_check(str(ipv.get("readout", "")).ends_with("℃") and float(str(ipv.get("readout", "-99")).replace(" ℃", "")) > -10.0 \
+			and str((ipv.get("chem", {}) as Dictionary).get("effect", "")) == "solid",
+			"加载即实时运算：试管（冰）固态并由 -10 ℃ 实时升温（当前 %s）" % str(ipv.get("readout", "")))
 	ipage.set("_right_tab", "steps")
 	ipage.call("_refresh_panel")
 	await get_tree().process_frame

@@ -56,6 +56,17 @@ func _step(_dt: float) -> void:
 	pass
 
 
+## 实时电路（v0.20.0）：开关 / 电池电压 / 灯泡电阻或导线一改动就原地重解电路，
+## 立即刷新灯泡亮度与电表读数；不改变当前运行 / 暂停状态（会话时间由 _advance 累计，静态电路采样不变）。
+func refresh_live() -> void:
+	_collect()
+	_solve()
+	_readings.clear()
+	_started_once = true
+	_emit_readings()
+	readings_changed.emit()
+
+
 func _collect() -> void:
 	_batteries.clear()
 	_bulbs.clear()

@@ -125,7 +125,10 @@ func _apply_experiment() -> void:
 	canvas.restore(layout, exp_wires)
 	_on_selection_changed(null)
 	_update_history_buttons()
-	if _supports_content_preview():
+	# v0.20.0：进入实验台立即开始实时运算，不再等待点击「运行」
+	_running = true
+	_ensure_running()
+	if solver == null and _supports_content_preview():
 		_preview_overlay()
 	# 继续上次实验（v0.12.0）：记录最近进入的实验（写入 progress.cfg 的 [meta] 段）
 	if module != null and not experiment.is_empty():
@@ -209,7 +212,7 @@ func _build_topbar() -> Control:
 	open_btn.pressed.connect(_open_dialog)
 	row.add_child(open_btn)
 
-	_btn_step = UiKit.icon_btn("chevron_right", "单步执行 +0.05 s", "DarkIcon")
+	_btn_step = UiKit.icon_btn("chevron_right", "暂停并单步 +0.05 s", "DarkIcon")
 	_btn_step.pressed.connect(_step_once)
 	row.add_child(_btn_step)
 
@@ -217,7 +220,7 @@ func _build_topbar() -> Control:
 	_btn_demo.pressed.connect(_toggle_demo)
 	row.add_child(_btn_demo)
 
-	_btn_run = UiKit.btn("运行", "play", "Primary")
+	_btn_run = UiKit.btn("暂停", "pause", "Primary")
 	_btn_run.custom_minimum_size = Vector2(96, 36)
 	_btn_run.pressed.connect(_toggle_run)
 	row.add_child(_btn_run)
@@ -540,15 +543,17 @@ func _refresh_status() -> void:
 	var n := canvas.get_nodes().size()
 	_count_label.text = "器材 %d" % n
 	if _running:
-		_status_label.text = "运行中"
+		_status_label.text = "实时运行中"
 		_status_dot.color = Color("#10B981")
 		_btn_run.text = "暂停"
 		_btn_run.icon = UiKit.icon_tex("pause")
+		_btn_run.tooltip_text = "暂停实时运算（空格）"
 	else:
-		_status_label.text = "就绪"
+		_status_label.text = "已暂停"
 		_status_dot.color = ZPPalette.AMBER
-		_btn_run.text = "运行"
+		_btn_run.text = "继续"
 		_btn_run.icon = UiKit.icon_tex("play")
+		_btn_run.tooltip_text = "继续实时运算（空格）"
 	if module != null:
 		_status_exp.text = "%s · %s" % [module.name, str(experiment.get("title", ""))]
 	_zoom_label.text = "缩放 %d%%" % int(round(canvas.get_zoom() * 100.0))
@@ -686,7 +691,7 @@ func _on_wire_requested(from_node, from_terminal: String, to_node, to_terminal: 
 		if not holder.wire.is_empty():
 			canvas.remove_wire(holder.wire)
 	history.record("连接导线", redo, undo)
-	_stop_sim(false)
+	_sync_scene_edit(false)
 	_refresh_wire_count()
 	EventBus.toast("已连接导线：%s — %s" % [a.title, b.title])
 
@@ -701,7 +706,7 @@ func _on_wire_remove_requested(wire: Dictionary) -> void:
 	var undo := func() -> void:
 		canvas.insert_wire(wire)
 	history.record("删除导线", redo, undo)
-	_stop_sim(false)
+	_sync_scene_edit(false)
 	_refresh_wire_count()
 	EventBus.toast("已删除导线")
 
@@ -726,8 +731,7 @@ func _add_apparatus(def_id: String, world_pos: Vector2, toast: bool) -> void:
 		if holder.node != null and holder.node.get_parent() == canvas.world:
 			canvas.detach_node(holder.node)
 	history.record("添加 %s" % str(def.get("name", "器材")), redo, undo)
-	if not _running and _supports_content_preview():
-		_preview_overlay()
+	_sync_scene_edit(true)
 	if toast:
 		EventBus.toast("已添加 %s" % str(def.get("name", "器材")))
 
@@ -774,8 +778,7 @@ func _delete_selected() -> void:
 		canvas.raise_node(node)
 		canvas.select_node(node)
 	history.record("删除 %s" % node.title, redo, undo)
-	if not _running and _supports_content_preview():
-		_preview_overlay()
+	_sync_scene_edit(true)
 	EventBus.toast("已删除 %s" % node.title)
 
 
@@ -799,8 +802,7 @@ func _duplicate_selected() -> void:
 		if holder.node != null and holder.node.get_parent() == canvas.world:
 			canvas.detach_node(holder.node)
 	history.record("复制 %s" % src.title, redo, undo)
-	if not _running and _supports_content_preview():
-		_preview_overlay()
+	_sync_scene_edit(true)
 	EventBus.toast("已复制 %s" % src.title)
 
 
@@ -994,14 +996,16 @@ func _format_value(v: float, step: float, unit: String) -> String:
 func _apply_prop(node: ApparatusNode, key: String, value: Variant) -> void:
 	if node != null and is_instance_valid(node):
 		node.set_prop(key, value)
-	if solver != null and solver.live_props():
-		# 实时读取属性的求解器（如化学）：不中断运行，直接刷新现象叠加
+	if _running:
+		_sync_scene_edit(false)
+	elif solver != null and solver.live_props():
 		_apply_overlay()
-		_refresh_records_soon()
-	elif _running or solver != null:
-		_stop_sim(true)
-		if _supports_content_preview():
-			_preview_overlay()
+	elif solver != null:
+		# 暂停时改参数：电路原地重算并保持读数；其它非 live_props 求解器重置缓存参数但不自动启动
+		if solver.has_method("set_wires"):
+			solver.call("set_wires", canvas.get_live_wires())
+		solver.refresh_live()
+		_apply_overlay()
 	elif _supports_content_preview():
 		_preview_overlay()
 	if _selected == node and _right_tab == "props":
@@ -1019,6 +1023,8 @@ func _preview_overlay() -> void:
 	if solver == null or solver.nodes.size() != canvas.get_nodes().size():
 		_create_solver()
 	if solver != null:
+		if solver.has_method("set_wires"):
+			solver.call("set_wires", canvas.get_live_wires())
 		_apply_overlay()
 
 
@@ -1059,7 +1065,7 @@ func _build_overview_panel() -> void:
 		"电学实验：切换到「连线」工具，依次点击两个接线柱即可连线，右键点击导线可删除",
 		"化学实验：选中烧杯或试管后，切到左侧「药品」页签点击药品加入容器",
 		"热学实验：点燃酒精灯，或把电加热器放在容器附近即可加热；调节功率 / 质量可改变升温快慢",
-		"运行中也可拖动器材或调节参数，光路 / 现象叠加会实时跟随",
+		"实时运算中可拖动器材或调节参数，光路 / 现象与数据同步跟随",
 		"Ctrl+Z 撤销，Ctrl+Y 重做，Delete 删除",
 	]:
 		var l := UiKit.label("· " + tip, "Caption")
@@ -1340,12 +1346,14 @@ func _toggle_demo() -> void:
 		return
 	if Modal.is_open():
 		Modal.close()
-	_running = false
+	_reset_to_initial()
+	# 演示模式由脚本里的 run / pause 动作接管求解器，初始先停在初始画面
+	_pause_realtime()
 	solver = null
+	_clear_overlay()
 	_records_pending = false
 	_steps_sig = ""
 	_demo_order = []
-	_reset_to_initial()
 	_demo_plan = plan.duplicate()
 	_demo_index = 0
 	_demo_active = true
@@ -1450,11 +1458,9 @@ func _run_next_demo_action() -> void:
 				if ns != cur:
 					_apply_prop(cn, "content", ns)
 		"run":
-			if not _running:
-				_toggle_run()
+			_ensure_running()
 		"pause":
-			if _running:
-				_toggle_run()
+			_pause_realtime()
 		_:
 			pass
 	if _right_tab == "steps":
@@ -1481,8 +1487,11 @@ func _build_records_panel() -> void:
 		head.add_child(UiKit.spacer())
 		head.add_child(UiKit.badge("%d 条" % all_readings.size(), ZPPalette.AMBER_SOFT, ZPPalette.AMBER_DARK))
 
+	var interval := solver.sample_interval if solver != null else 0.25
+	var live_tip := ("实时运算自动记录中，每 %.2f s 一组数据；顶栏「暂停」可冻结。" % interval) if _running \
+		else ("已暂停实时运算；点顶栏「继续」或单步按钮采集数据（间隔 %.2f s）。" % interval)
 	var note := UiKit.label(
-		"点击顶栏「运行」开始模拟，每 %.2f s 自动记录一组数据。" % (solver.sample_interval if solver != null else 0.25) if all_readings.is_empty()
+		live_tip if all_readings.is_empty()
 		else "共 %d 条记录，表格显示最近 %d 条；可导出 CSV 完整数据。" % [all_readings.size(), mini(all_readings.size(), RECORDS_SHOWN)],
 		"Caption")
 	UiKit.text_wrap(note)
@@ -1526,7 +1535,7 @@ func _build_records_panel() -> void:
 		e1.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		e1.add_theme_color_override("font_color", ZPPalette.TEXT_2)
 		empty.add_child(e1)
-		var e2 := UiKit.label("放置器材并点击「运行」后即可采集数据", "Caption")
+		var e2 := UiKit.label("实时运算会自动采集数据；也可点单步按钮推进", "Caption")
 		e2.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		empty.add_child(e2)
 	else:
@@ -1560,7 +1569,7 @@ func _build_records_panel() -> void:
 	var export_btn := UiKit.btn("导出 CSV", "download", "Soft")
 	export_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	export_btn.disabled = all_readings.is_empty()
-	export_btn.tooltip_text = "运行模拟并采集数据后可导出" if all_readings.is_empty() else "将全部记录导出为 CSV 文件"
+	export_btn.tooltip_text = "实时运算采集到数据后可导出" if all_readings.is_empty() else "将全部记录导出为 CSV 文件"
 	export_btn.pressed.connect(_export_csv)
 	export_row.add_child(export_btn)
 	var report_btn := UiKit.btn("导出报告", "book", "Soft")
@@ -1626,10 +1635,7 @@ func _do_redo() -> void:
 
 
 func _after_history() -> void:
-	if _running or solver != null:
-		_stop_sim(true)
-	if _supports_content_preview():
-		_preview_overlay()
+	_sync_scene_edit(true)
 	_selected = canvas.get_selected()
 	_refresh_panel()
 	_refresh_status()
@@ -1656,26 +1662,80 @@ func _create_solver() -> LabSolver:
 
 func _toggle_run() -> void:
 	if _running:
-		_running = false
-		if solver != null:
-			solver.pause()
-		_refresh_status()
-		EventBus.toast("模拟已暂停")
+		_pause_realtime()
+		EventBus.toast("已暂停实时运算")
 		return
+	_ensure_running()
+	if _running and solver != null:
+		EventBus.toast(solver.start_message())
+
+
+## 幂等开启实时运算（v0.20.0）：已在运行则保持运行，绝不会误触发暂停。
+## 供进入实验台、演示 run 动作、重置 / 读档与测试脚本调用。
+func _ensure_running() -> void:
+	if canvas == null:
+		return
+	if _running and solver != null and solver.running and solver.nodes.size() == canvas.get_nodes().size():
+		_apply_overlay()
+		_refresh_status()
+		return
+	_running = true
 	if solver == null or solver.nodes.size() != canvas.get_nodes().size():
 		_create_solver()
 	if solver == null:
-		EventBus.toast("该实验暂未接入模拟内核")
+		_clear_overlay()
+		_refresh_status()
 		return
 	solver.start()
-	if not solver.running:
-		EventBus.toast("请先放置可模拟的器材")
-		return
-	_running = true
 	_apply_overlay()
 	_refresh_status()
 	_refresh_records_soon()
-	EventBus.toast(solver.start_message())
+
+
+## 暂停实时运算（保留当前求解器、读数与叠加画面，便于观察或单步）。
+func _pause_realtime() -> void:
+	_running = false
+	if solver != null:
+		solver.pause()
+	_refresh_status()
+	_refresh_records_soon()
+
+
+## 节点增删 / 撤销重做 / 重置后按当前画布重建求解器并立即继续实时运算（不清空器材）。
+func _restart_realtime() -> void:
+	_create_solver()
+	if solver != null:
+		solver.start()
+		_apply_overlay()
+	else:
+		_clear_overlay()
+	_refresh_status()
+	_refresh_records_soon()
+
+
+## 器材 / 参数 / 导线改动后的统一同步入口（v0.20.0）：实时模式下当场重算或续算，不中断为「待运行」状态。
+func _sync_scene_edit(rebuild_nodes: bool = false) -> void:
+	if _running:
+		if rebuild_nodes or solver == null or solver.nodes.size() != canvas.get_nodes().size():
+			_restart_realtime()
+		elif solver != null:
+			if solver.has_method("set_wires"):
+				solver.call("set_wires", canvas.get_live_wires())
+			if solver.live_props():
+				_apply_overlay()
+			else:
+				solver.refresh_live()
+				_apply_overlay()
+			_refresh_records_soon()
+		_refresh_status()
+	elif solver != null and solver.live_props():
+		_apply_overlay()
+	elif solver != null and solver.has_method("set_wires"):
+		solver.call("set_wires", canvas.get_live_wires())
+		solver.refresh_live()
+		_apply_overlay()
+	elif _supports_content_preview():
+		_preview_overlay()
 
 
 func _step_once() -> void:
@@ -1685,12 +1745,12 @@ func _step_once() -> void:
 		EventBus.toast("该实验暂未接入模拟内核")
 		return
 	if _running:
-		_running = false
-		solver.pause()
+		_pause_realtime()
 	solver.step_once(0.05)
 	_apply_overlay()
 	_refresh_status()
 	_refresh_records_soon()
+	_eval_steps()
 
 
 func _process(delta: float) -> void:
@@ -1704,16 +1764,15 @@ func _process(delta: float) -> void:
 			_step_tick = 0.0
 			if _eval_steps():
 				_refresh_panel()
-	if not _running or solver == null:
+	if not _running:
 		return
-	if solver.nodes.size() != canvas.get_nodes().size():
-		_running = false
-		solver.pause()
-		solver = null
-		_clear_overlay()
-		_refresh_status()
-		_refresh_records_soon()
-		EventBus.toast("实验台器材已变化，模拟已暂停")
+	# v0.20.0：实时模式下器材增减、求解器尚未创建时都自动补齐并继续运算，不再弹「模拟已暂停」
+	if solver == null or solver.nodes.size() != canvas.get_nodes().size():
+		if canvas.get_nodes().is_empty():
+			_clear_overlay()
+			return
+		_restart_realtime()
+	if solver == null:
 		return
 	solver.step(delta)
 	_apply_overlay()
@@ -1733,6 +1792,7 @@ func _clear_overlay() -> void:
 		n.set_solver_overlay({})
 
 
+## 兼容保留：显式彻底停止并释放求解器（停止时不自动重启，只有 _running=false 时 _process 才保持停止）。
 func _stop_sim(notify: bool = false) -> void:
 	var was_active := _running or solver != null
 	_running = false
@@ -1741,7 +1801,7 @@ func _stop_sim(notify: bool = false) -> void:
 		solver = null
 	_clear_overlay()
 	if was_active and notify:
-		EventBus.toast("实验台已变化，模拟已暂停")
+		EventBus.toast("实验台已停止实时运算")
 	_refresh_status()
 	_refresh_records_soon()
 
@@ -1803,7 +1863,8 @@ func _confirm_reset() -> void:
 
 
 func _reset_to_initial() -> void:
-	_running = false
+	# v0.20.0：手动重置后回到实时运算状态（演示脚本会在随后自行暂停接管）
+	_running = true
 	solver = null
 	_records_pending = false
 	var layout: Array = experiment.get("layout", [])
@@ -1933,7 +1994,7 @@ func _load_save(path: String) -> void:
 	var target_wires: Array = pd.get("wires", [])
 	var snapshot: Array = canvas.serialize()
 	var snapshot_wires: Array = canvas.serialize_wires()
-	_running = false
+	_running = true
 	solver = null
 	_records_pending = false
 	history.clear()
@@ -1971,6 +2032,9 @@ func _unhandled_key_input(event: InputEvent) -> void:
 		get_viewport().set_input_as_handled()
 	elif ctrl and k.keycode == KEY_S:
 		_save_experiment()
+		get_viewport().set_input_as_handled()
+	elif k.keycode == KEY_SPACE:
+		_toggle_run()
 		get_viewport().set_input_as_handled()
 	elif k.keycode == KEY_DELETE or k.keycode == KEY_BACKSPACE:
 		if _selected != null and is_instance_valid(_selected):
