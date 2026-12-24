@@ -20,8 +20,10 @@ func _ready() -> void:
 		ok = ok and props.has("angle") and props.has("friction")
 		print("CORE apparatus_in 力学=", physics.apparatus_in("力学").size())
 	if chemistry != null:
-		print("CORE chemistry apparatus=", chemistry.apparatus.size(), " experiments=", chemistry.experiments.size(), " available=", chemistry.is_available())
-		ok = ok and chemistry.status == "coming_soon" and chemistry.apparatus.size() == 6
+		print("CORE chemistry apparatus=", chemistry.apparatus.size(), " experiments=", chemistry.experiments.size(), " reagents=", chemistry.reagents.size(), " available=", chemistry.is_available())
+		ok = ok and chemistry.is_available() and chemistry.apparatus.size() == 6 and chemistry.experiments.size() >= 3 and chemistry.reagents.size() >= 8
+		var beaker: Dictionary = chemistry.find_apparatus("beaker")
+		ok = ok and beaker.has("props") and chemistry.find_reagent("hcl").get("name", "") == "稀盐酸"
 
 	var h := ZPHistory.new()
 	# 注意：GDScript lambda 按值捕获局部变量（含字典/数组的副本），

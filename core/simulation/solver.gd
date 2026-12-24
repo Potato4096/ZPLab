@@ -84,6 +84,11 @@ func start_message() -> String:
 	return "开始模拟：每 %.2f s 采样一次" % sample_interval
 
 
+## 求解器是否实时读取器材属性（为 true 时实验台改参数不会中断运行，如化学现象直接跟随内容变化）。
+func live_props() -> bool:
+	return false
+
+
 func _advance(dt: float) -> void:
 	time += dt
 	_step(dt)

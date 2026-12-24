@@ -97,3 +97,27 @@
 - **决定**：扩展 overlay 字典新增 `glow`（0~1.3，按 P / P额 线性映射并钳制）；`ApparatusNode.set_glow()` 在 `_draw()` 先画 5 层暖黄径向光晕（位于插画之后），并提亮 `_sprite.modulate`。接线柱、待连线高亮环与开关「闭合 / 断开」徽标交给子节点 `lab/terminal_layer.gd` 绘制（排在 Sprite2D 之后，天然位于插画上层）；开关 `closed` 属性变化或重建时刷新徽标，并在闭合时轻微染色插画。
 - **理由**：不改动通用求解器接口结构（glow 是 overlay 可选字段，缺省 0），也不引入额外的着色器或贴图切换；节点局部坐标自动跟随拖动与缩放。
 - **影响**：后续化学变色 / 气泡等叠加现象可继续扩展 overlay 字段（如 tint / particles），由 ApparatusNode 统一渲染。
+
+## D-017 化学模块通过 LabModule 的可选字段与方法接入，通用层不出现化学名词
+- **背景**：P4 需要药品库、容器状态与加药混合能力，但架构约定通用层（`ui/`、`lab/`）不得硬编码具体学科；后续 P3 光学等也可能有「内容物」概念。
+- **决定**：`LabModule` 新增可选 `reagents: Array[Dictionary]`（默认空）与两个可选方法 `describe_content(state_id) -> Dictionary`、`mix_content(current_state, reagent_id) -> Dictionary`（默认返回空描述 / 不支持混合）。`ChemistryModule` 覆写两者并委托 `ReactionEngine`。`LabPage` 仅在 `module.reagents` 非空时显示左侧「器材 / 药品」切换、`ReagentCard` 卡片与「加入药品」历史命令（撤销 / 重做走 `_apply_prop` 同一条路径）。
+- **理由**：数据驱动 —— 通用层只认「药品库 + 容器内容方法」，化学板块从 `coming_soon` 升级为 `available` 未改动物理模块与主页 / 实验库代码。
+- **影响**：容器内容作为 `props.content`（字符串状态）自然获得撤销重做、复制、重置与存档能力；新增反应只改 `ReactionEngine` 数据表。
+
+## D-018 容器状态用字符串状态表 + 两级规则推导，无现象组合记为 mix:<id>+<id>
+- **背景**：烧杯 / 试管需要记录「里面有什么」，并支持先加 A 再加 B 或先 B 后 A、继续追加药品以及指示剂先变色再被中和等链式变化；同时状态要能随存档序列化。
+- **决定**：`modules/chemistry/reaction_engine.gd`（`ReactionEngine`，纯静态数据与函数）：8 种药品各自是一个基础状态，状态表 `_states()` 描述名称、液体颜色、现象 `effect`（`""` 液体 / `solid` 白色固体 / `metal` 铁钉 / `bubbles` 气泡 / `precipitate` 蓝色沉淀 / `copper` 析出铜）、`gas_rate`、`precip_color`、`note`（含化学方程式）与组成 `parts`。混合 `mix(current, reagent)` 优先级：① 状态规则 `STATE_RULES`（如 `hcl_litmus` + `naoh` → `naoh_litmus`、`naoh_phen` + `hcl` → `hcl_phen`）② 两两规则 `PAIR_RULES`（与加入顺序无关，按 `parts` 判定，如 `caco3 + hcl → caco3_hcl`、`fe + cuso4 → fe_cuso4`）③ 无现象组合生成 `mix:<按字母序 id 用 + 连接>`（如 `mix:cuso4+hcl+water`），名称 / 颜色 / 说明由 `state_info()` 动态解析。
+- **理由**：字符串状态可直接进 JSON 存档与历史快照；两级规则让「指示剂变色后再加酸碱」自然成立；`mix:` 语法保证任意药品组合都有确定的可序列化状态。
+- **影响**：规则表现偏示意级（未知组合只记共存、不计算浓度与平衡）；新增反应只追加表项；测试见 `tools/smoke_chem.gd` `_test_rules()`。
+
+## D-019 化学现象由 ApparatusNode.ChemLayer 自绘，器材 SVG 不预置液体与火焰
+- **背景**：原化学器材 SVG 自带蓝色 / 绿色液体与火焰，无法呈现「空容器」「变色」「气泡」「沉淀」；父节点 `_draw()` 位于 Sprite2D 子节点之下，无法覆盖在插画之上。
+- **决定**：`tools/gen_svg_assets.py` 中烧杯、试管、酒精灯改为空器材底图（仅玻璃 / 灯体 / 灯芯 / 刻度 / 高光），重新生成并导入。`ApparatusNode` 新增内嵌子类 `ChemLayer extends Node2D`，作为 `_sprite` 之后的子节点（位于插画之上、接线柱层之下）；`set_solver_overlay()` 把 overlay 同步给它，`_process` 推进 `phase` 并重绘。`ChemLayer` 按器材 `size` 与轮廓（烧杯 x±40u / 底 56u，试管 x±16u / 底 48u 并旋转 −16°）先铺浅色玻璃内腔遮住底图，再按 `chem.effect` 绘制：液体填色与液面高光、白色固体堆、金属铁钉、气泡（12 个白色圆 + 蓝色描边按相位上升）、蓝色絮状沉淀、铁钉表面红色铜、酒精灯三层火焰（外焰 / 内焰 / 光晕，随相位摇曳）。
+- **理由**：状态与视觉一一对应，空容器即为空；全部为矢量绘制，无新增位图资源；不修改 `LabSolver` 既有字段，仅在 overlay 中新增可选 `chem` / `flame`；`ApparatusNode` 本身仍不引用任何化学类。
+- **影响**：`overlay["chem"]` 是通用现象协议（`effect, color, precip_color`），后续学科可复用；改 `ChemLayer` 时注意它在 `_draw` 中用节点局部坐标，器材大小变化（如试管 90×150）会按 `min(w,h)/160` 自动缩放。
+
+## D-020 化学求解器实时读取属性、未运行也预览现象；加热与采样模型
+- **背景**：加药、加水、点燃 / 熄灭酒精灯都应立即看到现象与温度读数，而物理求解器在参数或器材变化时需要暂停以防读数失真（D-013）；两者语义不同。
+- **决定**：`LabSolver` 新增 `live_props() -> bool`（默认 `false`），`ChemistrySolver` 覆写为 `true`：`LabPage._apply_prop` 在求解器 `live_props()` 为真时只刷新叠加层而不 `_stop_sim()`，因此运行中加药 / 点灯会继续采样；`_supports_content_preview()`（`module.reagents` 非空）时，改属性、撤销重做后会调用 `_preview_overlay()` 预创建 `ChemistrySolver` 并渲染叠加层，未运行即可看到颜色 / 气泡 / 火焰；`_toggle_run` / `_step_once` / `_preview_overlay` 在 `solver.nodes.size()` 与画布器材数不一致时重建求解器。`ChemistrySolver` 模型：初始温度 25 ℃；容器距任一点燃酒精灯 ≤ 240 px 视为加热，+6 ℃/s 至上限 85 ℃，否则 −0.8 ℃/s 回落；含气泡状态产生 CO₂ 2.4 mL/s，加热时 ×1.8；每 0.25 s 采样写入 `「<容器名>温度」`（℃）与 `生成 CO₂ 体积`（mL），并把首个容器的温度写入 `series()` 供折线图；温度计 overlay 显示 280 px 内最近容器的温度。
+- **理由**：化学现象是状态映射而非随时间演化的物理量，实时读取属性最直观；预览求解器让「加药即见现象」；温度 / 气体体积用简单线性模型满足中学定量观察即可。
+- **影响**：`_stop_sim()` 仍用于重置 / 打开存档 / 删除等场景；清理叠加层后 `_after_history` 会重新预览；物理 / 电学 `live_props()` 为 `false`，行为与 v0.3.0 完全一致（`smoke_sim` / `smoke_circuit` 回归通过）。

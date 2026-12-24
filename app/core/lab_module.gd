@@ -12,6 +12,8 @@ var accent: Color = Color("#2563EB")
 var status: String = "available" # available | coming_soon
 var categories: Array[String] = []
 var apparatus: Array[Dictionary] = []
+## 可选数据集（如化学药品库）：id/name/formula/role/kind/color/desc/note；空数组表示本板块没有药品库。
+var reagents: Array[Dictionary] = []
 var experiments: Array[Dictionary] = []
 
 
@@ -46,6 +48,25 @@ func default_props(def: Dictionary) -> Dictionary:
 	for p in def.get("props", []):
 		out[str(p.get("key", ""))] = p.get("value", 0.0)
 	return out
+
+
+func find_reagent(reagent_id: String) -> Dictionary:
+	for item in reagents:
+		if str(item.get("id", "")) == reagent_id:
+			return item
+	return {}
+
+
+## 描述容器内所盛物质（化学等带药品库的板块覆写）；state_id 为空表示空容器。
+func describe_content(state_id: String) -> Dictionary:
+	if state_id == "":
+		return {"name": "空容器", "note": "", "effect": "", "color": Color("#E2E8F0"), "parts": []}
+	return {"name": state_id, "note": "", "effect": "", "color": Color("#E2E8F0"), "parts": [state_id]}
+
+
+## 把药品加入容器：返回 {"state", "changed", "note", "effect"}；默认不支持混合。
+func mix_content(current_state: String, reagent_id: String) -> Dictionary:
+	return {"state": current_state, "changed": false, "note": "当前板块不支持药品混合", "effect": ""}
 
 
 func create_solver(_experiment: Dictionary, _nodes: Array) -> RefCounted:

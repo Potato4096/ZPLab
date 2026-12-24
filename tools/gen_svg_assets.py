@@ -423,51 +423,32 @@ APPARATUS["switch"] = svg_art(
 APPARATUS["beaker"] = svg_art(
     f"""
   {SHADOW}
-  <path d="M40 34h80v86a16 16 0 0 1-16 16H56a16 16 0 0 1-16-16z" fill="#DBEAFE" fill-opacity="0.45"
+  <path d="M40 34h80v86a16 16 0 0 1-16 16H56a16 16 0 0 1-16-16z" fill="#E0F2FE" fill-opacity="0.35"
         stroke="#475569" stroke-width="3" stroke-linejoin="round"/>
-  <path d="M43 76h74v44a13 13 0 0 1-13 13H56a13 13 0 0 1-13-13z" fill="url(#liquid)"/>
-  <ellipse cx="80" cy="76" rx="37" ry="5.5" fill="#93C5FD"/>
-  <circle cx="62" cy="98" r="4.5" fill="#FFFFFF" fill-opacity="0.65"/>
-  <circle cx="88" cy="114" r="5.5" fill="#FFFFFF" fill-opacity="0.55"/>
-  <circle cx="74" cy="126" r="3.2" fill="#FFFFFF" fill-opacity="0.6"/>
-  <circle cx="98" cy="94" r="3" fill="#FFFFFF" fill-opacity="0.55"/>
   <path d="M34 34h92" stroke="#475569" stroke-width="4.2" stroke-linecap="round"/>
-  <path d="M50 46v70" stroke="#FFFFFF" stroke-opacity="0.75" stroke-width="4" stroke-linecap="round"/>
+  <path d="M34 34h92" stroke="#FFFFFF" stroke-opacity="0.45" stroke-width="1.6" stroke-linecap="round"/>
+  <path d="M50 46v70" stroke="#FFFFFF" stroke-opacity="0.85" stroke-width="4" stroke-linecap="round"/>
   <path d="M96 52h14M96 64h10M96 88h14M96 100h10" stroke="#475569" stroke-opacity="0.45"
         stroke-width="2" stroke-linecap="round"/>
 """,
-    '<linearGradient id="liquid" x1="0" y1="0" x2="0" y2="1">'
-    '<stop offset="0" stop-color="#60A5FA"/><stop offset="1" stop-color="#2563EB"/></linearGradient>',
 )
 
 APPARATUS["test_tube"] = svg_art(
     f"""
   {SHADOW}
   <g transform="rotate(-16 80 90)">
-    <path d="M64 30h32v82a16 16 0 0 1-32 0z" fill="#E0F2FE" fill-opacity="0.55"
+    <path d="M64 30h32v82a16 16 0 0 1-32 0z" fill="#E0F2FE" fill-opacity="0.45"
           stroke="#475569" stroke-width="3" stroke-linejoin="round"/>
-    <path d="M68 72h24v40a12 12 0 0 1-24 0z" fill="url(#green)"/>
-    <ellipse cx="80" cy="72" rx="12" ry="3.4" fill="#6EE7B7"/>
-    <circle cx="75" cy="88" r="3.6" fill="#FFFFFF" fill-opacity="0.6"/>
-    <circle cx="85" cy="100" r="2.6" fill="#FFFFFF" fill-opacity="0.55"/>
-    <circle cx="78" cy="108" r="2" fill="#FFFFFF" fill-opacity="0.5"/>
     <rect x="58" y="22" width="44" height="11" rx="5.5" fill="#CBD5E1" stroke="#475569" stroke-width="2.4"/>
-    <path d="M69 40v26" stroke="#FFFFFF" stroke-opacity="0.8" stroke-width="3" stroke-linecap="round"/>
-    <circle cx="80" cy="6" r="3.6" fill="#6EE7B7" fill-opacity="0.85"/>
-    <circle cx="92" cy="12" r="2.2" fill="#6EE7B7" fill-opacity="0.7"/>
+    <path d="M69 40v26" stroke="#FFFFFF" stroke-opacity="0.85" stroke-width="3" stroke-linecap="round"/>
   </g>
 """,
-    '<linearGradient id="green" x1="0" y1="0" x2="0" y2="1">'
-    '<stop offset="0" stop-color="#34D399"/><stop offset="1" stop-color="#059669"/></linearGradient>',
 )
 
 APPARATUS["alcohol_lamp"] = svg_art(
     f"""
   {SHADOW}
-  <circle cx="80" cy="44" r="42" fill="#FDE68A" fill-opacity="0.22"/>
-  <path d="M80 8c8 11 13 18 13 25a13 13 0 0 1-26 0c0-7 5-14 13-25z" fill="url(#flame)"/>
-  <path d="M80 22c4 6 6 9 6 13a6 6 0 0 1-12 0c0-4 2-7 6-13z" fill="#FEF9C3"/>
-  <rect x="75" y="30" width="10" height="12" rx="3" fill="#FDE68A"/>
+  <rect x="76" y="28" width="8" height="14" rx="3" fill="#78350F"/>
   <rect x="63" y="36" width="34" height="15" rx="5" fill="#475569"/>
   <rect x="68" y="50" width="24" height="24" rx="4" fill="#CBD5E1" stroke="#475569" stroke-width="2.4"/>
   <path d="M50 74h60l8 42a10 10 0 0 1-10 12H52a10 10 0 0 1-10-12z" fill="url(#jar)" stroke="#475569" stroke-width="2.8" stroke-linejoin="round"/>
@@ -475,8 +456,6 @@ APPARATUS["alcohol_lamp"] = svg_art(
   <path d="M58 84v34" stroke="#FFFFFF" stroke-opacity="0.7" stroke-width="3.4" stroke-linecap="round"/>
   <path d="M52 80h56" stroke="#64748B" stroke-opacity="0.4" stroke-width="2" stroke-linecap="round"/>
 """,
-    '<linearGradient id="flame" x1="0" y1="0" x2="0" y2="1">'
-    '<stop offset="0" stop-color="#FDE047"/><stop offset="1" stop-color="#F97316"/></linearGradient>'
     '<linearGradient id="jar" x1="0" y1="0" x2="0" y2="1">'
     '<stop offset="0" stop-color="#E0F2FE"/><stop offset="1" stop-color="#93C5FD"/></linearGradient>',
 )

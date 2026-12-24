@@ -1,6 +1,115 @@
 class_name ApparatusNode
 extends Node2D
 ## 实验台上的器材实例：负责插画显示、名称标签、选中框与参数存取。
+## 动态现象层（溶液颜色 / 气泡 / 沉淀 / 析出铜 / 火焰）由求解器 overlay 的 "chem" 字段驱动，按器材轮廓自绘。
+
+class ChemLayer extends Node2D:
+	var overlay: Dictionary = {}
+	var box := Vector2(120, 120)
+	var vessel := ""
+	var phase := 0.0
+
+	func _draw() -> void:
+		var chem: Dictionary = overlay.get("chem", {})
+		if chem.is_empty():
+			return
+		var effect := str(chem.get("effect", ""))
+		var u := minf(box.x, box.y) / 160.0
+		if effect == "lamp":
+			_draw_flame(u)
+			return
+		if vessel == "beaker":
+			_draw_vessel(u, -40.0, 40.0, -46.0, 56.0, 16.0, chem)
+		elif vessel == "test_tube":
+			_draw_vessel(u, -16.0, 16.0, -50.0, 48.0, 16.0, chem)
+
+	func _draw_vessel(u: float, x0: float, x1: float, top_v: float, bot_v: float, rad_v: float, chem: Dictionary) -> void:
+		var l := x0 * u
+		var r := x1 * u
+		var t := top_v * u
+		var b := bot_v * u
+		var w := r - l
+		var h := b - t
+		var glass := StyleBoxFlat.new()
+		glass.bg_color = Color("#F1F7FE")
+		glass.corner_radius_bottom_left = int(rad_v * u)
+		glass.corner_radius_bottom_right = int(rad_v * u)
+		glass.anti_aliasing = true
+		draw_style_box(glass, Rect2(l, t, w, h))
+		var effect := str(chem.get("effect", ""))
+		var color: Color = chem.get("color", Color("#E2E8F0"))
+		if effect == "solid":
+			var mc := Vector2(0.0, b - h * 0.14)
+			draw_circle(mc, w * 0.34, Color("#FFFFFF"))
+			draw_circle(mc + Vector2(-w * 0.16, 1.5 * u), w * 0.22, Color("#F8FAFC"))
+			draw_arc(mc, w * 0.34, PI, TAU, 20, Color("#CBD5E1"), 1.4, true)
+			return
+		if effect == "metal":
+			var bar := Rect2(-w * 0.11, b - h * 0.62, w * 0.22, h * 0.58)
+			draw_rect(bar, Color("#94A3B8"))
+			draw_rect(Rect2(bar.position.x + 1.5 * u, bar.position.y, bar.size.x * 0.28, bar.size.y), Color("#CBD5E1"))
+			draw_rect(bar, Color("#64748B"), false, 1.6)
+			return
+		var liquid_top := b - h * 0.60
+		var sb := StyleBoxFlat.new()
+		sb.bg_color = Color(color.r, color.g, color.b, 0.9)
+		var br := int(maxf(rad_v * u - 2.0, 2.0))
+		sb.corner_radius_bottom_left = br
+		sb.corner_radius_bottom_right = br
+		sb.anti_aliasing = true
+		draw_style_box(sb, Rect2(l + 1.5 * u, liquid_top, w - 3.0 * u, b - liquid_top - 1.5 * u))
+		draw_line(Vector2(l + 3.0 * u, liquid_top), Vector2(r - 3.0 * u, liquid_top), Color(1, 1, 1, 0.6), 1.6, true)
+		draw_line(Vector2(l + 5.0 * u, liquid_top + 8.0 * u), Vector2(l + 5.0 * u, b - 12.0 * u), Color(1, 1, 1, 0.32), maxf(2.0 * u, 1.0), true)
+		if effect == "copper":
+			var bar2 := Rect2(-w * 0.10, b - h * 0.64, w * 0.20, h * 0.60)
+			draw_rect(bar2, Color("#94A3B8"))
+			draw_rect(bar2, Color("#64748B"), false, 1.4)
+			var pc: Color = chem.get("precip_color", Color("#B45309"))
+			for i in 9:
+				var yy := bar2.position.y + bar2.size.y * (0.12 + 0.1 * i)
+				var xx := bar2.position.x + (0.04 + 0.12 * float(i % 2)) * bar2.size.x
+				draw_circle(Vector2(xx, yy), maxf(w * 0.075, 1.3), Color(pc.r, pc.g, pc.b, 0.92))
+		elif effect == "precipitate":
+			var pc2: Color = chem.get("precip_color", Color("#2563EB"))
+			for i in 16:
+				var fx := l + w * (0.16 + 0.68 * fposmod(sin(float(i) * 12.9898) * 43758.5, 1.0))
+				var fy := b - 3.5 * u - (b - liquid_top) * 0.36 * fposmod(float(i) * 0.618, 1.0)
+				var rr := maxf(w * (0.05 + 0.035 * float(i % 3)), 1.2)
+				draw_circle(Vector2(fx, fy + sin(phase * 1.6 + float(i)) * 0.8 * u), rr, Color(pc2.r, pc2.g, pc2.b, 0.78))
+			draw_rect(Rect2(l + 3.0 * u, b - 7.5 * u, w - 6.0 * u, 5.5 * u), Color(pc2.r, pc2.g, pc2.b, 0.55))
+		elif effect == "bubbles":
+			for i in 12:
+				var p := fposmod(phase * 0.75 + float(i) * 0.371, 1.0)
+				var fx2 := l + w * (0.2 + 0.6 * fposmod(sin(float(i) * 7.233 + 1.3) * 9137.0, 1.0))
+				var fy2 := b - 2.5 * u - p * (b - liquid_top - 2.0 * u)
+				var rr2 := maxf(w * 0.14, 1.6) * (1.0 + 0.25 * float(i % 3))
+				draw_arc(Vector2(fx2, fy2), rr2, 0.0, TAU, 10, Color(0.22, 0.42, 0.72, 0.75), 1.1, true)
+				draw_circle(Vector2(fx2, fy2), rr2, Color(1, 1, 1, 0.88 * (1.0 - p * 0.45)))
+
+	func _draw_flame(u: float) -> void:
+		var base := Vector2(0.0, -52.0 * u)
+		var flick := 1.0 + 0.08 * sin(phase * 11.0)
+		var fh := 46.0 * u * flick
+		var fw := 11.0 * u
+		var sway := sin(phase * 7.0) * 2.2 * u
+		draw_circle(Vector2(0.0, base.y - fh * 0.42), 34.0 * u, Color(1.0, 0.84, 0.4, 0.14))
+		draw_circle(Vector2(0.0, base.y - fh * 0.42), 22.0 * u, Color(1.0, 0.78, 0.3, 0.18))
+		var outer := PackedVector2Array([
+			Vector2(sway, base.y - fh),
+			Vector2(fw * 0.72, base.y - fh * 0.55),
+			Vector2(fw * 0.62, base.y - fh * 0.12),
+			Vector2(0.0, base.y + 1.5 * u),
+			Vector2(-fw * 0.62, base.y - fh * 0.12),
+			Vector2(-fw * 0.72, base.y - fh * 0.55),
+		])
+		draw_colored_polygon(outer, Color(1.0, 0.58, 0.12, 0.92))
+		var inner := PackedVector2Array([
+			Vector2(sway * 0.5, base.y - fh * 0.66),
+			Vector2(fw * 0.36, base.y - fh * 0.34),
+			Vector2(0.0, base.y - 1.0 * u),
+			Vector2(-fw * 0.36, base.y - fh * 0.34),
+		])
+		draw_colored_polygon(inner, Color(1.0, 0.9, 0.45, 0.95))
 
 var def: Dictionary = {}
 var def_id := ""
@@ -16,8 +125,10 @@ var solver_overlay: Dictionary = {}
 var terminals: Array = []
 
 var _sprite: Sprite2D
+var _fx_layer: ChemLayer
 var _term_layer: Node2D
 var _glow := 0.0
+var _fx_phase := 0.0
 var _highlight_terminal := ""
 var _highlighted := false
 
@@ -48,6 +159,14 @@ func setup(def_data: Dictionary, initial_props: Dictionary = {}) -> void:
 	if _sprite == null:
 		_sprite = Sprite2D.new()
 		add_child(_sprite)
+	if _fx_layer == null:
+		_fx_layer = ChemLayer.new()
+		add_child(_fx_layer)
+		_fx_layer.vessel = def_id if def_id in ["beaker", "test_tube"] else ""
+		_fx_layer.box = size
+		if def_id == "test_tube":
+			_fx_layer.rotation = deg_to_rad(-16.0)
+	_sync_fx()
 	if _term_layer == null:
 		_term_layer = TerminalLayerScript.new()
 		add_child(_term_layer)
@@ -156,7 +275,30 @@ func set_solver_overlay(data: Dictionary) -> void:
 		return
 	solver_overlay = data
 	set_glow(float(data.get("glow", 0.0)))
+	_sync_fx()
 	queue_redraw()
+
+
+func _sync_fx() -> void:
+	if _fx_layer == null:
+		return
+	_fx_layer.overlay = solver_overlay
+	_fx_layer.box = size
+	_fx_layer.queue_redraw()
+
+
+func _process(delta: float) -> void:
+	if solver_overlay.is_empty():
+		return
+	if solver_overlay.has("chem"):
+		_fx_phase += delta
+		_apply_fx_phase()
+
+
+func _apply_fx_phase() -> void:
+	if _fx_layer != null:
+		_fx_layer.phase = _fx_phase
+		_fx_layer.queue_redraw()
 
 
 ## 自发光强度（0 = 不发光；1 约为额定功率时的亮度）。

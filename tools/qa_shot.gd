@@ -36,6 +36,12 @@ func RunIt() -> void:
 			Router.navigate("lab", {"module": "physics", "experiment": "intro_circuit"})
 		"lab_parallel":
 			Router.navigate("lab", {"module": "physics", "experiment": "series_parallel"})
+		"lab_chem":
+			Router.navigate("lab", {"module": "chemistry", "experiment": "ca_co3_hcl"})
+		"lab_chem_reagents":
+			Router.navigate("lab", {"module": "chemistry", "experiment": "acid_base_indicator"})
+		"lab_chem_records":
+			Router.navigate("lab", {"module": "chemistry", "experiment": "ca_co3_hcl"})
 		_:
 			Router.navigate("home")
 	await _frames(4)
@@ -69,6 +75,51 @@ func RunIt() -> void:
 							canvas2.select_node(n)
 			elif shot == "lab_circuit":
 				await _frames(40)
+	if (shot == "lab_chem" or shot == "lab_chem_reagents" or shot == "lab_chem_records") and host != null and host.get_child_count() > 0:
+		var chem_page: Node = host.get_child(0)
+		var cc: LabCanvas = chem_page.get("canvas")
+		if (shot == "lab_chem" or shot == "lab_chem_records") and cc != null:
+			var tube: ApparatusNode = null
+			var lamp: ApparatusNode = null
+			for n in cc.get_nodes():
+				if n.def_id == "test_tube":
+					tube = n
+				elif n.def_id == "alcohol_lamp":
+					lamp = n
+			if tube != null:
+				cc.select_node(tube)
+				chem_page.call("_on_reagent_clicked", "caco3")
+				chem_page.call("_on_reagent_clicked", "hcl")
+			if lamp != null:
+				chem_page.call("_apply_prop", lamp, "lit", true)
+			chem_page.call("_toggle_run")
+			if shot == "lab_chem_records":
+				await _frames(90)
+				chem_page.set("_right_tab", "records")
+				chem_page.call("_refresh_panel")
+				await _frames(20)
+			else:
+				await _frames(40)
+				if tube != null:
+					cc.select_node(tube)
+				await _frames(10)
+		elif shot == "lab_chem_reagents" and cc != null:
+			chem_page.set("_left_mode", "reagents")
+			chem_page.call("_refresh_left_mode")
+			chem_page.call("_refresh_apparatus_grid")
+			var beakers: Array = []
+			for n in cc.get_nodes():
+				if n.def_id == "beaker":
+					beakers.append(n)
+			if beakers.size() >= 2:
+				cc.select_node(beakers[0])
+				chem_page.call("_on_reagent_clicked", "litmus")
+				chem_page.call("_on_reagent_clicked", "hcl")
+				cc.select_node(beakers[1])
+				chem_page.call("_on_reagent_clicked", "phenolphthalein")
+				chem_page.call("_on_reagent_clicked", "naoh")
+			chem_page.call("_toggle_run")
+			await _frames(30)
 	await _frames(40)
 	await RenderingServer.frame_post_draw
 	var img: Image = get_viewport().get_texture().get_image()

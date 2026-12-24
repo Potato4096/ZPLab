@@ -11,8 +11,9 @@
 | 品牌 | `assets/brand/` | 2 | `logo.svg`（128×128 墨蓝琥珀烧瓶徽标）、`hero.svg`（1040×600 主页横幅插画） |
 | 图标 | `assets/icons/` | 45 | 43 个 24 网格线性图标（白描边 2px，含 v0.3.0 新增 `wire.svg` 波浪导线图标）+ `slider_grabber*.svg` 滑块手柄 |
 | 物理器材 | `assets/apparatus/` | 8 | `inclined_plane` 斜面、`cart` 小车、`spring_scale` 弹簧测力计、`battery` 电池组、`bulb` 小灯泡、`switch` 开关；v0.3.0 新增 `ammeter` 电流表（蓝色 A 徽标 + 黑 − / 红 + 接线柱）、`voltmeter` 电压表（紫色 V 徽标 + 黑 − / 红 + 接线柱） |
-| 化学器材 | `assets/apparatus/` | 5 | `beaker` 烧杯、`test_tube` 试管、`alcohol_lamp` 酒精灯、`iron_stand` 铁架台、`thermometer` 温度计 |
+| 化学器材 | `assets/apparatus/` | 5 | `beaker` 烧杯、`test_tube` 试管、`alcohol_lamp` 酒精灯、`iron_stand` 铁架台、`thermometer` 温度计（v0.4.0 起烧杯 / 试管 / 酒精灯为空器材底图，不预置液体与火焰，由 `ApparatusNode.ChemLayer` 按容器状态自绘） |
 | 通用器材 | `assets/apparatus/` | 1 | `balance` 托盘天平（化学 / 通用） |
+| 化学药品色样 | 代码常量（`modules/chemistry/reaction_engine.gd`） | 8 | 药品卡片色块与溶液颜色取自 `ReactionEngine` 数据表，无独立图片文件 |
 
 ## 字体
 

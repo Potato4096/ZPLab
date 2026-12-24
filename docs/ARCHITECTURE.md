@@ -1,6 +1,6 @@
 # 扎啤实验室 ZPLab · 架构设计
 
-> 版本：v0.3.0（基础框架 + 力学 / 电学模拟内核）  
+> 版本：v0.4.0（基础框架 + 物理力学 / 电学内核 + 化学板块：药品库、反应规则引擎与现象动画）  
 > 引擎：Godot 4.8 · GL Compatibility · 2D 写实插画风工作台
 
 ## 1. 产品定位
@@ -160,9 +160,10 @@ var experiments: Array[Dictionary]
 - **实现备忘（v0.1.0）**：撤销时节点只 `detach_node`、重做时 `attach_node` 复用同一
   `ApparatusNode` 实例，保证历史命令持有的节点引用始终有效；重置 / 打开存档会清空历史并以
   「快照 ↔ 目标布局」为单步可撤销命令入栈。`Modal` 与 Toast 层位于 CanvasLayer，需显式注入 Theme。
-  端到端冒烟见 `tools/smoke_core.tscn`、`tools/smoke_ui.tscn`、`tools/smoke_sim.tscn`、`tools/smoke_circuit.tscn`，截图见 `tools/qa_shot.gd`（`-- --zp-shot=home|library|lab|lab_select|lab_settings|lab_run|lab_records|lab_circuit|lab_open|lab_parallel`）。
+  端到端冒烟见 `tools/smoke_core.tscn`、`tools/smoke_ui.tscn`、`tools/smoke_sim.tscn`、`tools/smoke_circuit.tscn`、`tools/smoke_chem.tscn`，截图见 `tools/qa_shot.gd`（`-- --zp-shot=home|library|lab|lab_select|lab_settings|lab_run|lab_records|lab_circuit|lab_open|lab_parallel|lab_chem|lab_chem_reagents|lab_chem_records`）。
 - **模拟内核接入（v0.2.0）**：`LabPage` 持有 `solver`，运行/暂停/单步按钮驱动；记录页有数据时显示 `LineChart` 折线图与最近 30 条表格，并可导出 CSV 到 `user://exports/`（UTF-8 BOM）。改参数、撤销重做、器材数量变化、重置、打开存档都会 `_stop_sim()` 释放求解器并清除叠加层（D-013）。
 - **电学与端子连线（v0.3.0）**：`LabCanvas` 新增 `wire` 工具与导线层（`wires: [{from_node, from_terminal, to_node, to_terminal}]`，实时读取端点位置绘制、随节点移动自动跟随）；点击一个接线柱再点击另一个发出 `wire_requested`，右键导线发出 `wire_remove_requested`，由 `LabPage` 转为 `ZPHistory` 命令（撤销删除导线时用 `insert_wire` 放回同一字典对象）；未完成连线时 `Esc` 取消。`ApparatusNode` 持有 `terminals`（`terminal_world / hit_terminal / set_terminal_highlight`），子节点 `terminal_layer.gd` 在插画之上绘制接线柱、高亮环与开关「闭合 / 断开」徽标；发光强度来自 overlay 的 `glow` 字段（`set_glow` 绘制径向光晕并提亮插画）。`CircuitSolver` 用改进节点电压法求解，导线/闭合开关/电流表取 0.0001 Ω、电压表取 1 MΩ，`status_text` 为 通路/断路/短路，各器材在 overlay 中输出 readout / warning / glow（D-014 ~ D-016）。
+- **化学板块（v0.4.0）**：`LabModule` 新增可选 `reagents: Array[Dictionary]` 与 `describe_content(state_id)` / `mix_content(current_state, reagent_id)` 两个可选方法（默认实现不感知化学），`LabPage` 左侧面板在 `reagents` 非空时显示「器材 / 药品」切换，药品卡片 `ReagentCard` 点击后把药品交给当前选中的带 `content` 属性容器；容器定义新增参数类型 `content`（字符串状态，随 `props` 存档），属性面板显示状态名称 / 现象说明与「清空容器」。`modules/chemistry/reaction_engine.gd`（`ReactionEngine`）维护 8 种药品、状态表与两级规则（状态规则 + 两两规则），无现象组合生成 `mix:<id>+<id>` 混合状态；`ChemistrySolver` 按 `content` 输出 overlay 的 `chem`（颜色 / 效果 / 沉淀色）与酒精灯 `flame`，按酒精灯距离（≤240 px）加热（6 ℃/s 至 85 ℃）或冷却（0.8 ℃/s 回落到 25 ℃）、累加 CO₂ 体积（2.4 mL/s，加热 ×1.8），采样写入 `温度`、`生成 CO₂ 体积` 与温度–时间曲线，并覆写 `live_props() = true` 使改参数 / 加药不中断运行（D-017 ~ D-020）。`ApparatusNode` 内置 `ChemLayer` 子节点在插画之上自绘液面 / 固体 / 铁钉 / 气泡 / 沉淀 / 析出铜 / 火焰；化学器材 SVG 不预置液体与火焰，状态全部由数据驱动。化学实验 3 个：酸碱指示剂变色、碳酸钙与稀盐酸、铁与硫酸铜；`tools/smoke_chem.tscn` 覆盖规则、求解器与实验台加药 / 撤销 / 存档 / 重置。
 
 ### 4.3 存档格式（`.zplab`，JSON）
 
@@ -204,8 +205,8 @@ var experiments: Array[Dictionary]
 | **P0 基础框架** | 主题 / 主页 / 实验库 / 工作台壳层 / 画布交互 / 属性面板 / 撤销重做 / 存档 / 模块注册 / 示例器材 | ✅ 已完成（v0.1.0，2026-12-24） |
 | **P1 物理 · 力学** | 模拟内核（斜面小车、弹簧测力计）、受力分析叠加、实时数据记录与图表 | ✅ 已完成（v0.2.0，2026-12-24） |
 | **P2 物理 · 电学** | 电路求解器、端子连线、灯泡亮度、电表读数、故障模拟、数据导出 | ✅ 已完成（v0.3.0，2026-12-24） |
-| **P3 物理 · 光学 / 热学 / 声学** | 光路追踪、热传递、声波实验 | 规划中 |
-| **P4 化学板块** | 器材（试管、烧杯、酒精灯、铁架台…）、反应规则引擎、现象动画（变色、沉淀、气泡）、药品库 | ⏳ 下一步 |
+| **P3 物理 · 光学 / 热学 / 声学** | 光路追踪、热传递、声波实验 | 规划中（下一阶段候选） |
+| **P4 化学板块** | 器材（试管、烧杯、酒精灯、铁架台…）、反应规则引擎、现象动画（变色、沉淀、气泡）、药品库 | ✅ 已完成（v0.4.0，2026-12-24） |
 | **P5 教学能力** | 教材同步目录、步骤评分、实验报告导出、账号与云同步 | 规划中 |
 
 ## 7. 工程约定
@@ -222,6 +223,8 @@ var experiments: Array[Dictionary]
 godot --path . -- --zp-shot=home      # 主页
 godot --path . -- --zp-shot=library   # 实验库
 godot --path . -- --zp-shot=lab       # 实验台（自动选中第一件器材）
+godot --path . -- --zp-shot=lab_chem  # 化学：碳酸钙与稀盐酸（试管气泡 + 酒精灯加热 + 温度计）
+godot --path . -- --zp-shot=lab_chem_reagents  # 化学：药品库页签 + 指示剂变色
 ```
 
 截图输出到 `.godot/qa/*.png`（已忽略提交）。仅开发自测用，正常启动不触发。

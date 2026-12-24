@@ -22,6 +22,9 @@ var _steps_done: Array = []
 var _right_tab := "props"
 var _category := "全部"
 var _apparatus_query := ""
+var _left_mode := "apparatus"
+var _left_mode_row: HBoxContainer
+var _reagent_mode_btns: Dictionary = {}
 
 # 顶栏
 var _module_chip_host: HBoxContainer
@@ -80,6 +83,7 @@ func _apply_experiment() -> void:
 	_right_tab = "props"
 	_category = "全部"
 	_apparatus_query = ""
+	_left_mode = "apparatus"
 	if _apparatus_search != null:
 		_apparatus_search.text = ""
 	var steps: Array = experiment.get("steps", [])
@@ -88,6 +92,7 @@ func _apply_experiment() -> void:
 		_steps_done.append(false)
 
 	_refresh_topbar()
+	_refresh_left_mode()
 	_refresh_category_chips()
 	_refresh_apparatus_grid()
 	_refresh_tabs()
@@ -212,6 +217,9 @@ func _build_left_panel() -> Control:
 	_apparatus_count_label = UiKit.label("", "Caption")
 	head.add_child(_apparatus_count_label)
 
+	_left_mode_row = UiKit.hbox(4)
+	col.add_child(_left_mode_row)
+
 	_apparatus_search = LineEdit.new()
 	_apparatus_search.placeholder_text = "搜索器材…"
 	_apparatus_search.clear_button_enabled = true
@@ -249,6 +257,45 @@ func _build_category_row() -> Control:
 	holder.add_theme_constant_override("separation", 6)
 	holder.name = "CategoryRow"
 	return holder
+
+
+## 左侧「器材 / 药品」模式切换：仅当模块提供药品库（reagents 非空）时显示。
+func _refresh_left_mode() -> void:
+	if _left_mode_row == null:
+		return
+	UiKit.clear_children(_left_mode_row)
+	_reagent_mode_btns.clear()
+	var has_reagents := module != null and not module.reagents.is_empty()
+	_left_mode_row.visible = has_reagents
+	if not has_reagents:
+		_left_mode = "apparatus"
+	elif _left_mode != "reagents":
+		_left_mode = "apparatus"
+	if _apparatus_search != null:
+		_apparatus_search.placeholder_text = "搜索药品名称 / 化学式…" if _left_mode == "reagents" else "搜索器材…"
+	var cat_row := find_child("CategoryRow", true, false) as Control
+	if cat_row != null:
+		cat_row.visible = _left_mode != "reagents"
+	if not has_reagents:
+		return
+	var group := ButtonGroup.new()
+	for item in [["apparatus", "器材"], ["reagents", "药品"]]:
+		var key := str(item[0])
+		var btn := UiKit.btn(str(item[1]), "", "Chip")
+		btn.toggle_mode = true
+		btn.button_group = group
+		btn.button_pressed = _left_mode == key
+		btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		btn.custom_minimum_size.y = 28
+		btn.add_theme_font_size_override("font_size", 12)
+		btn.tooltip_text = "从器材库选择器材" if key == "apparatus" else "药品库：先选中烧杯或试管，再点击药品加入"
+		btn.pressed.connect(func() -> void:
+			_left_mode = key
+			_refresh_left_mode()
+			_refresh_apparatus_grid()
+		)
+		_reagent_mode_btns[key] = btn
+		_left_mode_row.add_child(btn)
 
 
 func _refresh_category_chips() -> void:
@@ -521,6 +568,21 @@ func _refresh_apparatus_grid() -> void:
 		_apparatus_grid.remove_child(c)
 		c.queue_free()
 	var shown := 0
+	if _left_mode == "reagents" and not module.reagents.is_empty():
+		for def in module.reagents:
+			if _apparatus_query != "":
+				var rhay := "%s %s %s %s" % [str(def.get("name", "")), str(def.get("formula", "")), str(def.get("role", "")), str(def.get("desc", ""))]
+				if rhay.to_lower().find(_apparatus_query) == -1:
+					continue
+			var rcard := ReagentCard.new()
+			rcard.setup(def, module.accent)
+			rcard.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			rcard.chosen.connect(_on_reagent_clicked)
+			_apparatus_grid.add_child(rcard)
+			shown += 1
+		if _apparatus_count_label != null:
+			_apparatus_count_label.text = "共 %d 种" % shown
+		return
 	for def in module.apparatus:
 		if _category != "全部" and str(def.get("category", "")) != _category:
 			continue
@@ -536,6 +598,32 @@ func _refresh_apparatus_grid() -> void:
 		shown += 1
 	if _apparatus_count_label != null:
 		_apparatus_count_label.text = "共 %d 件" % shown
+
+
+func _on_reagent_clicked(reagent_id: String) -> void:
+	if module == null:
+		return
+	var def: Dictionary = module.find_reagent(reagent_id)
+	if def.is_empty():
+		return
+	var target: ApparatusNode = null
+	if _selected != null and is_instance_valid(_selected) and _selected.props.has("content"):
+		target = _selected
+	if target == null:
+		EventBus.toast("请先选中烧杯或试管，再点击药品加入")
+		return
+	var old_state := str(target.get_prop("content", ""))
+	var res: Dictionary = module.mix_content(old_state, reagent_id)
+	var new_state := str(res.get("state", old_state))
+	var note := str(res.get("note", ""))
+	if new_state == old_state:
+		EventBus.toast(note if note != "" else "没有观察到变化")
+		return
+	var tnode := target
+	var redo := func() -> void: _apply_prop(tnode, "content", new_state)
+	var undo := func() -> void: _apply_prop(tnode, "content", old_state)
+	history.record("加入%s" % str(def.get("name", "药品")), redo, undo)
+	EventBus.toast("已加入%s：%s" % [str(def.get("name", "药品")), note])
 
 
 func _on_apparatus_card_clicked(def_id: String) -> void:
@@ -753,6 +841,35 @@ func _build_prop_row(node: ApparatusNode, p: Dictionary) -> Control:
 	var ptype := str(p.get("type", "float"))
 	var row := UiKit.vbox(4)
 
+	if ptype == "content":
+		var state := str(node.get_prop(key, ""))
+		var info: Dictionary = module.describe_content(state) if module != null else {"name": state, "note": ""}
+		var chead := UiKit.hbox(8)
+		row.add_child(chead)
+		chead.add_child(UiKit.label(label_text, "Strong"))
+		chead.add_child(UiKit.spacer())
+		var name_l := UiKit.label(str(info.get("name", "空容器")), "Strong")
+		name_l.add_theme_color_override("font_color", ZPPalette.AMBER_DARK)
+		name_l.add_theme_font_size_override("font_size", 12)
+		chead.add_child(name_l)
+		var cnote_text := str(info.get("note", ""))
+		if state == "":
+			cnote_text = "切换到左侧「药品」页签，点击药品即可加入该容器。"
+		var cnote := UiKit.label(cnote_text, "Caption")
+		UiKit.text_wrap(cnote)
+		row.add_child(cnote)
+		if state != "":
+			var holder_state := state
+			var clear_btn := UiKit.btn("清空容器", "trash", "Soft")
+			clear_btn.add_theme_font_size_override("font_size", 12)
+			clear_btn.pressed.connect(func() -> void:
+				history.record("清空容器",
+					func() -> void: _apply_prop(node, key, ""),
+					func() -> void: _apply_prop(node, key, holder_state))
+			)
+			row.add_child(clear_btn)
+		return row
+
 	if ptype == "bool":
 		var head := UiKit.hbox(8)
 		row.add_child(head)
@@ -830,10 +947,32 @@ func _format_value(v: float, step: float, unit: String) -> String:
 func _apply_prop(node: ApparatusNode, key: String, value: Variant) -> void:
 	if node != null and is_instance_valid(node):
 		node.set_prop(key, value)
-	if _running or solver != null:
+	if solver != null and solver.live_props():
+		# 实时读取属性的求解器（如化学）：不中断运行，直接刷新现象叠加
+		_apply_overlay()
+		_refresh_records_soon()
+	elif _running or solver != null:
 		_stop_sim(true)
+		if _supports_content_preview():
+			_preview_overlay()
+	elif _supports_content_preview():
+		_preview_overlay()
 	if _selected == node and _right_tab == "props":
 		_refresh_panel.call_deferred()
+
+
+func _supports_content_preview() -> bool:
+	return module != null and not module.reagents.is_empty()
+
+
+## 不为运行、只创建求解器并渲染一次现象叠加（化学容器内容 / 火焰等在未运行时就可见）。
+func _preview_overlay() -> void:
+	if canvas == null or canvas.get_nodes().is_empty():
+		return
+	if solver == null or solver.nodes.size() != canvas.get_nodes().size():
+		_create_solver()
+	if solver != null:
+		_apply_overlay()
 
 
 func _build_overview_panel() -> void:
@@ -871,6 +1010,7 @@ func _build_overview_panel() -> void:
 		"点击或拖拽左侧器材到画布中",
 		"单击画布中的器材，可在此调节参数",
 		"电学实验：切换到「连线」工具，依次点击两个接线柱即可连线，右键点击导线可删除",
+		"化学实验：选中烧杯或试管后，切到左侧「药品」页签点击药品加入容器",
 		"Ctrl+Z 撤销，Ctrl+Y 重做，Delete 删除",
 	]:
 		var l := UiKit.label("· " + tip, "Caption")
@@ -1072,6 +1212,8 @@ func _do_redo() -> void:
 func _after_history() -> void:
 	if _running or solver != null:
 		_stop_sim(true)
+	if _supports_content_preview():
+		_preview_overlay()
 	_selected = canvas.get_selected()
 	_refresh_panel()
 	_refresh_status()
@@ -1104,7 +1246,7 @@ func _toggle_run() -> void:
 		_refresh_status()
 		EventBus.toast("模拟已暂停")
 		return
-	if solver == null:
+	if solver == null or solver.nodes.size() != canvas.get_nodes().size():
 		_create_solver()
 	if solver == null:
 		EventBus.toast("该实验暂未接入模拟内核")
@@ -1121,7 +1263,7 @@ func _toggle_run() -> void:
 
 
 func _step_once() -> void:
-	if solver == null:
+	if solver == null or solver.nodes.size() != canvas.get_nodes().size():
 		_create_solver()
 	if solver == null:
 		EventBus.toast("该实验暂未接入模拟内核")
