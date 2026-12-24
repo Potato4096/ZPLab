@@ -2,12 +2,16 @@ extends Node
 ## 应用状态（Autoload AppState）：设置持久化与学科模块注册表。
 
 const SETTINGS_PATH := "user://settings.cfg"
-const APP_VERSION := "0.7.0"
+const APP_VERSION := "0.8.0"
 
 const DEFAULTS := {
 	"show_grid": true,
 	"snap_to_grid": true,
 	"animations": true,
+	# v0.8.0：实验报告抬头信息（学校 / 班级 / 姓名），留空时报告显示「—」
+	"school": "",
+	"student_class": "",
+	"student_name": "",
 }
 
 var settings: Dictionary = {}

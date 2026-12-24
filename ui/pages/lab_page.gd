@@ -1096,6 +1096,17 @@ func _build_steps_panel() -> void:
 	pb.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_panel_body.add_child(pb)
 
+	# 评分行（v0.8.0）：完成度即百分制得分，与导出报告同一套等级文案
+	var pct := int(round(100.0 * float(total_done) / float(steps.size())))
+	var grade := ZPReport.grade_for(pct)
+	var score_row := UiKit.hbox(6)
+	_panel_body.add_child(score_row)
+	score_row.add_child(UiKit.icon("star", ZPPalette.AMBER_DARK, 14))
+	var score_lbl := UiKit.label("完成度 %d%%" % pct, "Caption")
+	score_row.add_child(score_lbl)
+	score_row.add_child(UiKit.spacer())
+	score_row.add_child(UiKit.badge("%d 分 · %s" % [pct, grade], ZPPalette.AMBER_SOFT, ZPPalette.AMBER_DARK))
+
 	var note := UiKit.label(
 		"系统按当前装置、参数与数据自动判定达成情况（已自动判定 %d 项），其余可点击手动勾选。" % auto_done,
 		"Caption")
@@ -1268,12 +1279,18 @@ func _collect_report_data() -> Dictionary:
 		"chapter": str(experiment.get("chapter", "")),
 		"summary": str(experiment.get("summary", "")),
 		"generated_at": Time.get_datetime_string_from_system(false, true),
+		"student": {
+			"school": str(AppState.get_setting("school", "")),
+			"class": str(AppState.get_setting("student_class", "")),
+			"name": str(AppState.get_setting("student_name", "")),
+		},
 		"steps": step_rows,
 		"apparatus": apparatus,
 		"readings": readings,
 		"series": series,
 		"notes": [
 			"步骤标注「自动判定」表示由当前装置、参数或数据判定达成；其余为手动勾选。",
+			"评分按步骤完成度折算（满分 100 分）：100 优秀 / ≥80 良好 / ≥60 合格 / 其余待完成。",
 			"数据记录与图像来自 ZPLab 模拟内核，以导出时实验台状态为准。",
 		],
 	}

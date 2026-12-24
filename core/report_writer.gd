@@ -5,6 +5,7 @@ extends RefCounted
 ##
 ## data 字段：
 ##   title / module / chapter / summary / generated_at / exports(Array[String] 外部说明)
+##   student: {school, class, name}（可选，v0.8.0 实验信息抬头）
 ##   steps: Array[{index:int, text:String, done:bool, auto:bool, hint:String}]
 ##   apparatus: Array[{name:String, category:String, pos:String, props:Array[{label,value,unit}]}]
 ##   readings: Array[{t:float, item:String, value:float, unit:String}]
@@ -13,6 +14,40 @@ extends RefCounted
 
 static func escape_html(text: String) -> String:
 	return text.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;").replace("\"", "&quot;")
+
+
+## 步骤完成度等级（v0.8.0）：报告与实验台步骤页共用同一套等级文案。
+static func grade_for(percent: int) -> String:
+	if percent >= 100:
+		return "优秀"
+	if percent >= 80:
+		return "良好"
+	if percent >= 60:
+		return "合格"
+	return "待完成"
+
+
+## 步骤评分：完成度百分比即百分制得分，附等级与评语。
+static func score_of(steps: Array) -> Dictionary:
+	var total := steps.size()
+	var done := 0
+	for st in steps:
+		if st is Dictionary and bool((st as Dictionary).get("done", false)):
+			done += 1
+	if total == 0:
+		return {"done": 0, "total": 0, "percent": 0, "points": 0, "grade": "—", "comment": "该实验暂无步骤数据。"}
+	var percent := int(round(100.0 * float(done) / float(total)))
+	var grade := grade_for(percent)
+	var comment := ""
+	if percent >= 100:
+		comment = "全部步骤已完成，实验操作完整、观察与记录规范，可结合图像与数据撰写实验结论。"
+	elif percent >= 80:
+		comment = "大部分步骤已完成，请对照提示补全剩余步骤，并复查数据记录与图像。"
+	elif percent >= 60:
+		comment = "已完成主要步骤，请继续完成剩余探究环节后再导出报告。"
+	else:
+		comment = "实验尚在起步阶段，建议按步骤提示逐项完成后再导出报告。"
+	return {"done": done, "total": total, "percent": percent, "points": percent, "grade": grade, "comment": comment}
 
 
 static func _fmt(v: float, decimals: int = 2) -> String:
@@ -134,6 +169,16 @@ static func build_html(data: Dictionary) -> String:
 	o.append('.hint{display:block;color:#B45309;font-size:12px;margin-top:2px}')
 	o.append('.chart{margin-top:10px}.chart svg{max-width:100%;height:auto}')
 	o.append('.foot{margin-top:22px;text-align:center;color:#94A3B8;font-size:12px}')
+	# v0.8.0：实验信息抬头、步骤评分与打印样式
+	o.append('.info{display:grid;grid-template-columns:repeat(4,1fr);gap:12px;background:#fff;border:1px solid #E2E8F0;border-radius:16px;padding:14px 20px;margin-top:14px}')
+	o.append('.info .k{font-size:11px;letter-spacing:.08em;color:#94A3B8}.info .v{font-size:14px;font-weight:600;color:#0F172A;margin-top:3px;min-height:20px;word-break:break-all}')
+	o.append('.scoreline{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin:2px 0 8px}')
+	o.append('.score{display:inline-block;background:#FEF3C7;color:#B45309;border-radius:999px;padding:2px 12px;font-size:13px;font-weight:700}')
+	o.append('.grade{display:inline-block;border-radius:999px;padding:2px 10px;font-size:12px;font-weight:600;background:#EDE9FE;color:#6D28D9}')
+	o.append('.bar{height:8px;border-radius:999px;background:#F1F5F9;overflow:hidden;margin:4px 0 8px}')
+	o.append('.bar-fill{height:100%;border-radius:999px;background:linear-gradient(90deg,#F59E0B,#FBBF24)}')
+	o.append('.comment{margin:2px 0 10px;font-size:13px;color:#475569}')
+	o.append('@media print{body{background:#fff}.page{margin:0;max-width:none;padding:0}.card,.info,.hero{break-inside:avoid;box-shadow:none}.hero{border-radius:0}}')
 	o.append('</style></head><body><div class="page">')
 	# Hero
 	o.append('<div class="hero"><div class="brand">扎啤实验室 ZPLab · 实验报告</div>')
@@ -145,17 +190,26 @@ static func build_html(data: Dictionary) -> String:
 		meta_parts.append(str(data.get("chapter", "")))
 	meta_parts.append("生成时间 %s" % str(data.get("generated_at", "")))
 	o.append('<div class="meta">%s</div></div>' % escape_html(" · ".join(meta_parts)))
+	# 实验信息抬头（v0.8.0）：学校 / 班级 / 姓名 / 实验日期，未填写显示「—」
+	var student: Dictionary = data.get("student", {}) if data.get("student", {}) is Dictionary else {}
+	var gen_at := str(data.get("generated_at", ""))
+	var exp_date := gen_at.substr(0, 10) if gen_at.length() >= 10 else gen_at
+	o.append('<div class="info">')
+	for pair in [["学 校", str(student.get("school", ""))], ["班 级", str(student.get("class", ""))], ["姓 名", str(student.get("name", ""))], ["实验日期", exp_date]]:
+		var val_text := str(pair[1]) if str(pair[1]) != "" else "—"
+		o.append('<div><div class="k">%s</div><div class="v">%s</div></div>' % [escape_html(str(pair[0])), escape_html(val_text)])
+	o.append('</div>')
 	# Summary
 	if str(data.get("summary", "")) != "":
 		o.append('<div class="card"><h2>实验概述</h2><p>%s</p></div>' % escape_html(str(data.get("summary", ""))))
 	# Steps
 	var steps: Array = data.get("steps", [])
-	var done_count := 0
-	for st in steps:
-		if bool(st.get("done", false)):
-			done_count += 1
-	o.append('<div class="card"><h2>实验步骤与完成情况（%d / %d）</h2>' % [done_count, steps.size()])
-	o.append('<table><thead><tr><th style="width:44px">序号</th><th>步骤</th><th style="width:92px">状态</th></tr></thead><tbody>')
+	var score := score_of(steps)
+	o.append('<div class="card"><h2>实验步骤与完成情况（%d / %d）</h2>' % [int(score.done), int(score.total)])
+	o.append('<div class="scoreline"><span class="score">评分 %d 分</span><span class="grade">%s</span><span style="font-size:12px;color:#64748B">完成度 %d%%</span></div>' % [int(score.points), escape_html(str(score.grade)), int(score.percent)])
+	o.append('<div class="bar"><div class="bar-fill" style="width:%d%%"></div></div>' % int(score.percent))
+	o.append('<p class="comment">评价：%s</p>' % escape_html(str(score.comment)))
+	o.append('<table><thead><tr><th style="width:56px">序号</th><th>步骤</th><th style="width:112px">状态</th></tr></thead><tbody>')
 	for i in steps.size():
 		var st: Dictionary = steps[i]
 		var done := bool(st.get("done", false))
@@ -176,7 +230,7 @@ static func build_html(data: Dictionary) -> String:
 	if apparatus.is_empty():
 		o.append('<p>当前画布上没有器材。</p>')
 	else:
-		o.append('<table><thead><tr><th style="width:36px">#</th><th style="width:130px">器材</th><th style="width:100px">位置 (px)</th><th>参数</th></tr></thead><tbody>')
+		o.append('<table><thead><tr><th style="width:46px">#</th><th style="width:130px">器材</th><th style="width:110px">位置 (px)</th><th>参数</th></tr></thead><tbody>')
 		for i in apparatus.size():
 			var a: Dictionary = apparatus[i]
 			var pstr := PackedStringArray()
@@ -198,7 +252,7 @@ static func build_html(data: Dictionary) -> String:
 	if readings.is_empty():
 		o.append('<p>尚未采集到数据。运行模拟后会自动记录。</p>')
 	else:
-		o.append('<table><thead><tr><th style="width:44px">序号</th><th style="width:80px">时间 (s)</th><th>项目</th><th style="width:100px">数值</th><th style="width:60px">单位</th></tr></thead><tbody>')
+		o.append('<table><thead><tr><th style="width:56px">序号</th><th style="width:86px">时间 (s)</th><th>项目</th><th style="width:104px">数值</th><th style="width:64px">单位</th></tr></thead><tbody>')
 		for i in readings.size():
 			var r: Dictionary = readings[i]
 			o.append('<tr><td>%d</td><td>%s</td><td>%s</td><td>%s</td><td>%s</td></tr>' % [i + 1, _fmt(float(r.get("t", 0.0)), 2), escape_html(str(r.get("item", ""))), _fmt(float(r.get("value", 0.0)), 3), escape_html(str(r.get("unit", "")))])
@@ -227,6 +281,17 @@ static func build_markdown(data: Dictionary) -> String:
 		meta.append("章节：%s" % str(data.get("chapter", "")))
 	meta.append("生成时间：%s" % str(data.get("generated_at", "")))
 	o.append("> 扎啤实验室 ZPLab ｜ %s" % " ｜ ".join(meta))
+	var student_md: Dictionary = data.get("student", {}) if data.get("student", {}) is Dictionary else {}
+	var stu_parts: Array = []
+	if str(student_md.get("school", "")) != "":
+		stu_parts.append("学校：%s" % str(student_md.get("school", "")))
+	if str(student_md.get("class", "")) != "":
+		stu_parts.append("班级：%s" % str(student_md.get("class", "")))
+	if str(student_md.get("name", "")) != "":
+		stu_parts.append("姓名：%s" % str(student_md.get("name", "")))
+	if not stu_parts.is_empty():
+		o.append(">")
+		o.append("> %s" % " ｜ ".join(stu_parts))
 	o.append("")
 	if str(data.get("summary", "")) != "":
 		o.append("## 实验概述")
@@ -234,11 +299,11 @@ static func build_markdown(data: Dictionary) -> String:
 		o.append(str(data.get("summary", "")))
 		o.append("")
 	var steps: Array = data.get("steps", [])
-	var done_count := 0
-	for st in steps:
-		if bool(st.get("done", false)):
-			done_count += 1
-	o.append("## 实验步骤与完成情况（%d / %d）" % [done_count, steps.size()])
+	var score := score_of(steps)
+	o.append("## 实验步骤与完成情况（%d / %d）" % [int(score.done), int(score.total)])
+	o.append("")
+	o.append("- 评分：**%d / 100**（%s，完成度 %d%%）" % [int(score.points), str(score.grade), int(score.percent)])
+	o.append("- 评价：%s" % str(score.comment))
 	o.append("")
 	for i in steps.size():
 		var st: Dictionary = steps[i]

@@ -14,6 +14,18 @@ func _build() -> void:
 
 	add_child(UiKit.divider())
 
+	# 学生信息（v0.8.0）：作为实验报告抬头，仅保存在本机 user://settings.cfg
+	var stu := UiKit.vbox(8)
+	add_child(stu)
+	stu.add_child(UiKit.label("实验报告信息", "Strong"))
+	var stu_hint := UiKit.label("填写后将显示在导出的实验报告抬头（学校 / 班级 / 姓名），留空则显示「—」。", "Caption")
+	UiKit.text_wrap(stu_hint)
+	stu.add_child(stu_hint)
+	for item in [["school", "学校", "例如：市第一中学"], ["student_class", "班级", "例如：九年级(2)班"], ["student_name", "姓名", "例如：张同学"]]:
+		stu.add_child(_text_row(str(item[1]), str(item[0]), str(item[2])))
+
+	add_child(UiKit.divider())
+
 	var about := UiKit.vbox(6)
 	add_child(about)
 	about.add_child(UiKit.label("关于", "Strong"))
@@ -55,4 +67,28 @@ func _toggle_row(title: String, desc: String, key: String) -> Control:
 		AppState.set_setting(key, on)
 	)
 	row.add_child(toggle)
+	return row
+
+
+## 文本行（v0.8.0）：标签 + 输入框，失焦或回车时写入 AppState 设置。
+func _text_row(title: String, key: String, placeholder: String) -> Control:
+	var row := UiKit.hbox(12)
+	var lbl := UiKit.label(title, "Caption")
+	lbl.custom_minimum_size.x = 44
+	lbl.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	row.add_child(lbl)
+	var edit := LineEdit.new()
+	edit.placeholder_text = placeholder
+	edit.text = str(AppState.get_setting(key, ""))
+	edit.max_length = 40
+	edit.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	edit.text_submitted.connect(func(t: String) -> void:
+		AppState.set_setting(key, t.strip_edges())
+	)
+	edit.focus_exited.connect(func() -> void:
+		var t := edit.text.strip_edges()
+		if t != str(AppState.get_setting(key, "")):
+			AppState.set_setting(key, t)
+	)
+	row.add_child(edit)
 	return row

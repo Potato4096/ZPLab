@@ -199,3 +199,16 @@
 - **决定**：`AppState.APP_VERSION = "0.7.0"`；`home_page.gd` 的 `_build_modules()` 改为 `GridContainer`（模块数 > 3 时 `columns = 2`，否则单行 `maxi(size, 1)`，h/v separation 16），页脚文案改为动态「已开放 N 个板块 · 更多将陆续上线」；Hero 副标题改为「从力学、电学、光学、热学到化学」。同步更新 README / ARCHITECTURE / wiki 六页、`docs/ASSETS.md`（图标 47、器材 19，新增 `heat.svg` 与 `heater.svg`）与 `docs/devlog/2026-12-24.md`；`tools/qa_shot.gd` 新增 `lab_thermal / lab_thermal_melt / lab_thermal_compare`，`tools/smoke_thermal.tscn` 成为第 8 个自检入口。
 - **理由**：两列网格在 4 个板块时 2×2 排布完整可见，将来 5–6 个板块也不会溢出；版本号沿用 0.x 递增惯例。
 - **影响**：`smoke_core` 断言模块数为 4；主页 / 实验库（15 个实验）截图需随板块数增长复检；文档中的自检 / 截图计数更新为 8 个冒烟、22 张截图。
+
+## D-034 实验报告 2.0：学生信息抬头 + 步骤评分等级 + 打印样式
+- **背景**：v0.6.0 的实验报告只列步骤完成数与数据，缺少学生信息抬头、完成质量评价与打印适配，不便于直接作为纸质 / PDF 作业提交。
+- **决定**：`AppState.DEFAULTS` 新增 `school / student_class / student_name` 三个字符串设置（存 `user://settings.cfg`），设置弹窗新增「实验报告信息」三项输入（失焦 / 回车写入）；`LabPage._collect_report_data()` 附带 `student: {school, class, name}`；`ZPReport` 新增静态 `score_of(steps)`（完成度百分比即百分制得分，返回 `{done, total, percent, points, grade, comment}`）与 `grade_for(percent)`（100 优秀 / ≥80 良好 / ≥60 合格 / 其余待完成）；HTML 新增信息栏网格（未填写显示「—」）、步骤卡评分徽标 / 等级 / 进度条 / 评语与 `@media print` 样式；Markdown 同步输出抬头、`- 评分：**x / 100**（等级，完成度 x%）` 与评价；实验台步骤页在进度条下加「完成度 x%」与「x 分 · 等级」徽标。
+- **理由**：评分与等级由通用侧 `ZPReport` 统一提供，步骤页与导出报告使用同一 `grade_for()` 保证口径一致；完成度即得分是最直观、可解释的评分规则（不计过程性扣分，避免无依据）。学生信息属于本机报告偏好，放 `settings.cfg` 即可，不引入账号体系。
+- **影响**：`smoke_teach` 新增评分折算 / 等级边界 / 抬头 / 打印样式 / 空白抬头 / 页面导出评分等断言；HTML 表格列宽调整避免「序号」表头换行；`README / ARCHITECTURE / 用户手册 / 模块开发指南 / Home / devlog` 同步。
+
+## D-035 版本升至 v0.8.0
+- **背景**：完成 P5 深化第一批（报告 2.0）后进入新小版本。
+- **决定**：`AppState.APP_VERSION = "0.8.0"`，README / ARCHITECTURE / wiki 当前进度与路线图同步。
+- **理由**：报告格式与设置项均为向后兼容的新增字段（旧报告 data 缺 `student` 时显示「—」），按 0.x 递增。
+- **影响**：设置弹窗「关于」显示 v0.8.0；既有 8 个冒烟与 22 张截图路径不变。
+

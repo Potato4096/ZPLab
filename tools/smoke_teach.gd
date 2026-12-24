@@ -291,6 +291,7 @@ func _test_report() -> void:
 		"chapter": "光学 · 透镜及其应用",
 		"summary": "改变物距 u 探究五种成像情形。",
 		"generated_at": "2026-12-24 11:00:00",
+		"student": {"school": "示范中学", "class": "九年级(2)班", "name": "张同学"},
 		"steps": [
 			{"index": 1, "text": "第一步", "done": true, "auto": true, "hint": ""},
 			{"index": 2, "text": "第二步", "done": false, "auto": false, "hint": "继续移动光源"},
@@ -311,9 +312,25 @@ func _test_report() -> void:
 	_check(html.contains("1 / 2") and html.contains("自动判定") and html.contains("继续移动光源") and html.contains("扎啤实验室"), "HTML 步骤表含进度、自动判定标记与提示")
 	_check(html.contains("焦距 f：10 cm") and html.contains("物距 u") and html.contains("<svg") and html.contains("<polyline"), "HTML 报告含器材参数、数据表与内嵌 SVG 图像")
 	_check(html.contains("测试说明") and html.contains("</html>"), "HTML 说明与结尾完整")
+	# 报告 2.0（v0.8.0）：学生信息抬头、评分等级与打印样式
+	var sc := ZPReport.score_of(data.steps)
+	_check(int(sc.done) == 1 and int(sc.total) == 2 and int(sc.points) == 50 and str(sc.grade) == "待完成",
+		"score_of 按步骤完成度折算评分（1 / 2 → 50 分 · 待完成）")
+	_check(ZPReport.grade_for(100) == "优秀" and ZPReport.grade_for(80) == "良好" and ZPReport.grade_for(60) == "合格" and ZPReport.grade_for(59) == "待完成",
+		"grade_for 等级边界：100 优秀 / 80 良好 / 60 合格 / 59 待完成")
+	_check(ZPReport.score_of([{"done": true}, {"done": false}, {"done": false}, {"done": false}, {"done": true}]).percent == 40,
+		"score_of 多步骤百分比取整（2 / 5 → 40 分）")
+	_check(html.contains("示范中学") and html.contains("九年级(2)班") and html.contains("张同学") and html.contains("实验日期") and html.contains("2026-12-24"), "HTML 抬头含学校 / 班级 / 姓名 / 实验日期")
+	_check(html.contains("评分 50 分") and html.contains("待完成") and html.contains("完成度 50%") and html.contains("评价：") and html.contains('class="bar-fill" style="width:50%"'),
+		"HTML 步骤卡含评分、等级、进度条与评语")
+	_check(html.contains("@media print") and html.contains(".info{display:grid"), "HTML 报告含打印样式与信息栏布局")
+	var html_blank := ZPReport.build_html({"title": "空白抬头", "steps": [], "generated_at": "2026-12-24 11:00:00"})
+	_check(html_blank.contains("学 校") and html_blank.contains("—") and html_blank.contains("评分 0 分"), "未填写学生信息时抬头显示「—」且空步骤评分为 0 分")
 
 	var md := ZPReport.build_markdown(data)
 	_check(md.contains("# 探究凸透镜成像的规律 · 实验报告") and md.contains("[x] 第一步（自动判定）"), "Markdown 报告标题与自动勾选步骤")
+	_check(md.contains("学校：示范中学") and md.contains("班级：九年级(2)班") and md.contains("姓名：张同学"), "Markdown 抬头含学生信息")
+	_check(md.contains("- 评分：**50 / 100**（待完成，完成度 50%）") and md.contains("- 评价："), "Markdown 报告含评分与评价")
 	_check(md.contains("[ ] 第二步") and md.contains("提示：继续移动光源"), "Markdown 未完成步骤与提示")
 	_check(md.contains("| 1 | 凸透镜 | (0, 40) | 焦距 f：10 cm |") and md.contains("| 1 | 0.00 | 物距 u | 30.000 | cm |"), "Markdown 装置表与数据表格式正确")
 
@@ -392,6 +409,9 @@ func _test_page_integration() -> void:
 		_check(html.contains("认识光学实验器材") and html.contains("自动判定") and html.contains("凸透镜") and html.contains("<svg") and html.contains("物距 u"),
 			"HTML 报告含实验标题、自动判定步骤、器材参数、数据表与 u–v 图像")
 		_check(html.contains("1 / 4") or html.contains("4 / 4"), "HTML 报告步骤进度为 4 / 4")
+		var expect_score := "评分 %d 分" % int(round(100.0 * float(_done(auto1)) / 4.0))
+		_check(auto1.size() == 4 and _done(auto1) == 4 and html.contains(expect_score) and html.contains("优秀") and html.contains("class=\"info\""),
+			"实验台导出的报告含自动计算评分与实验信息栏（%s）" % expect_score)
 	if mp != "" and FileAccess.file_exists(mp):
 		var fm := FileAccess.open(mp, FileAccess.READ)
 		var md := fm.get_as_text()

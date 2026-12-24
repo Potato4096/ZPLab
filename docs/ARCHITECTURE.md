@@ -1,6 +1,6 @@
 # 扎啤实验室 ZPLab · 架构设计
 
-> 版本：v0.7.0（基础框架 + 物理力学 / 电学 / 光学 / 热学内核 + 化学板块 + P5 教学能力：步骤自动判定 / 实验报告导出 / 一键示例演示 / 多曲线对比）  
+> 版本：v0.8.0（基础框架 + 物理力学 / 电学 / 光学 / 热学内核 + 化学板块 + P5 教学能力：步骤自动判定 / 实验报告 2.0 / 一键示例演示 / 多曲线对比）  
 > 引擎：Godot 4.8 · GL Compatibility · 2D 写实插画风工作台
 
 ## 1. 产品定位
@@ -125,7 +125,7 @@ var experiments: Array[Dictionary]
 
 - `step_checks(experiment: Dictionary, ctx: Dictionary) -> Array`：返回与 `experiment.steps` 对齐的 `[{done: bool, hint: String}]`；`hint` 为未达成时的操作提示（达成时留空）。`LabPage` 提供的通用 `ctx`：`nodes / running / started / readings / series / wires / left_mode / solver`。默认返回空数组（全部手动勾选）；物理、化学、光学、热学模块分别实现自己的判定条件（通用层不出现任何学科公式或名词）。
 - `demo_plan(experiment: Dictionary) -> Array`：返回声明式动作脚本，`LabPage` 按计时器依次执行。动作类型：`toast(text)`、`left_mode(mode)`、`select(def[, index])`、`set_prop(def, key, value[, index])`、`move(def, pos[, index])`、`mix(def, reagent[, index])`、`run`、`pause`、`tab(tab)`、`wait(seconds)`。演示开始前会重置到初始布局（可撤销），撤销 / 重做 / 重置 / 打开存档 / 切换实验都会自动停止演示。
-- 报告导出通用侧：`core/report_writer.gd`（`ZPReport.build_html(data)` / `build_markdown(data)` / `chart_svg(series)` / `export_report(data, dir, base_name)`）只吃 `LabPage._collect_report_data()` 组装的通用数据（标题、板块、步骤、器材参数、记录、`series()`），不依赖任何模块类型。
+- 报告导出通用侧：`core/report_writer.gd`（`ZPReport.build_html(data)` / `build_markdown(data)` / `chart_svg(series)` / `score_of(steps)` / `grade_for(percent)` / `export_report(data, dir, base_name)`）只吃 `LabPage._collect_report_data()` 组装的通用数据（标题、板块、学生抬头 `student`、步骤、器材参数、记录、`series()`），不依赖任何模块类型；v0.8.0 起 HTML 含实验信息栏、评分等级与进度条、评语及 `@media print` 打印样式。
 
 **器材定义（apparatus）**
 
@@ -221,6 +221,7 @@ var experiments: Array[Dictionary]
 | **P3 延伸 · 热学** | 水 / 煤油 / 海波、酒精灯与电加热器、沸腾 / 熔化平台、比热容对比多曲线温度–时间图像、4 个实验接入步骤判定与演示 | ✅ 已完成（v0.7.0，2026-12-24） |
 | **P4 化学板块** | 器材（试管、烧杯、酒精灯、铁架台…）、反应规则引擎、现象动画（变色、沉淀、气泡）、药品库 | ✅ 已完成（v0.4.0，2026-12-24） |
 | **P5 教学能力** | 步骤自动判定与进度、实验报告导出（HTML + Markdown + SVG 图像）、一键示例演示（15 个实验） | ✅ 首批已完成（v0.6.0，2026-12-24） |
+| **P5 深化 · 报告 2.0** | 实验报告抬头（学校 / 班级 / 姓名）、步骤评分与等级、进度条与评语、打印样式、步骤页评分行、设置弹窗学生信息 | ✅ 已完成（v0.8.0，2026-12-24） |
 | **P5 深化 · P3 继续延伸** | 教材同步目录、步骤评分、账号与云同步；声学、凹透镜 / 平面镜成像、冰熔化 / 水浴加热 | 规划中（下一阶段候选） |
 
 ## 7. 工程约定
