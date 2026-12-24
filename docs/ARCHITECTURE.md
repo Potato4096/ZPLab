@@ -1,6 +1,6 @@
 # 扎啤实验室 ZPLab · 架构设计
 
-> 版本：v0.8.0（基础框架 + 物理力学 / 电学 / 光学 / 热学内核 + 化学板块 + P5 教学能力：步骤自动判定 / 实验报告 2.0 / 一键示例演示 / 多曲线对比）  
+> 版本：v0.9.0（基础框架 + 物理力学 / 电学 / 光学 / 热学内核 + 化学板块 + P5 教学能力：步骤自动判定 / 实验报告 2.0 / 教材同步目录 / 一键示例演示 / 多曲线对比）  
 > 引擎：Godot 4.8 · GL Compatibility · 2D 写实插画风工作台
 
 ## 1. 产品定位
@@ -10,7 +10,7 @@
 
 与普通「单实验小工具」不同，ZPLab 是一个平台：
 
-- **所有板块共用**：启动主页、实验库、工作台场景、器材库面板、属性面板、步骤引导、数据记录、画布交互（缩放 / 平移 / 拖放 / 撤销重做）、存档读写、主题与设置。
+- **所有板块共用**：启动主页、实验库（卡片视图 + 教材目录视图）、工作台场景、器材库面板、属性面板、步骤引导、数据记录、画布交互（缩放 / 平移 / 拖放 / 撤销重做）、存档读写、主题与设置。
 - **学科板块（模块）只需贡献**：器材定义 + 器材视觉 + 预设实验 + 模拟内核（Solver）+ 可选的专属属性控件。
 
 ## 2. 总体架构
@@ -170,7 +170,7 @@ var experiments: Array[Dictionary]
 - **实现备忘（v0.1.0）**：撤销时节点只 `detach_node`、重做时 `attach_node` 复用同一
   `ApparatusNode` 实例，保证历史命令持有的节点引用始终有效；重置 / 打开存档会清空历史并以
   「快照 ↔ 目标布局」为单步可撤销命令入栈。`Modal` 与 Toast 层位于 CanvasLayer，需显式注入 Theme。
-  端到端冒烟见 `tools/smoke_core.tscn`、`tools/smoke_ui.tscn`、`tools/smoke_sim.tscn`、`tools/smoke_circuit.tscn`、`tools/smoke_chem.tscn`、`tools/smoke_optics.tscn`、`tools/smoke_teach.tscn`、`tools/smoke_thermal.tscn`（共 8 个），截图见 `tools/qa_shot.gd`（`-- --zp-shot=home|library|lab|lab_select|lab_settings|lab_run|lab_records|lab_circuit|lab_open|lab_parallel|lab_chem|lab_chem_reagents|lab_chem_records|lab_optics|lab_optics_virtual|lab_optics_records|lab_optics_measure|lab_steps|lab_steps_chem|lab_thermal|lab_thermal_melt|lab_thermal_compare`，共 22 张）。
+  端到端冒烟见 `tools/smoke_core.tscn`、`tools/smoke_ui.tscn`、`tools/smoke_sim.tscn`、`tools/smoke_circuit.tscn`、`tools/smoke_chem.tscn`、`tools/smoke_optics.tscn`、`tools/smoke_teach.tscn`、`tools/smoke_thermal.tscn`（共 8 个），截图见 `tools/qa_shot.gd`（`-- --zp-shot=home|library|library_textbook|lab|lab_select|lab_settings|lab_run|lab_records|lab_circuit|lab_open|lab_parallel|lab_chem|lab_chem_reagents|lab_chem_records|lab_optics|lab_optics_virtual|lab_optics_records|lab_optics_measure|lab_steps|lab_steps_chem|lab_thermal|lab_thermal_melt|lab_thermal_compare`，共 23 张）。
 - **模拟内核接入（v0.2.0）**：`LabPage` 持有 `solver`，运行/暂停/单步按钮驱动；记录页有数据时显示 `LineChart` 折线图与最近 30 条表格，并可导出 CSV 到 `user://exports/`（UTF-8 BOM）。改参数、撤销重做、器材数量变化、重置、打开存档都会 `_stop_sim()` 释放求解器并清除叠加层（D-013）。
 - **电学与端子连线（v0.3.0）**：`LabCanvas` 新增 `wire` 工具与导线层（`wires: [{from_node, from_terminal, to_node, to_terminal}]`，实时读取端点位置绘制、随节点移动自动跟随）；点击一个接线柱再点击另一个发出 `wire_requested`，右键导线发出 `wire_remove_requested`，由 `LabPage` 转为 `ZPHistory` 命令（撤销删除导线时用 `insert_wire` 放回同一字典对象）；未完成连线时 `Esc` 取消。`ApparatusNode` 持有 `terminals`（`terminal_world / hit_terminal / set_terminal_highlight`），子节点 `terminal_layer.gd` 在插画之上绘制接线柱、高亮环与开关「闭合 / 断开」徽标；发光强度来自 overlay 的 `glow` 字段（`set_glow` 绘制径向光晕并提亮插画）。`CircuitSolver` 用改进节点电压法求解，导线/闭合开关/电流表取 0.0001 Ω、电压表取 1 MΩ，`status_text` 为 通路/断路/短路，各器材在 overlay 中输出 readout / warning / glow（D-014 ~ D-016）。
 - **光学板块（v0.5.0）**：新增 `modules/optics/optics_module.gd`（`OpticsModule`，id `optics`、accent `#7C3AED`、分类 `光学元件 / 光具座`；器材 `light_source` 物高 1–8 cm、`convex_lens` 焦距 5–30 cm、`screen`、`optical_bench` 640×128 宽幅光具座；3 个实验：认识光学实验器材 / 探究凸透镜成像的规律 / 测定凸透镜的焦距），在 `AppState` 注册为第 3 个板块。`LabModule` 新增 `supports_preview()`（默认 `reagents` 非空，光学覆写 `true`）；`LabCanvas` 新增 `node_moved(node)` 信号，`LabPage._on_node_moved()` 在拖动过程中实时刷新叠加层（`live_props()` 为真直接 `_apply_overlay()`，否则 `_preview_overlay()`）。`modules/optics/optics_solver.gd`（`OpticsSolver`，`live_props() = true`，`sample_interval = 0.5`）：1 cm = 8 px（光具座 640 px = 80 cm），`_compute()` 按 1/f = 1/u + 1/v 求 v（u < f 为负值虚像，u = f 不成像），m = |v|/u，像高 = m × 物高；u > 2f / u = 2f / f < u < 2f 分别判定缩小 / 等大 / 放大倒立实像，光源错侧与 u < 2 cm 给出警示；`overlay_for()` 在凸透镜节点输出 `rays`（虚线主光轴 + 三条特殊光线；虚像追加反向延长虚线）与 `optics_marks`（F / F′ 圆点、实像倒立箭头 / 虚像正立虚线箭头，`pill_dy = -36` 错开读数胶囊），在光屏节点输出像箭头（|v屏 − v| ≤ 0.35 cm 清晰光晕，否则散焦光斑 + 提示移动位置）；记录 `物距 u / 像距 v / 放大率 m / 像高 h′`，仅在 `_on_start()` 与装置签名变化时追加并累积 u–v 点。`ApparatusNode.ChemLayer` 新增射线 / 像箭头 / 散焦光斑绘制；`LineChart` 泛化为通用 x / y 轴（`series()` 可给 `x_label / x_unit / y_label`，支持负值）；`settings_dialog` 与主页页脚遍历模块注册表；`tools/smoke_optics.tscn` 覆盖公式、五种情形、叠加与实验台集成（D-021 ~ D-024）。
@@ -222,6 +222,7 @@ var experiments: Array[Dictionary]
 | **P4 化学板块** | 器材（试管、烧杯、酒精灯、铁架台…）、反应规则引擎、现象动画（变色、沉淀、气泡）、药品库 | ✅ 已完成（v0.4.0，2026-12-24） |
 | **P5 教学能力** | 步骤自动判定与进度、实验报告导出（HTML + Markdown + SVG 图像）、一键示例演示（15 个实验） | ✅ 首批已完成（v0.6.0，2026-12-24） |
 | **P5 深化 · 报告 2.0** | 实验报告抬头（学校 / 班级 / 姓名）、步骤评分与等级、进度条与评语、打印样式、步骤页评分行、设置弹窗学生信息 | ✅ 已完成（v0.8.0，2026-12-24） |
+| **P5 深化 · 教材同步目录** | 实验库「卡片视图 / 教材目录」切换；`LabModule.chapter_order()` 教材章序；板块 → 章节 → 实验行（`TextbookRow`）分组；筛选联动；`qa_shot` 新增 `library_textbook` | ✅ 已完成（v0.9.0，2026-12-24） |
 | **P5 深化 · P3 继续延伸** | 教材同步目录、步骤评分、账号与云同步；声学、凹透镜 / 平面镜成像、冰熔化 / 水浴加热 | 规划中（下一阶段候选） |
 
 ## 7. 工程约定

@@ -142,6 +142,11 @@ func _build_experiments() -> void:
 
 
 ## 教学能力（P5）· 步骤自动判定：复用运行中的 OpticsSolver，未运行时创建临时求解器按当前装置判定。
+## 教材同步顺序（v0.9.0）：认识器材 → 凸透镜成像规律（焦距测量与规律探究同章）。
+func chapter_order() -> Array:
+	return ["光学 · 入门", "光学 · 透镜及其应用"]
+
+
 func step_checks(experiment: Dictionary, ctx: Dictionary) -> Array:
 	var s: OpticsSolver = null
 	var cand: Variant = ctx.get("solver")

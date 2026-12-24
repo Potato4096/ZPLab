@@ -286,6 +286,11 @@ func _build_experiments() -> void:
 
 
 ## 教学能力（P5）· 步骤自动判定：按当前器材、导线、运行状态与记录项判断。
+## 教材同步顺序（v0.9.0）：先力学（入门 → 弹力）后电学（入门 → 电流与电路 → 欧姆定律）。
+func chapter_order() -> Array:
+	return ["力学 · 入门", "力学 · 弹力与胡克定律", "电学 · 入门", "电学 · 电流与电路", "电学 · 欧姆定律"]
+
+
 func step_checks(experiment: Dictionary, ctx: Dictionary) -> Array:
 	var nodes: Array = ctx.get("nodes", [])
 	var readings: Array = ctx.get("readings", [])

@@ -205,6 +205,11 @@ func _build_experiments() -> void:
 
 
 ## 教学能力（P5）· 步骤自动判定：复用运行中的 ThermalSolver（含会话观察标记），未运行时创建临时求解器。
+## 教材同步顺序（v0.9.0）：认识器材 → 物态变化（沸腾 / 熔化）→ 内能与比热容。
+func chapter_order() -> Array:
+	return ["热学 · 入门", "热学 · 物态变化", "热学 · 内能与比热容"]
+
+
 func step_checks(experiment: Dictionary, ctx: Dictionary) -> Array:
 	var s: ThermalSolver = null
 	var cand: Variant = ctx.get("solver")

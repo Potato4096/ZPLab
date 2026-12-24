@@ -93,3 +93,9 @@ func step_checks(_experiment: Dictionary, _ctx: Dictionary) -> Array:
 ## {"action":"run"}、{"action":"pause"}、{"action":"tab","tab":"steps|records|props"}、{"action":"wait","seconds":0.6}。
 func demo_plan(_experiment: Dictionary) -> Array:
 	return []
+
+
+## 教学目录（v0.9.0）· 教材同步顺序：可覆写，按教学进度返回章节名数组（对应 experiment.chapter）。
+## 未列出的章节按实验声明顺序追加在后；实验库「教材目录」视图据此分章节展示。
+func chapter_order() -> Array:
+	return []

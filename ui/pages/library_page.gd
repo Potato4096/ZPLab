@@ -8,10 +8,13 @@ var _query := ""
 var _module_filter := "all"
 var _difficulty_filter := "全部"
 var _grid: GridContainer
+var _textbook: VBoxContainer
 var _empty: Control
 var _count_label: Label
 var _module_chips: Dictionary = {}
 var _difficulty_chips: Dictionary = {}
+var _view_chips: Dictionary = {}
+var _view := "grid"
 var _search: LineEdit
 
 
@@ -52,6 +55,11 @@ func _build() -> void:
 	_grid.add_theme_constant_override("v_separation", 16)
 	column.add_child(_grid)
 
+	# 教材目录视图（v0.9.0）：按板块 → 章节 → 实验行编排
+	_textbook = UiKit.vbox(18)
+	column.add_child(_textbook)
+	_textbook.visible = false
+
 	_empty = _build_empty()
 	column.add_child(_empty)
 
@@ -73,6 +81,12 @@ func _build_topbar() -> Control:
 	row.add_child(UiKit.icon("library", ZPPalette.AMBER_DARK, 20))
 	row.add_child(UiKit.label("实验库", "H2"))
 	row.add_child(UiKit.spacer())
+
+	# 视图切换：卡片视图 / 教材目录
+	var view_group := ButtonGroup.new()
+	row.add_child(_make_chip("卡片视图", "grid", true, view_group, _view_chips))
+	row.add_child(_make_chip("教材目录", "textbook", false, view_group, _view_chips))
+	row.add_child(UiKit.divider(true))
 
 	_count_label = UiKit.label("", "Caption")
 	row.add_child(_count_label)
@@ -160,8 +174,12 @@ func _on_search_changed(text: String) -> void:
 func _on_chip_pressed(store: Dictionary, value: String) -> void:
 	if store == _module_chips:
 		_module_filter = value
-	else:
+	elif store == _difficulty_chips:
 		_difficulty_filter = value
+	elif store == _view_chips:
+		_view = value
+	else:
+		return
 	_refresh()
 
 
@@ -184,21 +202,117 @@ func _refresh() -> void:
 	for c in _grid.get_children():
 		_grid.remove_child(c)
 		c.queue_free()
+	for c in _textbook.get_children():
+		_textbook.remove_child(c)
+		c.queue_free()
 	var shown := 0
 	var total := 0
+	var grouped: Array = []
 	for m in AppState.get_modules():
+		var hits: Array = []
 		for exp in m.experiments:
 			total += 1
-			if not _matches(m, exp):
-				continue
-			var card := ExperimentCard.new()
-			card.setup(m, exp)
-			card.pressed.connect(_on_experiment_pressed)
-			_grid.add_child(card)
-			shown += 1
-	_grid.visible = shown > 0
+			if _matches(m, exp):
+				hits.append(exp)
+		if not hits.is_empty():
+			grouped.append({"module": m, "experiments": hits})
+	if _view == "textbook":
+		for entry in grouped:
+			_textbook.add_child(_build_module_section(entry["module"], entry["experiments"]))
+			shown += (entry["experiments"] as Array).size()
+		_grid.visible = false
+		_textbook.visible = shown > 0
+	else:
+		for entry in grouped:
+			var m: LabModule = entry["module"]
+			for exp in entry["experiments"]:
+				var card := ExperimentCard.new()
+				card.setup(m, exp)
+				card.pressed.connect(_on_experiment_pressed)
+				_grid.add_child(card)
+				shown += 1
+		_textbook.visible = false
+		_grid.visible = shown > 0
 	_empty.visible = shown == 0
 	_count_label.text = "共 %d 个实验，显示 %d 个" % [total, shown]
+
+
+## 教材目录（v0.9.0）：板块标题 + 按 chapter_order() 编排的章节卡片与实验行。
+func _build_module_section(m: LabModule, exps: Array) -> Control:
+	var section := UiKit.vbox(12)
+	var head := UiKit.hbox(10)
+	section.add_child(head)
+	var bar := ColorRect.new()
+	bar.color = m.accent
+	bar.custom_minimum_size = Vector2(4, 24)
+	bar.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	head.add_child(bar)
+	var icon_tex: TextureRect = TextureRect.new()
+	icon_tex.texture = UiKit.tex(m.icon)
+	icon_tex.modulate = m.accent
+	icon_tex.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	icon_tex.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	icon_tex.custom_minimum_size = Vector2(22, 22)
+	icon_tex.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	head.add_child(icon_tex)
+	head.add_child(UiKit.label(m.name, "H2"))
+	head.add_child(UiKit.badge("%d 个实验" % exps.size(), Color(m.accent, 0.12), m.accent.darkened(0.12)))
+	head.add_child(UiKit.spacer())
+
+	var chapters: Array = _ordered_chapters(m, exps)
+	var order_no := 0
+	var index := 0
+	for ch in chapters:
+		order_no += 1
+		var in_ch: Array = []
+		for e in exps:
+			if str((e as Dictionary).get("chapter", "")) == str(ch):
+				in_ch.append(e)
+		if in_ch.is_empty():
+			continue
+		var card := PanelContainer.new()
+		var sb := ZpTheme.box(ZPPalette.PANEL, ZPPalette.RADIUS_CARD, 18, 14)
+		ZpTheme._border(sb, Color("#E9EEF5"))
+		ZpTheme._shadow(sb, ZPPalette.SHADOW, 8, Vector2(0, 3))
+		card.add_theme_stylebox_override("panel", sb)
+		section.add_child(card)
+		var body := UiKit.vbox(8)
+		card.add_child(body)
+
+		var chead := UiKit.hbox(8)
+		body.add_child(chead)
+		chead.add_child(UiKit.badge("第 %02d 章" % order_no, ZPPalette.PANEL_SOFT, ZPPalette.TEXT_2))
+		var ch_title := UiKit.label(str(ch), "H3")
+		ch_title.add_theme_font_size_override("font_size", 15)
+		chead.add_child(ch_title)
+		chead.add_child(UiKit.spacer())
+		chead.add_child(UiKit.label("%d 个实验" % in_ch.size(), "Caption"))
+
+		for e in in_ch:
+			index += 1
+			var row := TextbookRow.new()
+			row.setup(m, e, index)
+			row.pressed.connect(_on_experiment_pressed)
+			body.add_child(row)
+	return section
+
+
+## 章序：模块 chapter_order() 声明的顺序优先，未列出的章节按实验声明顺序追加。
+func _ordered_chapters(m: LabModule, exps: Array) -> Array:
+	var declared: Array = []
+	for e in exps:
+		var ch := str((e as Dictionary).get("chapter", ""))
+		if ch != "" and not declared.has(ch):
+			declared.append(ch)
+	var out: Array = []
+	for ch in m.chapter_order():
+		var name := str(ch)
+		if declared.has(name) and not out.has(name):
+			out.append(name)
+	for ch in declared:
+		if not out.has(ch):
+			out.append(ch)
+	return out
 
 
 func _on_experiment_pressed(module_id: String, experiment_id: String) -> void:

@@ -20,6 +20,8 @@ func RunIt() -> void:
 			Router.navigate("home")
 		"library":
 			Router.navigate("library")
+		"library_textbook":
+			Router.navigate("library")
 		"lab":
 			Router.navigate("lab", {"module": "physics", "experiment": "intro_mechanics"})
 		"lab_select":
@@ -282,6 +284,11 @@ func RunIt() -> void:
 				tp.set("_right_tab", "records")
 				tp.call("_refresh_panel")
 				await _frames(15)
+	if shot == "library_textbook" and host != null and host.get_child_count() > 0:
+		var libp: Node = host.get_child(0)
+		libp.set("_view", "textbook")
+		libp.call("_refresh")
+		await _frames(10)
 	await _frames(40)
 	await RenderingServer.frame_post_draw
 	var img: Image = get_viewport().get_texture().get_image()

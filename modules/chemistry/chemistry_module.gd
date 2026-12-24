@@ -166,6 +166,11 @@ func _build_experiments() -> void:
 
 
 ## 教学能力（P5）· 步骤自动判定：根据容器内物质状态（含本次会话中出现过的状态）、加热与记录判断。
+## 教材同步顺序（v0.9.0）：酸碱盐知识递进（常见的酸和碱 → 酸碱盐 → 金属材料）。
+func chapter_order() -> Array:
+	return ["化学 · 常见的酸和碱", "化学 · 酸碱盐", "化学 · 金属与金属材料"]
+
+
 func step_checks(experiment: Dictionary, ctx: Dictionary) -> Array:
 	var nodes: Array = ctx.get("nodes", [])
 	var contents := _container_states(nodes)

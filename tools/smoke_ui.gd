@@ -36,6 +36,33 @@ func _ready() -> void:
 	var lib_cards := _count_type(lib, "ExperimentCard")
 	_check(lib_cards >= 6, "实验库卡片数=%d" % lib_cards)
 
+	# 教材目录视图（v0.9.0）：卡片 / 教材切换、按板块与章序分组、实验行可进入
+	lib.call("_on_chip_pressed", lib.get("_view_chips"), "textbook")
+	await get_tree().process_frame
+	await get_tree().process_frame
+	var tb: VBoxContainer = lib.get("_textbook")
+	var rows := _count_type(lib, "TextbookRow")
+	_check(str(lib.get("_view")) == "textbook" and rows == lib_cards, "教材目录视图实验行数=%d 与卡片一致" % rows)
+	_check(tb != null and tb.visible and not (lib.get("_grid") as Control).visible, "教材目录视图隐藏卡片网格并显示分组列表")
+	_check(tb != null and tb.get_child_count() == 4, "教材目录按 4 个板块分组（实际 %d）" % (tb.get_child_count() if tb != null else -1))
+	var phys_ch := _find_label_text(tb, "力学 · 入门") >= 0 and _find_label_text(tb, "力学 · 弹力与胡克定律") >= 0
+	var order_ok := phys_ch and _find_label_text(tb, "力学 · 入门") < _find_label_text(tb, "力学 · 弹力与胡克定律")
+	_check(order_ok, "教材目录按章序排列（力学入门在弹力之前）")
+	_check(tb != null and _find_label_text(tb, "第 01 章") >= 0 and _find_label_text(tb, "电学 · 欧姆定律") > _find_label_text(tb, "电学 · 电流与电路"),
+		"章节编号与物理电学章序（电流与电路 → 欧姆定律）")
+	# 筛选联动：仅物理 + 搜索「沸腾」无结果 → 空状态
+	lib.call("_on_chip_pressed", lib.get("_module_chips"), "thermal")
+	lib.call("_on_chip_pressed", lib.get("_difficulty_chips"), "挑战")
+	await get_tree().process_frame
+	_check(str(lib.get("_view")) == "textbook" and not tb.visible and (lib.get("_empty") as Control).visible, "教材目录下筛选无结果时显示空状态")
+	lib.call("_on_chip_pressed", lib.get("_module_chips"), "all")
+	lib.call("_on_chip_pressed", lib.get("_difficulty_chips"), "全部")
+	await get_tree().process_frame
+	_check(tb.visible and _count_type(lib, "TextbookRow") == rows, "清除筛选后教材目录恢复全部实验行")
+	lib.call("_on_chip_pressed", lib.get("_view_chips"), "grid")
+	await get_tree().process_frame
+	_check((lib.get("_grid") as Control).visible and not tb.visible and _count_type(lib, "ExperimentCard") == lib_cards, "切回卡片视图恢复网格")
+
 	Router.navigate("lab", {"module": "physics", "experiment": "intro_mechanics"})
 	await get_tree().process_frame
 	await get_tree().process_frame
@@ -144,6 +171,23 @@ func _count_type(root: Node, type_name: String) -> int:
 	for c in root.get_children():
 		n += _count_type(c, type_name)
 	return n
+
+
+## 先序遍历查找文本等于 text 的第一个 Label，返回遍历序号（-1 表示未找到）；用于校验章节先后顺序。
+func _find_label_text(root: Node, text: String) -> int:
+	var counter := [0]
+	return _find_label_walk(root, text, counter)
+
+
+func _find_label_walk(root: Node, text: String, counter: Array) -> int:
+	if root is Label and (root as Label).text == text:
+		return int(counter[0])
+	counter[0] = int(counter[0]) + 1
+	for c in root.get_children():
+		var r := _find_label_walk(c, text, counter)
+		if r >= 0:
+			return r
+	return -1
 
 
 func _finish() -> void:
