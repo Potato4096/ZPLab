@@ -120,7 +120,8 @@ static func margins(child: Control, left: int = 0, top: int = 0, right: int = 0,
 	m.add_theme_constant_override("margin_top", top)
 	m.add_theme_constant_override("margin_right", right)
 	m.add_theme_constant_override("margin_bottom", bottom)
-	m.add_child(child)
+	if child != null:
+		m.add_child(child)
 	return m
 
 

@@ -18,6 +18,15 @@ static func build() -> Theme:
 	return t
 
 
+static var _font_cache: Dictionary = {}
+
+
+static func cached_font(weight: int = 400) -> Font:
+	if not _font_cache.has(weight):
+		_font_cache[weight] = _font(weight)
+	return _font_cache[weight]
+
+
 static func _font(weight: int) -> SystemFont:
 	var f := SystemFont.new()
 	f.font_names = PackedStringArray([

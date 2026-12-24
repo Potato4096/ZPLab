@@ -1,0 +1,446 @@
+class_name LabCanvas
+extends Control
+## 实验台画布：网格 / 缩放平移 / 选择 / 拖动吸附 / 接收器材卡片拖放 / 序列化。
+
+signal selection_changed(node)
+signal apparatus_count_changed(count: int)
+signal zoom_changed(zoom: float)
+signal drag_finished(node, from_pos: Vector2, to_pos: Vector2)
+signal apparatus_dropped(def_id: String, world_pos: Vector2)
+
+const MIN_ZOOM := 0.4
+const MAX_ZOOM := 2.2
+const GRID_MINOR := 32.0
+const GRID_MAJOR := 160.0
+const SNAP_STEP := 8.0
+
+var module: LabModule
+var world: Node2D
+var tool := "select" # select | pan
+var grid_visible := true
+var snap_enabled := true
+
+var _zoom := 1.0
+var _pan := Vector2.ZERO
+var _selected: ApparatusNode
+var _dragging_node: ApparatusNode
+var _drag_offset := Vector2.ZERO
+var _drag_start := Vector2.ZERO
+var _drag_moved := false
+var _panning := false
+var _pan_last := Vector2.ZERO
+
+
+func _ready() -> void:
+	mouse_filter = Control.MOUSE_FILTER_STOP
+	clip_contents = true
+	world = Node2D.new()
+	world.name = "World"
+	add_child(world)
+	world.position = size * 0.5
+	resized.connect(_on_resized)
+	set_process_input(true)
+
+
+func _on_resized() -> void:
+	_update_transform()
+	queue_redraw()
+
+
+func _update_transform() -> void:
+	if world != null:
+		world.position = size * 0.5 + _pan
+		world.scale = Vector2(_zoom, _zoom)
+
+
+func screen_to_world(screen_pos: Vector2) -> Vector2:
+	return (screen_pos - world.position) / _zoom
+
+
+func world_to_screen(world_pos: Vector2) -> Vector2:
+	return world_pos * _zoom + world.position
+
+
+func snap(value: Vector2) -> Vector2:
+	if not snap_enabled:
+		return value
+	return Vector2(roundf(value.x / SNAP_STEP) * SNAP_STEP, roundf(value.y / SNAP_STEP) * SNAP_STEP)
+
+
+func _gui_input(event: InputEvent) -> void:
+	if event is InputEventMouseButton:
+		_handle_mouse_button(event)
+	elif event is InputEventMouseMotion:
+		_handle_mouse_motion(event)
+
+
+func _handle_mouse_button(event: InputEventMouseButton) -> void:
+	var p := event.position
+	if event.button_index == MOUSE_BUTTON_WHEEL_UP or event.button_index == MOUSE_BUTTON_WHEEL_DOWN:
+		if event.pressed:
+			var factor := 1.1 if event.button_index == MOUSE_BUTTON_WHEEL_UP else 1.0 / 1.1
+			zoom_at(p, _zoom * factor)
+			accept_event()
+		return
+	if event.button_index == MOUSE_BUTTON_MIDDLE:
+		_panning = event.pressed
+		_pan_last = p
+		mouse_default_cursor_shape = Control.CURSOR_DRAG if _panning else Control.CURSOR_ARROW
+		accept_event()
+		return
+	if event.button_index == MOUSE_BUTTON_LEFT:
+		if event.pressed:
+			if tool == "pan":
+				_panning = true
+				_pan_last = p
+				mouse_default_cursor_shape = Control.CURSOR_DRAG
+				accept_event()
+				return
+			var wp := screen_to_world(p)
+			var hit := _node_at(wp)
+			if hit != null:
+				_select(hit)
+				_dragging_node = hit
+				_drag_start = hit.position
+				_drag_offset = wp - hit.position
+				_drag_moved = false
+				raise_node(hit)
+			else:
+				_select(null)
+			accept_event()
+		else:
+			if _panning and tool == "pan":
+				_panning = false
+				mouse_default_cursor_shape = Control.CURSOR_ARROW
+				accept_event()
+				return
+			if _dragging_node != null:
+				var node := _dragging_node
+				_dragging_node = null
+				if _drag_moved and node.position != _drag_start:
+					drag_finished.emit(node, _drag_start, node.position)
+				accept_event()
+
+
+func _handle_mouse_motion(event: InputEventMouseMotion) -> void:
+	if _panning:
+		_pan += event.position - _pan_last
+		_pan_last = event.position
+		_update_transform()
+		queue_redraw()
+		return
+	if _dragging_node != null and is_instance_valid(_dragging_node):
+		var wp := screen_to_world(event.position)
+		var target := snap(wp - _drag_offset)
+		if target != _dragging_node.position:
+			_dragging_node.position = target
+			if not _drag_moved and target != _drag_start:
+				_drag_moved = true
+
+
+func zoom_at(screen_pos: Vector2, new_zoom: float) -> void:
+	var z := clampf(new_zoom, MIN_ZOOM, MAX_ZOOM)
+	if is_equal_approx(z, _zoom):
+		return
+	var anchor := screen_to_world(screen_pos)
+	_zoom = z
+	# 保持指针下的世界点不动
+	_pan = screen_pos - size * 0.5 - anchor * _zoom
+	_update_transform()
+	queue_redraw()
+	zoom_changed.emit(_zoom)
+
+
+func zoom_in() -> void:
+	zoom_at(size * 0.5, _zoom * 1.15)
+
+
+func zoom_out() -> void:
+	zoom_at(size * 0.5, _zoom / 1.15)
+
+
+func reset_view() -> void:
+	_zoom = 1.0
+	_pan = Vector2.ZERO
+	_update_transform()
+	queue_redraw()
+	zoom_changed.emit(_zoom)
+
+
+func fit_view() -> void:
+	var nodes := get_nodes()
+	if nodes.is_empty():
+		reset_view()
+		return
+	var min_p := Vector2(INF, INF)
+	var max_p := Vector2(-INF, -INF)
+	for n in nodes:
+		min_p = min_p.min(n.position - n.size * 0.5)
+		max_p = max_p.max(n.position + n.size * 0.5)
+	var content := max_p - min_p + Vector2(120, 140)
+	var z := clampf(min(size.x / max(content.x, 1.0), size.y / max(content.y, 1.0)), MIN_ZOOM, MAX_ZOOM)
+	_zoom = z
+	var center := (min_p + max_p) * 0.5
+	_pan = -center * _zoom
+	_update_transform()
+	queue_redraw()
+	zoom_changed.emit(_zoom)
+
+
+func get_zoom() -> float:
+	return _zoom
+
+
+func set_grid_visible(v: bool) -> void:
+	grid_visible = v
+	queue_redraw()
+
+
+func set_snap_enabled(v: bool) -> void:
+	snap_enabled = v
+
+
+func set_tool(t: String) -> void:
+	tool = t
+	mouse_default_cursor_shape = Control.CURSOR_DRAG if t == "pan" else Control.CURSOR_ARROW
+
+
+# --------------------------------------------------------------------------
+# 器材节点管理
+# --------------------------------------------------------------------------
+func get_nodes() -> Array[ApparatusNode]:
+	var out: Array[ApparatusNode] = []
+	if world == null:
+		return out
+	for c in world.get_children():
+		if c is ApparatusNode:
+			out.append(c)
+	return out
+
+
+func get_selected() -> ApparatusNode:
+	return _selected
+
+
+func make_node(def_id: String, pos: Vector2, props: Dictionary = {}) -> ApparatusNode:
+	var def: Dictionary = {}
+	if module != null:
+		def = module.find_apparatus(def_id)
+	if def.is_empty():
+		return null
+	var node := ApparatusNode.new()
+	node.setup(def, props)
+	node.position = snap(pos)
+	return node
+
+
+func attach_node(node: ApparatusNode) -> void:
+	if node == null:
+		return
+	if node.get_parent() != world:
+		world.add_child(node)
+	node.play_pop_in()
+	queue_redraw()
+	apparatus_count_changed.emit(get_nodes().size())
+
+
+func detach_node(node: ApparatusNode) -> void:
+	if node == null or not is_instance_valid(node):
+		return
+	if node.get_parent() == world:
+		world.remove_child(node)
+	if _selected == node:
+		_select(null)
+	queue_redraw()
+	apparatus_count_changed.emit(get_nodes().size())
+
+
+func add_apparatus(def_id: String, pos: Vector2, props: Dictionary = {}) -> ApparatusNode:
+	var node := make_node(def_id, pos, props)
+	if node == null:
+		return null
+	attach_node(node)
+	return node
+
+
+func remove_node(node: ApparatusNode) -> void:
+	if node == null or not is_instance_valid(node):
+		return
+	detach_node(node)
+	node.queue_free()
+
+
+func move_node_to(node: ApparatusNode, pos: Vector2) -> void:
+	if node == null or not is_instance_valid(node):
+		return
+	node.position = pos
+	queue_redraw()
+
+
+func duplicate_node(node: ApparatusNode) -> ApparatusNode:
+	if node == null or module == null:
+		return null
+	var def: Dictionary = module.find_apparatus(node.def_id)
+	if def.is_empty():
+		return null
+	var copy := ApparatusNode.new()
+	copy.setup(def, node.props.duplicate())
+	copy.position = snap(node.position + Vector2(32, 32))
+	return copy
+
+
+func raise_node(node: ApparatusNode) -> void:
+	if node == null or node.get_parent() != world:
+		return
+	world.move_child(node, world.get_child_count() - 1)
+
+
+func select_node(node: ApparatusNode) -> void:
+	_select(node)
+
+
+func _select(node: ApparatusNode) -> void:
+	if _selected == node:
+		return
+	if _selected != null and is_instance_valid(_selected):
+		_selected.set_selected(false)
+	_selected = node
+	if _selected != null:
+		_selected.set_selected(true)
+	selection_changed.emit(_selected)
+	queue_redraw()
+
+
+func _node_at(world_pos: Vector2) -> ApparatusNode:
+	var nodes := get_nodes()
+	for i in range(nodes.size() - 1, -1, -1):
+		if nodes[i].hit_test(world_pos):
+			return nodes[i]
+	return null
+
+
+func serialize() -> Array:
+	var out: Array = []
+	for n in get_nodes():
+		out.append(n.serialize())
+	return out
+
+
+func clear() -> void:
+	_select(null)
+	for n in get_nodes():
+		world.remove_child(n)
+		n.queue_free()
+	queue_redraw()
+	apparatus_count_changed.emit(0)
+
+
+func restore(snapshot: Array) -> void:
+	clear()
+	if module == null:
+		return
+	for item in snapshot:
+		if not (item is Dictionary):
+			continue
+		var raw_pos: Variant = item.get("pos", Vector2.ZERO)
+		var pos := Vector2.ZERO
+		if raw_pos is Vector2:
+			pos = raw_pos
+		elif raw_pos is Array and (raw_pos as Array).size() >= 2:
+			var pos_arr: Array = raw_pos
+			pos = Vector2(float(pos_arr[0]), float(pos_arr[1]))
+		var props: Dictionary = item.get("props", {})
+		add_apparatus(str(item.get("def", "")), pos, props)
+	_select(null)
+	apparatus_count_changed.emit(get_nodes().size())
+
+
+# --------------------------------------------------------------------------
+# 拖放接收（来自左侧器材卡片）
+# --------------------------------------------------------------------------
+func _can_drop_data(at_position: Vector2, data: Variant) -> bool:
+	return data is Dictionary and str(data.get("kind", "")) == "apparatus_def"
+
+
+func _drop_data(at_position: Vector2, data: Variant) -> void:
+	if not _can_drop_data(at_position, data):
+		return
+	apparatus_dropped.emit(str(data.get("id", "")), screen_to_world(at_position))
+
+
+# --------------------------------------------------------------------------
+# 自绘：画布底色、网格、空状态提示
+# --------------------------------------------------------------------------
+func _draw() -> void:
+	var sb := StyleBoxFlat.new()
+	sb.bg_color = ZPPalette.CANVAS_BG
+	sb.border_color = ZPPalette.BORDER_STRONG
+	sb.set_border_width_all(1)
+	sb.set_corner_radius_all(ZPPalette.RADIUS_CANVAS)
+	sb.anti_aliasing = true
+	draw_style_box(sb, Rect2(Vector2.ZERO, size))
+
+	if grid_visible:
+		_draw_grid()
+
+	if world != null and get_nodes().is_empty() and not _is_dragging_type():
+		_draw_empty_state()
+
+
+func _is_dragging_type() -> bool:
+	return _dragging_node != null
+
+
+func _draw_grid() -> void:
+	if world == null:
+		return
+	var m := 2.0
+	var ox := world.position.x
+	var oy := world.position.y
+	var minor_step := GRID_MINOR * _zoom
+	var major_step := GRID_MAJOR * _zoom
+	var major_every := int(GRID_MAJOR / GRID_MINOR)
+	if minor_step >= 12.0:
+		var x := ox + floorf((m - ox) / minor_step) * minor_step
+		while x < size.x - m:
+			if x > m and int(roundf((x - ox) / minor_step)) % major_every != 0:
+				draw_line(Vector2(x, m), Vector2(x, size.y - m), ZPPalette.GRID_MINOR, 1.0)
+			x += minor_step
+		var y := oy + floorf((m - oy) / minor_step) * minor_step
+		while y < size.y - m:
+			if y > m and int(roundf((y - oy) / minor_step)) % major_every != 0:
+				draw_line(Vector2(m, y), Vector2(size.x - m, y), ZPPalette.GRID_MINOR, 1.0)
+			y += minor_step
+	if major_step >= 16.0:
+		var mx := ox + floorf((m - ox) / major_step) * major_step
+		while mx < size.x - m:
+			if mx > m:
+				draw_line(Vector2(mx, m), Vector2(mx, size.y - m), ZPPalette.GRID_MAJOR, 1.0)
+			mx += major_step
+		var my := oy + floorf((m - oy) / major_step) * major_step
+		while my < size.y - m:
+			if my > m:
+				draw_line(Vector2(m, my), Vector2(size.x - m, my), ZPPalette.GRID_MAJOR, 1.0)
+			my += major_step
+
+
+func _draw_empty_state() -> void:
+	var w := 330.0
+	var h := 118.0
+	var rect := Rect2(Vector2((size.x - w) * 0.5, (size.y - h) * 0.5), Vector2(w, h))
+	var sb := StyleBoxFlat.new()
+	sb.bg_color = Color(1, 1, 1, 0.88)
+	sb.border_color = ZPPalette.BORDER_STRONG
+	sb.set_border_width_all(1)
+	sb.set_corner_radius_all(16)
+	sb.anti_aliasing = true
+	draw_style_box(sb, rect)
+
+	var font_b := ZpTheme.cached_font(600)
+	var font_r := ZpTheme.cached_font(400)
+	var t1 := "从左侧拖入器材开始实验"
+	var w1 := font_b.get_string_size(t1, HORIZONTAL_ALIGNMENT_LEFT, -1, 15).x
+	draw_string(font_b, Vector2(rect.position.x + (w - w1) * 0.5, rect.position.y + 50), t1, HORIZONTAL_ALIGNMENT_LEFT, -1, 15, ZPPalette.TEXT_2)
+	var t2 := "也可以直接点击器材卡片添加"
+	var w2 := font_r.get_string_size(t2, HORIZONTAL_ALIGNMENT_LEFT, -1, 12).x
+	draw_string(font_r, Vector2(rect.position.x + (w - w2) * 0.5, rect.position.y + 76), t2, HORIZONTAL_ALIGNMENT_LEFT, -1, 12, ZPPalette.TEXT_3)
