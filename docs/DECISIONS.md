@@ -503,3 +503,16 @@
   - 单步 `_step_once()` 先暂停再推进 0.05 s；一键演示开始时先 `_pause_realtime()` 停稳在初始画面，之后完全由演示脚本里的 `run / pause` 动作通过 `_ensure_running()` / `_pause_realtime()` 接管。
 - **理由**：实时运算的关键是「区分运行开关与参数变更」——旧代码用 `_stop_sim()` 同时处理两者，导致任何改动都退回「就绪」态。拆分为幂等 `_ensure_running()` 与 `_pause_realtime()` 后，外部重复触发启动不会误暂停，参数变动也能保持运行状态。电路是静态求解，覆写 `refresh_live()` 原地重算可以避免拨动开关时读数被清空重计。
 - **影响**：更新 `smoke_ui / sim / circuit / chem / optics / teach / thermal` 中依赖手动 `_toggle_run` 启动和「改参数停止并释放求解器」的断言；`qa_shot` 全部 `_toggle_run` 调用改为 `_ensure_running`（原先把已自动运行的实验台暂停了）。`LabPage._stop_sim()` 保留为兼容方法（置 `_running=false` 并释放求解器，不会被自动重启）。重拍 5 张实验台截图确认「实时运行中」与实时数据曲线正常。
+
+
+## D-069 内置开源中文字体与 Web 网页版导出（v0.20.1）
+- **背景**：用户要求「导出 web 看一看效果，桌面上创建一个新文件夹存放」。首次导出到 `/path/to/ZPLab-Web/` 后，浏览器里全部中文变成方框（带十六进制字形编码的缺字框）：原因是主题用的是 `SystemFont`（微软雅黑 / 苹方 / 文泉驿系统字体栈），浏览器沙箱内没有 Windows 系统字体。同时原 Noto 字体不含化学下标 `₀-₉` 与部分图标字符（`✦ ✕ ⚙ ▸ ▾`）。
+- **决定**：
+  - 主题 `ui/theme/zp_theme.gd` 的 `_font(weight)` 改为构建 `FontVariation`：`base_font` 为打包的 `assets/fonts/NotoSansSC-VF.ttf`（Noto Sans SC Variable，SIL Open Font License 1.1，Copyright Adobe），通过 `variation_opentype = {TextServer.name_to_tag("wght"): weight}` 驱动 400 / 600 / 700 字重；`fallbacks = [_fallback_font]` 指向打包的 `assets/fonts/DejaVuSans.ttf`（补充化学下标与符号字形），DejaVu `allow_system_fallback = true`。字体与两份许可文本（`LICENSE-NotoSansSC-OFL.txt`、`LICENSE-DejaVu.txt`）都随仓库提交并在 `docs/ASSETS.md` 登记。
+  - `export_presets.cfg` 配置 `Web` 预设（不入库，见 `.gitignore` 外的工作区配置约定），关闭线程支持（`variant/thread_support=false`），`export_path` 指向 `../ZPLab-Web/index.html`。导出目录放一键预览脚本 `start_preview.bat`（`python -m http.server 8080` 并打开浏览器）。
+- **理由**：Web 沙箱与跨平台桌面都不能保证微软雅黑存在；自带 SIL OFL 1.1 字体 + 回退字体一次解决 Web 中文方框、下标/符号缺字与跨平台字形不一致三个问题。关闭 Web 线程支持可免去部署方的跨域隔离响应头配置，学校机房 / 普通静态空间直接可用。
+- **踩坑与 Web 验证经验**：
+  - 浏览器复用 `--user-data-dir` 时曾把此前中断下载的残缺 `index.wasm` 缓存住，后续请求拿到 `304 Not Modified` 直接加载坏文件报 `CompileError: section was shorter than expected`；验证脚本必须每次使用全新 profile 目录并 `Network.setCacheDisabled(true)`。
+  - CDP 目标列表里 `type == "page"` 的第一个可能是 Edge 自动打开的 `edge://sync-confirmation-dialog/` 标签页，必须按 `url` 过滤游戏地址（或监听并关闭同步弹窗），否则脚本会连到错误页面。
+  - 无头 Edge 使用 SwiftShader 软渲染（`--use-angle=swiftshader`）时，进入实验台偶发 WebGL 上下文丢失与 `object does not belong to this context` 刷屏；改用硬件 ANGLE D3D11（`--use-gl=angle --use-angle=d3d11`）后零报错、`webglcontextlost` 未触发。
+- **影响**：`APP_VERSION = "0.20.1"`；`index.pck` 约 16.5 MB（内嵌 17.7 MB TTF 源经压缩后打包）；9 个冒烟 OK、`check_text.py OK`；桌面 `home / lab` 与 Edge Web 端首页、实验台实时运算（小车速度连续变化）截图目检全部通过。

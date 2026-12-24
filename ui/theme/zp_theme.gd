@@ -27,15 +27,24 @@ static func cached_font(weight: int = 400) -> Font:
 	return _font_cache[weight]
 
 
-static func _font(weight: int) -> SystemFont:
-	var f := SystemFont.new()
-	f.font_names = PackedStringArray([
-		"Microsoft YaHei UI", "Microsoft YaHei", "PingFang SC",
-		"Noto Sans CJK SC", "WenQuanYi Micro Hei", "sans-serif",
-	])
-	f.font_weight = weight
-	f.allow_system_fallback = true
-	return f
+static var _base_font: FontFile = null
+static var _fallback_font: FontFile = null
+
+
+## 内置开源中文字体（Noto Sans SC 可变字重，SIL OFL 1.1）+ DejaVu Sans 符号回退（v0.20.1）：
+## 替代原先的 SystemFont（Windows 雅黑），使 Web 导出与无雅黑环境也能正常显示中文、化学下标与符号。
+static func _font(weight: int) -> FontVariation:
+	if _base_font == null:
+		_base_font = load("res://assets/fonts/NotoSansSC-VF.ttf") as FontFile
+	if _fallback_font == null:
+		_fallback_font = load("res://assets/fonts/DejaVuSans.ttf") as FontFile
+		_fallback_font.allow_system_fallback = true
+	var fv := FontVariation.new()
+	fv.base_font = _base_font
+	var ts := TextServerManager.get_primary_interface()
+	fv.variation_opentype = {ts.name_to_tag("wght"): float(weight)}
+	fv.fallbacks = [_fallback_font]
+	return fv
 
 
 static func box(bg: Color, radius: int = 10, pad_x: int = 0, pad_y: int = 0) -> StyleBoxFlat:

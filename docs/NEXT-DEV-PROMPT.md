@@ -2,18 +2,18 @@
 
 > 用法：把下面代码块整段复制给接手的 AI 编程助手（新对话 / 新工具 / 新模型均可），并把最后一行 `<本次任务>` 改成你的目标。
 > 配套阅读：`docs/HANDOFF.md`（交接总纲，含接口速查与常见任务操作手册）。
-> 最后更新：2026-12-24 20:55 ｜ 对应版本：v0.20.0
+> 最后更新：2026-12-24 21:10 ｜ 对应版本：v0.20.1
 
 ```text
 你是「扎啤实验室 ZPLab」的接手开发者。项目在 /path/to/ZPLab，Godot 4.8（GDScript，GL Compatibility），
-是一个对标 NOBOOK 的中学物理 / 化学 2D 虚拟仿真实验教学平台，目前 v0.20.0：5 个板块（物理 / 化学 / 光学 / 热学 / 声学）、
+是一个对标 NOBOOK 的中学物理 / 化学 2D 虚拟仿真实验教学平台，目前 v0.20.1：5 个板块（物理 / 化学 / 光学 / 热学 / 声学）、
 28 个实验、40 个器材定义，架构为「通用层 app/core/lab/ui + 学科模块 modules/<id>」，全部素材自绘 SVG。
 
 开工前先读（按顺序）：
 1. docs/HANDOFF.md（交接总纲：现状、接口、常见任务操作、避坑、下一步）
 2. docs/REPORT-2026-12-24.md（当日全貌与后续建议）
 3. docs/ARCHITECTURE.md 与 docs/wiki/模块开发指南.md（架构与扩展方式）
-4. .workbuddy/memory/STATE.md 与 docs/DECISIONS.md 最后几条（D-057~D-060）
+4. .workbuddy/memory/STATE.md 与 docs/DECISIONS.md 最后几条（D-057~D-069）
 
 工作约定（必须遵守）：
 - 每个任务完成后立即 git commit（feat/fix/docs/chore(scope): 描述），代码与文档同一个提交；不 amend、不 force push。

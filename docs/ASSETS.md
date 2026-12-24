@@ -22,15 +22,18 @@
 > v0.6.0（P5 教学能力）未新增图片 / 字体等素材：实验报告 HTML 的样式与 SVG 折线图由 `core/report_writer.gd` 运行时生成，图标复用既有 `book / sparkles / download` 等自绘图标。
 > v0.7.0（热学板块）自绘新增 1 个图标 `assets/icons/heat.svg`（45 个线性图标 + 2 个滑块手柄 = 47）与 1 件器材插画 `assets/apparatus/heater.svg`（共 19 件器材），均由 `tools/gen_svg_assets.py` 生成并 `--import`；热学温度–时间多曲线图由 `LineChart` 与 `ZPReport.chart_svg` 运行时绘制，无新增位图或字体。
 
-## 字体
+## 字体（v0.20.1 起内置开源字体，替代系统字体栈）
 
-- 不打包字体文件。主题使用系统字体栈（`SystemFont`）：`Microsoft YaHei UI` → `Microsoft YaHei` → `PingFang SC` → `Noto Sans CJK SC` → `WenQuanYi Micro Hei`，随操作系统授权使用。
+- 主字体：`assets/fonts/NotoSansSC-VF.ttf`（Noto Sans SC Variable，含 `wght` 字重轴，主题用 `FontVariation.variation_opentype` 驱动 400 / 600 / 700）。许可文件 `assets/fonts/LICENSE-NotoSansSC-OFL.txt`。
+- 回退字体：`assets/fonts/DejaVuSans.ttf`（补化学下标 `₀-₉` 与 `✦ ✕ ⚙` 等符号字形）。许可文件 `assets/fonts/LICENSE-DejaVu.txt`。
+- 主题代码：`ui/theme/zp_theme.gd` 的 `_font(weight)` 返回 `FontVariation`（base + DejaVu fallback），不再使用 `SystemFont`。
 
 ## 外部素材
 
 | 文件 | 来源 URL | 作者 | 许可 | 用途 |
 | --- | --- | --- | --- | --- |
-| （暂无，后续补充） | | | | |
+| `assets/fonts/NotoSansSC-VF.ttf` | Google / Adobe Noto CJK（SIL OFL 1.1）；本次取自 Windows 系统字体文件 `C:/Windows/Fonts/NotoSansSC-VF.ttf`（与 Noto CJK 开源包同源，官方发布页 https://github.com/notofonts/noto-cjk/tree/main/Sans ） | Adobe / Google（Copyright 2014-2021 Adobe, Reserved Font Name 'Source'） | SIL Open Font License 1.1（见 `LICENSE-NotoSansSC-OFL.txt`） | 全局界面与画布中文主字体（含 Web 导出） |
+| `assets/fonts/DejaVuSans.ttf` | https://github.com/dejavu-fonts/dejavu-fonts （v2.37.3，npm 镜像 `dejavu-fonts-ttf`） | DejaVu 贡献者（基于 Bitstream Vera 扩展） | Bitstream Vera / DejaVu Fonts License（自由再分发许可，见 `LICENSE-DejaVu.txt`） | 化学下标与特殊符号回退字体（含 Web 导出） |
 
 ## 约定
 
@@ -40,6 +43,7 @@
 
 ## 更新备注
 
+- v0.20.1（2026-12-24）：首次引入外部字体素材（SIL OFL 1.1 的 Noto Sans SC 可变字体 + DejaVu Sans 回退），替代原系统 `SystemFont` 字体栈，使 Web 导出与无雅黑环境中文正常显示，并补齐化学下标与符号字形；许可全文已放入 `assets/fonts/` 并随仓库分发。
 - v0.20.0（2026-12-24）：实验台实时运行为纯交互与求解器调度逻辑改动，复用现有 `play / pause / chevron_right` 图标与顶栏按钮样式，未新增或修改任何 SVG、位图与字体；器材插画仍为 33 件。
 - v0.19.0（2026-12-24）：P5 深化（报告分页与实验日期 / 上次实验徽标 / 一键继续 / 按板块统计）为纯数据与界面逻辑改动，复用现有 `play / star / clock / chevron_right` 等图标与报告内联 CSS，未新增或修改任何 SVG、位图与字体；器材插画仍为 33 件。
 - v0.18.0（2026-12-24）：化学引擎对象化与 2 个新实验纯粹为数据 / 规则与界面逻辑改动（稀硫酸 / 锌粒 / 碳酸钠溶液色样由对象属性给出，H₂ 气泡与读数胶囊沿用 `ChemLayer` 气泡 / `_draw_pill` 运行时绘制），未新增或修改任何 SVG、位图与字体；器材插画仍为 33 件。
