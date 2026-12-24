@@ -88,6 +88,31 @@ class ChemLayer extends Node2D:
 				draw_string_outline(font, lp, label, HORIZONTAL_ALIGNMENT_LEFT, -1, 11, 3, Color(1, 1, 1, 0.92))
 				draw_string(font, lp, label, HORIZONTAL_ALIGNMENT_LEFT, -1, 11, col)
 			return
+		if kind == "arc":
+			var ac := Vector2(float(m.get("x", 0.0)), float(m.get("y", 0.0)))
+			var ar := float(m.get("r", 40.0))
+			var a0 := float(m.get("a0", 0.0))
+			var a1 := float(m.get("a1", 1.0))
+			draw_arc(ac, ar, a0, a1, 28, col, float(m.get("width", 2.0)), true)
+			var alabel := str(m.get("label", ""))
+			if alabel != "":
+				var afont := ZpTheme.cached_font(700)
+				var am := (a0 + a1) * 0.5
+				var asz := afont.get_string_size(alabel, HORIZONTAL_ALIGNMENT_LEFT, -1, 12)
+				var ap := ac + Vector2(cos(am), sin(am)) * (ar + 15.0) + Vector2(-asz.x * 0.5, 4.0)
+				draw_string_outline(afont, ap, alabel, HORIZONTAL_ALIGNMENT_LEFT, -1, 12, 3, Color(1, 1, 1, 0.92))
+				draw_string(afont, ap, alabel, HORIZONTAL_ALIGNMENT_LEFT, -1, 12, col)
+			return
+		if kind == "text":
+			var tpos := Vector2(float(m.get("x", 0.0)), float(m.get("y", 0.0)))
+			var tstr := str(m.get("text", ""))
+			var tsize := int(m.get("size", 12))
+			var tfont := ZpTheme.cached_font(700)
+			if str(m.get("align", "left")) == "center":
+				tpos.x -= tfont.get_string_size(tstr, HORIZONTAL_ALIGNMENT_LEFT, -1, tsize).x * 0.5
+			draw_string_outline(tfont, tpos, tstr, HORIZONTAL_ALIGNMENT_LEFT, -1, tsize, 3, Color(1, 1, 1, 0.92))
+			draw_string(tfont, tpos, tstr, HORIZONTAL_ALIGNMENT_LEFT, -1, tsize, col)
+			return
 		var x := float(m.get("x", 0.0))
 		var base := Vector2(x, float(m.get("y", 0.0)))
 		var h := float(m.get("h", -40.0))

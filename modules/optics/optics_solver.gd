@@ -1,6 +1,6 @@
 class_name OpticsSolver
 extends LabSolver
-## 物理 · 光学求解器（v0.5.0 凸透镜；v0.14.0 光学二期：凹透镜 + 平面镜）。
+## 物理 · 光学求解器（v0.5.0 凸透镜；v0.14.0 光学二期：凹透镜 + 平面镜；v0.16.0 光学三期：光的反射定律 + 光路可逆）。
 ## - 薄透镜成像公式 1/f = 1/u + 1/v（u 物距、v 像距，单位 cm；u < f 时 v < 0 为同侧虚像，u = f 不成像）；
 ## - 放大率 m = |v| / u，像高 = m × 物高；u > 2f 倒立缩小实像、u = 2f 倒立等大实像、
 ##   f < u < 2f 倒立放大实像、u < f 正立放大虚像；
@@ -39,6 +39,16 @@ var _saw_at_focus := false
 var _saw_virtual := false
 var _saw_sharp := false
 var _saw_equal := false
+# 光学三期（v0.16.0）光的反射定律：激光笔（入射角 / 光路可逆）+ 量角器 + 平面镜
+const REFL_LEN := 176.0
+const REFL_NORMAL_LEN := 150.0
+const COL_INCIDENT := Color("#F59E0B")
+const COL_REFLECT := Color("#7C3AED")
+const COL_NORMAL := Color("#64748B")
+var _laser: ApparatusNode
+var _protractor: ApparatusNode
+var _angle_points: Array = []
+var _saw_reverse := false
 
 
 func _init() -> void:
@@ -57,6 +67,10 @@ func _on_reset() -> void:
 	_saw_virtual = false
 	_saw_sharp = false
 	_saw_equal = false
+	_laser = null
+	_protractor = null
+	_angle_points = []
+	_saw_reverse = false
 
 
 func _on_start() -> void:
@@ -64,6 +78,8 @@ func _on_start() -> void:
 	_saw_virtual = false
 	_saw_sharp = false
 	_saw_equal = false
+	_angle_points = []
+	_saw_reverse = false
 	_last_sig = ""
 	_points = []
 	_record_if_changed(true)
@@ -74,11 +90,16 @@ func live_props() -> bool:
 
 
 func start_message() -> String:
+	_find_nodes()
+	if _laser != null:
+		return "运行中：调节入射角，自动记录 i、r"
 	return "运行中：移动光源 / 光屏或调节焦距，自动记录 u、v、m"
 
 
 func _find_nodes() -> void:
-	if _source != null and (_lens != null or _mirror != null) and _screen != null:
+	if _laser != null and _mirror != null and _protractor != null:
+		return
+	if _source != null and (_lens != null or _mirror != null) and _screen != null and _laser != null:
 		return
 	for n in nodes:
 		if not (n is ApparatusNode):
@@ -101,6 +122,12 @@ func _find_nodes() -> void:
 			"screen":
 				if _screen == null:
 					_screen = n
+			"laser_pen":
+				if _laser == null:
+					_laser = n
+			"protractor":
+				if _protractor == null:
+					_protractor = n
 
 
 func _step(_dt: float) -> void:
@@ -113,6 +140,9 @@ func _sample() -> void:
 
 func _record_if_changed(force: bool) -> void:
 	_find_nodes()
+	if _laser != null:
+		_record_reflection(force)
+		return
 	var g := _compute()
 	var sig := "%s|%.2f|%.2f|%.2f|%.2f|%s" % [
 		str(g.get("state", "")), float(g.get("u", 0.0)), float(g.get("v", 0.0)),
@@ -143,6 +173,18 @@ func _record_if_changed(force: bool) -> void:
 
 
 func series() -> Dictionary:
+	if _laser != null:
+		if _angle_points.size() < 2:
+			return {}
+		return {
+			"title": "入射角–反射角图像（反射角随入射角变化）",
+			"unit": "°",
+			"points": _angle_points.duplicate(),
+			"color": Color("#F59E0B"),
+			"x_label": "i",
+			"x_unit": "°",
+			"y_label": "r",
+		}
 	if _points.size() < 2:
 		return {}
 	return {
@@ -159,6 +201,8 @@ func series() -> Dictionary:
 ## 计算当前成像状态。
 func _compute() -> Dictionary:
 	_find_nodes()
+	if _laser != null:
+		return _compute_reflection()
 	if _mirror != null:
 		return _compute_mirror()
 	if _lens == null:
@@ -273,6 +317,12 @@ func overlay_for(node: Variant) -> Dictionary:
 		return {}
 	_find_nodes()
 	var n := node as ApparatusNode
+	if _laser != null:
+		if n == _mirror:
+			return _reflection_mirror_overlay()
+		if n == _laser:
+			return _reflection_laser_overlay()
+		return {}
 	if n == _mirror:
 		return _mirror_overlay()
 	if n == _lens:
@@ -625,6 +675,104 @@ func _build_mirror_marks(g: Dictionary) -> Array:
 	return marks
 
 
+# ---------------------------------------------------------------------------
+# 光学三期（v0.16.0）：光的反射定律与光路可逆（激光笔 + 量角器 + 平面镜）
+# 局部坐标约定：平面镜镜面沿 y 轴（x = 0），法线沿 -x 方向；入射光线、反射光线都与法线成角 i = r。
+# ---------------------------------------------------------------------------
+func _compute_reflection() -> Dictionary:
+	var out := {"state": "no_mirror", "valid": false, "i": 40.0, "r": 40.0, "reverse": false, "dev": 0.0}
+	if _mirror == null:
+		return out
+	var i_deg := clampf(float(_laser.get_prop("angle", 40.0)), 10.0, 80.0)
+	out["state"] = "ok"
+	out["valid"] = true
+	out["i"] = i_deg
+	out["r"] = i_deg
+	out["reverse"] = bool(_laser.get_prop("reverse", false))
+	out["dev"] = 0.0
+	return out
+
+
+func _record_reflection(force: bool) -> void:
+	var g := _compute_reflection()
+	var i_deg := float(g.get("i", 40.0))
+	var rev := bool(g.get("reverse", false))
+	var sig := "refl|%.2f|%s" % [i_deg, str(rev)]
+	if sig == _last_sig:
+		return
+	_last_sig = sig
+	if str(g.get("state", "")) != "ok":
+		return
+	var r_deg := float(g.get("r", i_deg))
+	_push("入射角 i", i_deg, "°")
+	_push("反射角 r", r_deg, "°")
+	_push("r − i", r_deg - i_deg, "°")
+	_angle_points.append(Vector2(i_deg, r_deg))
+	if _angle_points.size() > MAX_SERIES:
+		_angle_points.pop_front()
+	if rev:
+		_saw_reverse = true
+	if not force:
+		readings_changed.emit()
+
+
+func _reflection_mirror_overlay() -> Dictionary:
+	var i_deg := clampf(float(_laser.get_prop("angle", 40.0)), 10.0, 80.0)
+	var rev := bool(_laser.get_prop("reverse", false))
+	if _mirror == null:
+		return {"readout": "光的反射", "warning": "请放置平面镜"}
+	var out := {"pill_dy": -52.0}
+	out["readout"] = "光路可逆 · i = %.0f° · r = %.0f°" % [i_deg, i_deg] if rev else "i = %.0f° · r = %.0f°" % [i_deg, i_deg]
+	out["rays"] = _build_reflection_rays(i_deg, rev)
+	out["optics_marks"] = _build_reflection_marks(i_deg, rev)
+	return out
+
+
+func _reflection_laser_overlay() -> Dictionary:
+	var i_deg := clampf(float(_laser.get_prop("angle", 40.0)), 10.0, 80.0)
+	var rev := bool(_laser.get_prop("reverse", false))
+	var out := {"pill_dy": -4.0}
+	out["readout"] = "光路可逆：沿反射光反向射入" if rev else "激光笔 · 入射角 i = %.0f°" % i_deg
+	if _mirror == null:
+		out["warning"] = "请放置平面镜"
+	elif _protractor == null:
+		out["warning"] = "请放置量角器"
+	return out
+
+
+func _build_reflection_rays(i_deg: float, rev: bool) -> Array:
+	var a := deg_to_rad(i_deg)
+	var d_in := Vector2(-cos(a), -sin(a))   # O → 入射光起点（左上）
+	var d_out := Vector2(-cos(a), sin(a))   # O → 反射光终点（左下）
+	var s_in := d_in * REFL_LEN
+	var s_out := d_out * REFL_LEN
+	var rays: Array = []
+	rays.append({"points": [Vector2.ZERO, Vector2(-REFL_NORMAL_LEN, 0.0)], "color": COL_NORMAL, "width": 1.4, "dashed": true, "dash": 6.0, "gap": 5.0})
+	if not rev:
+		rays.append({"points": [s_in, Vector2.ZERO], "color": COL_INCIDENT, "width": 2.4, "arrow": true})
+		rays.append({"points": [Vector2.ZERO, s_out], "color": COL_REFLECT, "width": 2.4, "arrow": true})
+	else:
+		rays.append({"points": [s_out, Vector2.ZERO], "color": COL_INCIDENT, "width": 2.4, "arrow": true})
+		rays.append({"points": [Vector2.ZERO, s_in], "color": COL_REFLECT, "width": 2.4, "arrow": true})
+	return rays
+
+
+func _build_reflection_marks(i_deg: float, rev: bool) -> Array:
+	var a := deg_to_rad(i_deg)
+	var arc_r := 46.0
+	var marks: Array = []
+	# 光路可逆时入射 / 反射方向互换：角弧颜色跟着光线颜色走
+	var inc_a0 := PI + a if not rev else PI - a
+	var inc_a1 := PI + a if rev else PI
+	marks.append({"type": "arc", "x": 0.0, "y": 0.0, "r": arc_r, "a0": minf(inc_a0, inc_a1), "a1": maxf(inc_a0, inc_a1), "color": COL_INCIDENT, "width": 2.0, "label": "i=%.0f°" % i_deg})
+	var ref_a0 := PI if rev else PI - a
+	var ref_a1 := PI if not rev else PI + a
+	marks.append({"type": "arc", "x": 0.0, "y": 0.0, "r": arc_r, "a0": minf(ref_a0, ref_a1), "a1": maxf(ref_a0, ref_a1), "color": COL_REFLECT, "width": 2.0, "label": "r=%.0f°" % i_deg})
+	marks.append({"type": "dot", "x": 0.0, "y": 0.0, "r": 3.0, "color": Color("#0F1B2D"), "label": "O"})
+	marks.append({"type": "text", "x": -REFL_NORMAL_LEN + 10.0, "y": -7.0, "text": "法线", "color": COL_NORMAL, "size": 12})
+	return marks
+
+
 ## 供教学能力（P5）使用：返回当前成像分析结果（不依赖是否已运行）。
 func analyse() -> Dictionary:
 	_find_nodes()
@@ -699,6 +847,15 @@ func step_checks(experiment_id: String, ctx: Dictionary) -> Array:
 			var far_m := is_mirror and _any_point(pts, func(p: Vector2) -> bool: return p.x >= 28.0 and absf(p.y - p.x) <= 0.1)
 			out.append(_chk(near_ok and far_m, "把光源移到距镜面 10 cm 和 30 cm 处，验证像距始终等于物距"))
 			out.append(_chk(is_mirror and _saw_virtual and pts.size() >= 3, "光屏放在镜后承接不到像，确认平面镜成虚像（已记录 %d 组）" % pts.size()))
+		"law_of_reflection":
+			var rig := _mirror != null and _laser != null and _protractor != null
+			out.append(_chk(rig, "把平面镜、量角器和激光笔都放在实验台上"))
+			out.append(_chk(started and rig and ok, "点击顶部「运行」，观察入射光线、反射光线与法线（i = r = %.0f°）" % float(g.get("i", 0.0))))
+			var small_ok := _any_point(_angle_points, func(p: Vector2) -> bool: return p.x <= 30.5)
+			var large_ok := _any_point(_angle_points, func(p: Vector2) -> bool: return p.x >= 49.5)
+			out.append(_chk(small_ok and large_ok, "把入射角分别调到小角度（≤ 30°）与大角度（≥ 50°）各记录一次"))
+			out.append(_chk(_angle_points.size() >= 3, "累积至少 3 组 i / r 记录，确认反射角始终等于入射角（当前 %d 组）" % _angle_points.size()))
+			out.append(_chk(_saw_reverse, "打开激光笔属性里的「光路可逆」，让光沿反射光线反向射入"))
 	return out
 
 

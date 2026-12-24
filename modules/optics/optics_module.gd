@@ -1,7 +1,7 @@
 class_name OpticsModule
 extends LabModule
-## 光学实验室板块（v0.5.0；v0.14.0 光学二期）：光源、凸透镜、凹透镜、平面镜、光屏与光具座；
-## 凸透镜 / 凹透镜成像与平面镜成像求解器 OpticsSolver。
+## 光学实验室板块（v0.5.0；v0.14.0 光学二期；v0.16.0 光学三期）：光源、凸透镜、凹透镜、平面镜、光屏、光具座、
+## 量角器与激光笔；凸透镜 / 凹透镜成像、平面镜成像与光的反射定律求解器 OpticsSolver。
 
 
 func _init() -> void:
@@ -63,6 +63,27 @@ func _build_apparatus() -> void:
 			"props": [],
 		},
 		{
+			"id": "protractor",
+			"name": "量角器",
+			"category": "光学元件",
+			"icon": "res://assets/apparatus/protractor.svg",
+			"size": Vector2(196, 196),
+			"desc": "半圆刻度盘：直边紧贴平面镜、圆心对准入射点 O，零刻度线就是过 O 垂直于镜面的法线。它与平面镜放在同一位置时，可直接读出每条光线与法线的夹角（入射角 i、反射角 r）。",
+			"props": [],
+		},
+		{
+			"id": "laser_pen",
+			"name": "激光笔",
+			"category": "光学元件",
+			"icon": "res://assets/apparatus/laser_pen.svg",
+			"size": Vector2(120, 96),
+			"desc": "可调入射角的激光光源：入射角 i 在 10°–80° 之间可调，入射光与反射光分居法线两侧。打开「光路可逆」后，让光沿原来反射光线的反方向射入，反射光会沿原来入射光线的方向射出。",
+			"props": [
+				{"key": "angle", "label": "入射角", "type": "float", "value": 40.0, "min": 10.0, "max": 80.0, "step": 5.0, "unit": "°"},
+				{"key": "reverse", "label": "光路可逆", "type": "bool", "value": false},
+			],
+		},
+		{
 			"id": "screen",
 			"name": "光屏",
 			"category": "光学元件",
@@ -89,7 +110,7 @@ func supports_preview() -> bool:
 
 func create_solver(_experiment: Dictionary, params_nodes: Array) -> RefCounted:
 	for n in params_nodes:
-		if n is ApparatusNode and str(n.def_id) in ["light_source", "convex_lens", "concave_lens", "plane_mirror"]:
+		if n is ApparatusNode and str(n.def_id) in ["light_source", "convex_lens", "concave_lens", "plane_mirror", "laser_pen"]:
 			return OpticsSolver.new()
 	return null
 
@@ -201,11 +222,32 @@ func _build_experiments() -> void:
 				{"def": "screen", "pos": Vector2(240, 40), "props": {}},
 			],
 		},
+		{
+			"id": "law_of_reflection",
+			"title": "探究光的反射定律",
+			"chapter": "光学 · 光现象",
+			"difficulty": "入门",
+			"minutes": 15,
+			"tags": ["光学", "光的反射", "反射定律", "光路可逆", "实验探究"],
+			"summary": "把平面镜竖直放置，量角器直边紧贴镜面、零刻度线对准法线，激光笔发出的光经镜面 O 点反射。改变入射角 i，观察反射光线与入射光线始终分居法线两侧、反射角 r 始终等于入射角 i；再打开「光路可逆」，验证反射光沿原路返回。",
+			"steps": [
+				"观察初始装置：平面镜竖直放在实验台上，量角器直边紧贴镜面、圆心对准入射点 O，激光笔以 i = 40° 的入射角射向 O 点。",
+				"点击顶栏「运行」：橙色为入射光线，紫色为反射光线，过 O 点垂直于镜面的虚线是法线。反射光线与入射光线分居法线两侧，r = i = 40°。",
+				"选中激光笔，在属性面板把入射角调小到 20°：入射角与反射角同步变为 20°，反射光线始终与入射光线关于法线对称。",
+				"再把入射角调大到 60°（或 70°）：r 仍等于 i；切到记录页查看（i, r）数据表与「入射角–反射角图像」。",
+				"打开激光笔属性中的「光路可逆」：让光沿原来反射光线的反方向射回 O 点，反射光恰好沿原来入射光线的方向射出——光的反射现象中光路可逆。",
+			],
+			"layout": [
+				{"def": "protractor", "pos": Vector2(64, 72), "props": {}},
+				{"def": "plane_mirror", "pos": Vector2(64, 72), "props": {}},
+				{"def": "laser_pen", "pos": Vector2(-105, -41), "props": {"angle": 40.0, "reverse": false}},
+			],
+		},
 	]
 
 
 ## 教学能力（P5）· 步骤自动判定：复用运行中的 OpticsSolver，未运行时创建临时求解器按当前装置判定。
-## 教材同步顺序（v0.14.0）：认识器材 → 平面镜成像（光现象）→ 凸透镜成像规律 / 凹透镜成像 / 焦距测量（透镜及其应用）。
+## 教材同步顺序（v0.16.0）：认识器材 → 光的反射定律 / 平面镜成像（光现象）→ 凸透镜成像规律 / 凹透镜成像 / 焦距测量（透镜及其应用）。
 func chapter_order() -> Array:
 	return ["光学 · 入门", "光学 · 光现象", "光学 · 透镜及其应用"]
 
@@ -334,5 +376,30 @@ func demo_plan(experiment: Dictionary) -> Array:
 				{"action": "pause"},
 				{"action": "tab", "tab": "steps"},
 				{"action": "toast", "text": "演示完成：记录页已累积多组 u、v、m 数据与 u–v 图像"},
+			]
+		"law_of_reflection":
+			return [
+				{"action": "tab", "tab": "steps"},
+				{"action": "toast", "text": "演示：平面镜 + 量角器 + 激光笔，入射角 i = 40°"},
+				{"action": "wait", "seconds": 1.0},
+				{"action": "run"},
+				{"action": "wait", "seconds": 0.9},
+				{"action": "toast", "text": "反射光线与入射光线分居法线两侧，r = i = 40°"},
+				{"action": "wait", "seconds": 0.9},
+				{"action": "set_prop", "def": "laser_pen", "key": "angle", "value": 20.0},
+				{"action": "wait", "seconds": 0.9},
+				{"action": "toast", "text": "入射角调到 20°：反射角同步变为 20°，反射光线仍关于法线对称"},
+				{"action": "wait", "seconds": 0.9},
+				{"action": "set_prop", "def": "laser_pen", "key": "angle", "value": 60.0},
+				{"action": "wait", "seconds": 0.9},
+				{"action": "toast", "text": "入射角调到 60°：r = i = 60°，仍分居法线两侧"},
+				{"action": "wait", "seconds": 0.9},
+				{"action": "set_prop", "def": "laser_pen", "key": "reverse", "value": true},
+				{"action": "wait", "seconds": 0.9},
+				{"action": "toast", "text": "光路可逆：沿反射光反向射入，反射光沿原入射光方向射出"},
+				{"action": "tab", "tab": "records"},
+				{"action": "wait", "seconds": 1.3},
+				{"action": "pause"},
+				{"action": "tab", "tab": "steps"},
 			]
 	return []

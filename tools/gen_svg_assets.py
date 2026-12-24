@@ -4,6 +4,7 @@
 所有 SVG 均以 2x 光栅尺寸导出（width/height = 2 × viewBox），保证放大清晰。
 运行： python tools/gen_svg_assets.py
 """
+import math
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -901,6 +902,70 @@ APPARATUS["sound_barrier"] = svg_art(
     '<linearGradient id="sbPanel" x1="0" y1="0" x2="1" y2="1">'
     '<stop offset="0" stop-color="#7DD3FC"/><stop offset="0.5" stop-color="#38BDF8"/>'
     '<stop offset="1" stop-color="#0284C7"/></linearGradient>',
+)
+
+
+# --------------------------------------------------------------------------
+# 光学三期（v0.16.0）：量角器（左半圆 180° 刻度盘，圆心在 (80, 80)，直边贴平面镜）、激光笔
+# --------------------------------------------------------------------------
+def _protractor_ticks() -> str:
+    out = []
+    for deg in range(0, 91, 5):
+        rad = math.radians(deg)
+        major = deg % 15 == 0
+        for sgn in (-1, 1):
+            dx, dy = -math.cos(rad), sgn * math.sin(rad)
+            r0, r1 = 70.0, 70.0 - (13.0 if major else 6.5)
+            x0, y0 = 80 + dx * r0, 80 + dy * r0
+            x1, y1 = 80 + dx * r1, 80 + dy * r1
+            w = "1.7" if major else "1.0"
+            op = "0.9" if major else "0.55"
+            out.append(
+                f'  <path d="M{x0:.1f} {y0:.1f}L{x1:.1f} {y1:.1f}" stroke="#334155" '
+                f'stroke-width="{w}" stroke-linecap="round" stroke-opacity="{op}"/>\n'
+            )
+    return "".join(out)
+
+
+APPARATUS["protractor"] = svg_art(
+    """
+  <path d="M80 10 A70 70 0 0 0 80 150 Z" fill="url(#prGlass)" fill-opacity="0.9"
+        stroke="#475569" stroke-width="2.6" stroke-linejoin="round"/>
+  <path d="M80 22 A58 58 0 0 0 80 138" fill="none" stroke="#94A3B8" stroke-width="1" stroke-opacity="0.55"/>
+""" + _protractor_ticks() + """
+  <path d="M56 44 A44 44 0 0 0 44 80" fill="none" stroke="#FFFFFF" stroke-opacity="0.75"
+        stroke-width="2.4" stroke-linecap="round"/>
+  <rect x="76" y="4" width="8" height="152" rx="4" fill="url(#prRule)" stroke="#475569" stroke-width="1.8"/>
+  <circle cx="80" cy="80" r="4.2" fill="#F59E0B" stroke="#92400E" stroke-width="1.6"/>
+  <circle cx="80" cy="80" r="1.4" fill="#FFFFFF"/>
+""",
+    '<linearGradient id="prGlass" x1="0" y1="0" x2="1" y2="1">'
+    '<stop offset="0" stop-color="#F8FBFF"/><stop offset="1" stop-color="#DBEAFE"/></linearGradient>'
+    '<linearGradient id="prRule" x1="0" y1="0" x2="1" y2="0">'
+    '<stop offset="0" stop-color="#94A3B8"/><stop offset="0.5" stop-color="#E2E8F0"/>'
+    '<stop offset="1" stop-color="#94A3B8"/></linearGradient>',
+)
+
+APPARATUS["laser_pen"] = svg_art(
+    """
+  <ellipse cx="80" cy="126" rx="52" ry="6" fill="#0F1B2D" fill-opacity="0.10"/>
+  <rect x="16" y="58" width="98" height="42" rx="13" fill="url(#lpBody)" stroke="#0F172A" stroke-width="2.6"/>
+  <rect x="26" y="63" width="78" height="6" rx="3" fill="#FFFFFF" fill-opacity="0.22"/>
+  <rect x="112" y="64" width="18" height="30" rx="5" fill="#334155" stroke="#0F172A" stroke-width="2.2"/>
+  <rect x="128" y="70" width="12" height="18" rx="4" fill="#475569" stroke="#0F172A" stroke-width="2"/>
+  <circle cx="141" cy="79" r="13" fill="#EF4444" fill-opacity="0.22"/>
+  <circle cx="141" cy="79" r="5.4" fill="#EF4444" stroke="#991B1B" stroke-width="1.4"/>
+  <circle cx="139.4" cy="77.4" r="1.6" fill="#FEE2E2"/>
+  <circle cx="50" cy="79" r="9" fill="#F59E0B" stroke="#92400E" stroke-width="2"/>
+  <circle cx="50" cy="79" r="3.2" fill="#FEF3C7"/>
+  <rect x="68" y="70" width="32" height="8" rx="4" fill="#1E293B"/>
+  <circle cx="74" cy="89" r="2.2" fill="#94A3B8"/>
+  <circle cx="84" cy="89" r="2.2" fill="#94A3B8"/>
+  <circle cx="94" cy="89" r="2.2" fill="#94A3B8"/>
+""",
+    '<linearGradient id="lpBody" x1="0" y1="0" x2="0" y2="1">'
+    '<stop offset="0" stop-color="#64748B"/><stop offset="0.45" stop-color="#334155"/>'
+    '<stop offset="1" stop-color="#0F172A"/></linearGradient>',
 )
 
 

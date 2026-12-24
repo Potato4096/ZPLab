@@ -32,13 +32,14 @@ func _ready() -> void:
 	var s := _test_solver_cases()
 	_test_recording(s)
 	_test_concave_and_mirror()
+	_test_reflection()
 	await _test_page_integration()
 	_finish()
 
 
 func _test_module() -> void:
 	_check(_mod.id == "optics" and _mod.status == "available" and _mod.is_available(), "光学板块注册为 available")
-	_check(_mod.apparatus.size() == 6 and _mod.experiments.size() == 5, "6 件器材 / 5 个实验")
+	_check(_mod.apparatus.size() == 8 and _mod.experiments.size() == 6, "8 件器材 / 6 个实验")
 	_check(_mod.categories == ["光学元件", "光具座"], "分类：光学元件 / 光具座")
 	_check(_mod.supports_preview(), "光学板块声明支持实时预览叠加")
 	_check(_mod.find_apparatus("convex_lens").get("props", []).size() == 1, "凸透镜带焦距参数")
@@ -50,11 +51,12 @@ func _test_module() -> void:
 		for item in layout:
 			if str(item.get("def", "")) in ["convex_lens", "concave_lens", "plane_mirror"]:
 				has_core = true
-		_check(layout.size() == 4 and has_core, "实验「%s」带 4 件器材初始布局" % str(e.get("title", "")))
+		_check(layout.size() >= 3 and has_core, "实验「%s」带器材初始布局" % str(e.get("title", "")))
 	var nodes := [_make_node("light_source"), _make_node("convex_lens")]
 	_check(_mod.create_solver({}, nodes) is OpticsSolver, "含光源 / 凸透镜时创建 OpticsSolver")
 	_check(_mod.create_solver({}, [_make_node("light_source"), _make_node("concave_lens")]) is OpticsSolver, "含光源 / 凹透镜时创建 OpticsSolver")
 	_check(_mod.create_solver({}, [_make_node("light_source"), _make_node("plane_mirror")]) is OpticsSolver, "含光源 / 平面镜时创建 OpticsSolver")
+	_check(_mod.create_solver({}, [_make_node("laser_pen"), _make_node("plane_mirror")]) is OpticsSolver, "含激光笔 / 平面镜时创建 OpticsSolver")
 	_check(_mod.create_solver({}, [_make_node("optical_bench")]) == null, "仅光具座不创建求解器")
 	_check(_mod.chapter_order() == ["光学 · 入门", "光学 · 光现象", "光学 · 透镜及其应用"], "章序含平面镜成像（光现象）与透镜应用")
 
@@ -334,6 +336,90 @@ func _test_concave_and_mirror() -> void:
 	ms.pause()
 
 
+func _test_reflection() -> void:
+	# ---------------- 光的反射定律与光路可逆（v0.16.0） ----------------
+	var prot := _make_node("protractor", {})
+	var rmir := _make_node("plane_mirror", {})
+	var laser := _make_node("laser_pen", {"angle": 40.0, "reverse": false})
+	prot.position = Vector2(64, 72)
+	rmir.position = Vector2(64, 72)
+	laser.position = Vector2(-105, -41)
+	var rnodes := [prot, rmir, laser]
+	var rs: OpticsSolver = OpticsSolver.new()
+	rs.setup(_mod, _mod.find_experiment("law_of_reflection"), rnodes)
+	var rov: Dictionary = rs.overlay_for(rmir)
+	_check(str(rov.get("readout", "")) == "i = 40° · r = 40°", "反射：i=40° → 读数 i = 40° · r = 40°")
+	var rrays: Array = rov.get("rays", [])
+	_check(rrays.size() == 3 and bool(rrays[0].get("dashed", false)) and bool(rrays[1].get("arrow", false)) and bool(rrays[2].get("arrow", false)), "反射光路：法线虚线 + 入射 / 反射两条带箭头实线")
+	var rmarks: Array = rov.get("optics_marks", [])
+	var arc_i: Dictionary = {}
+	var arc_r: Dictionary = {}
+	for m in rmarks:
+		if str(m.get("type", "")) == "arc":
+			if str(m.get("label", "")) == "i=40°":
+				arc_i = m
+			elif str(m.get("label", "")) == "r=40°":
+				arc_r = m
+	_check(not arc_i.is_empty() and not arc_r.is_empty()
+		and absf(float(arc_i.get("a1", 0.0)) - float(arc_i.get("a0", 0.0)) - deg_to_rad(40.0)) < 0.001
+		and absf(float(arc_r.get("a1", 0.0)) - float(arc_r.get("a0", 0.0)) - deg_to_rad(40.0)) < 0.001,
+		"反射：入射角弧与反射角弧均张开 40°")
+	_check(absf(float(arc_i.get("a0", 0.0)) - PI) < 0.001 and absf(float(arc_r.get("a1", 0.0)) - PI) < 0.001, "反射：两条角弧都以法线（π）为一边、分居法线两侧")
+	_check(str(rs.overlay_for(laser).get("readout", "")).contains("40°"), "激光笔读数显示入射角")
+	_check(rrays[1].points[1] == Vector2.ZERO and rrays[2].points[0] == Vector2.ZERO, "反射：入射光射向 O 点、反射光从 O 点射出")
+	var s_in: Vector2 = rrays[1].points[0]
+	var s_out: Vector2 = rrays[2].points[1]
+	var ang_in := rad_to_deg(absf(s_in.angle_to(Vector2(-1, 0))))
+	var ang_out := rad_to_deg(absf(s_out.angle_to(Vector2(-1, 0))))
+	_check(absf(ang_in - 40.0) < 0.01 and absf(ang_out - 40.0) < 0.01, "反射：入射角 = 反射角 = 40°（光线与法线夹角相等）")
+	_check(s_in.y < 0.0 and s_out.y > 0.0, "反射：入射光线与反射光线分居法线上下两侧")
+	laser.set_prop("angle", 20.0)
+	var rov20: Dictionary = rs.overlay_for(rmir)
+	_check(str(rov20.get("readout", "")) == "i = 20° · r = 20°", "反射：入射角 20° 时 r = i = 20°")
+	var in20: Vector2 = (rov20.get("rays", []) as Array)[1].points[0]
+	_check(absf(rad_to_deg(absf(in20.angle_to(Vector2(-1, 0)))) - 20.0) < 0.01, "反射：入射角 20° 时入射光线方向随之偏转")
+	laser.set_prop("angle", 40.0)
+	laser.set_prop("reverse", true)
+	var rov_rev: Dictionary = rs.overlay_for(rmir)
+	_check(str(rov_rev.get("readout", "")).contains("光路可逆"), "光路可逆：镜面读数提示光路可逆")
+	var rev_rays: Array = rov_rev.get("rays", [])
+	_check(rev_rays.size() == 3 and rev_rays[1].points[0] == s_out and rev_rays[2].points[1] == s_in, "光路可逆：入射光 / 反射光方向与原来恰好互换")
+	_check(str(rs.overlay_for(laser).get("readout", "")).contains("光路可逆"), "光路可逆：激光笔读数提示沿反射光反向射入")
+	# 缺器材提示
+	var rs_nomir := OpticsSolver.new()
+	rs_nomir.setup(_mod, _mod.find_experiment("law_of_reflection"), [prot, laser])
+	_check(str(rs_nomir.overlay_for(laser).get("warning", "")).contains("平面镜"), "反射：缺平面镜时激光笔提示")
+	# 记录与步骤判定
+	laser.set_prop("reverse", false)
+	laser.set_prop("angle", 40.0)
+	rs.setup(_mod, _mod.find_experiment("law_of_reflection"), rnodes.duplicate())
+	rs.start()
+	_check(rs.readings().size() == 3 and _find_reading(rs.readings(), "入射角 i") == 40.0 and _find_reading(rs.readings(), "反射角 r") == 40.0 and _find_reading(rs.readings(), "r − i") == 0.0, "反射开始运行写入 i=40 r=40 r−i=0")
+	laser.set_prop("angle", 20.0)
+	for i in 12:
+		rs.step(0.05)
+	laser.set_prop("angle", 60.0)
+	for i in 12:
+		rs.step(0.05)
+	var rser: Dictionary = rs.series()
+	var rpts: Array = rser.get("points", [])
+	_check(rpts.size() == 3 and rpts[0] == Vector2(40, 40) and rpts[1] == Vector2(20, 20) and rpts[2] == Vector2(60, 60), "i–r 图像累积 (40,40) (20,20) (60,60) 三个点")
+	_check(str(rser.get("x_label", "")) == "i" and str(rser.get("y_label", "")) == "r" and str(rser.get("unit", "")) == "°", "反射 series 提供 i / r 轴标签与单位")
+	var r_ctx := {"started": true, "nodes": rnodes, "readings": rs.readings()}
+	var rchk: Array = rs.step_checks("law_of_reflection", r_ctx)
+	_check(rchk.size() == 5 and _done_count(rchk) == 4 and not bool(rchk[4].done), "反射步骤：前 4 步达成，还差验证光路可逆（%d / 5）" % _done_count(rchk))
+	laser.set_prop("reverse", true)
+	for i in 12:
+		rs.step(0.05)
+	rchk = rs.step_checks("law_of_reflection", r_ctx)
+	_check(rchk.size() == 5 and _done_count(rchk) == 5, "反射步骤自动判定 5 / 5（开启光路可逆后）")
+	var rsp := OpticsSolver.new()
+	rsp.setup(_mod, _mod.find_experiment("law_of_reflection"), rnodes.duplicate())
+	var rchk0: Array = rsp.step_checks("law_of_reflection", {"started": false, "nodes": rnodes.duplicate(), "readings": []})
+	_check(rchk0.size() == 5 and bool(rchk0[0].done) and not bool(rchk0[1].done), "反射预览态：仅器材就位达成")
+	rs.pause()
+
+
 func _done_count(checks: Array) -> int:
 	var n := 0
 	for c in checks:
@@ -382,7 +468,7 @@ func _test_page_integration() -> void:
 	if canvas == null:
 		return
 	var cards := _count_type(page, "apparatus_card.gd")
-	_check(cards == 6, "左侧器材库显示 6 张光学器材卡片（实际 %d）" % cards)
+	_check(cards == 8, "左侧器材库显示 8 张光学器材卡片（实际 %d）" % cards)
 	var src: ApparatusNode = null
 	var lens: ApparatusNode = null
 	var scr: ApparatusNode = null

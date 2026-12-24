@@ -1,0 +1,52 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="320" height="320" viewBox="0 0 160 160">
+  <defs><linearGradient id="prGlass" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#F8FBFF"/><stop offset="1" stop-color="#DBEAFE"/></linearGradient><linearGradient id="prRule" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#94A3B8"/><stop offset="0.5" stop-color="#E2E8F0"/><stop offset="1" stop-color="#94A3B8"/></linearGradient></defs>
+
+  <path d="M80 10 A70 70 0 0 0 80 150 Z" fill="url(#prGlass)" fill-opacity="0.9"
+        stroke="#475569" stroke-width="2.6" stroke-linejoin="round"/>
+  <path d="M80 22 A58 58 0 0 0 80 138" fill="none" stroke="#94A3B8" stroke-width="1" stroke-opacity="0.55"/>
+  <path d="M10.0 80.0L23.0 80.0" stroke="#334155" stroke-width="1.7" stroke-linecap="round" stroke-opacity="0.9"/>
+  <path d="M10.0 80.0L23.0 80.0" stroke="#334155" stroke-width="1.7" stroke-linecap="round" stroke-opacity="0.9"/>
+  <path d="M10.3 73.9L16.7 74.5" stroke="#334155" stroke-width="1.0" stroke-linecap="round" stroke-opacity="0.55"/>
+  <path d="M10.3 86.1L16.7 85.5" stroke="#334155" stroke-width="1.0" stroke-linecap="round" stroke-opacity="0.55"/>
+  <path d="M11.1 67.8L17.5 69.0" stroke="#334155" stroke-width="1.0" stroke-linecap="round" stroke-opacity="0.55"/>
+  <path d="M11.1 92.2L17.5 91.0" stroke="#334155" stroke-width="1.0" stroke-linecap="round" stroke-opacity="0.55"/>
+  <path d="M12.4 61.9L24.9 65.2" stroke="#334155" stroke-width="1.7" stroke-linecap="round" stroke-opacity="0.9"/>
+  <path d="M12.4 98.1L24.9 94.8" stroke="#334155" stroke-width="1.7" stroke-linecap="round" stroke-opacity="0.9"/>
+  <path d="M14.2 56.1L20.3 58.3" stroke="#334155" stroke-width="1.0" stroke-linecap="round" stroke-opacity="0.55"/>
+  <path d="M14.2 103.9L20.3 101.7" stroke="#334155" stroke-width="1.0" stroke-linecap="round" stroke-opacity="0.55"/>
+  <path d="M16.6 50.4L22.4 53.2" stroke="#334155" stroke-width="1.0" stroke-linecap="round" stroke-opacity="0.55"/>
+  <path d="M16.6 109.6L22.4 106.8" stroke="#334155" stroke-width="1.0" stroke-linecap="round" stroke-opacity="0.55"/>
+  <path d="M19.4 45.0L30.6 51.5" stroke="#334155" stroke-width="1.7" stroke-linecap="round" stroke-opacity="0.9"/>
+  <path d="M19.4 115.0L30.6 108.5" stroke="#334155" stroke-width="1.7" stroke-linecap="round" stroke-opacity="0.9"/>
+  <path d="M22.7 39.8L28.0 43.6" stroke="#334155" stroke-width="1.0" stroke-linecap="round" stroke-opacity="0.55"/>
+  <path d="M22.7 120.2L28.0 116.4" stroke="#334155" stroke-width="1.0" stroke-linecap="round" stroke-opacity="0.55"/>
+  <path d="M26.4 35.0L31.4 39.2" stroke="#334155" stroke-width="1.0" stroke-linecap="round" stroke-opacity="0.55"/>
+  <path d="M26.4 125.0L31.4 120.8" stroke="#334155" stroke-width="1.0" stroke-linecap="round" stroke-opacity="0.55"/>
+  <path d="M30.5 30.5L39.7 39.7" stroke="#334155" stroke-width="1.7" stroke-linecap="round" stroke-opacity="0.9"/>
+  <path d="M30.5 129.5L39.7 120.3" stroke="#334155" stroke-width="1.7" stroke-linecap="round" stroke-opacity="0.9"/>
+  <path d="M35.0 26.4L39.2 31.4" stroke="#334155" stroke-width="1.0" stroke-linecap="round" stroke-opacity="0.55"/>
+  <path d="M35.0 133.6L39.2 128.6" stroke="#334155" stroke-width="1.0" stroke-linecap="round" stroke-opacity="0.55"/>
+  <path d="M39.8 22.7L43.6 28.0" stroke="#334155" stroke-width="1.0" stroke-linecap="round" stroke-opacity="0.55"/>
+  <path d="M39.8 137.3L43.6 132.0" stroke="#334155" stroke-width="1.0" stroke-linecap="round" stroke-opacity="0.55"/>
+  <path d="M45.0 19.4L51.5 30.6" stroke="#334155" stroke-width="1.7" stroke-linecap="round" stroke-opacity="0.9"/>
+  <path d="M45.0 140.6L51.5 129.4" stroke="#334155" stroke-width="1.7" stroke-linecap="round" stroke-opacity="0.9"/>
+  <path d="M50.4 16.6L53.2 22.4" stroke="#334155" stroke-width="1.0" stroke-linecap="round" stroke-opacity="0.55"/>
+  <path d="M50.4 143.4L53.2 137.6" stroke="#334155" stroke-width="1.0" stroke-linecap="round" stroke-opacity="0.55"/>
+  <path d="M56.1 14.2L58.3 20.3" stroke="#334155" stroke-width="1.0" stroke-linecap="round" stroke-opacity="0.55"/>
+  <path d="M56.1 145.8L58.3 139.7" stroke="#334155" stroke-width="1.0" stroke-linecap="round" stroke-opacity="0.55"/>
+  <path d="M61.9 12.4L65.2 24.9" stroke="#334155" stroke-width="1.7" stroke-linecap="round" stroke-opacity="0.9"/>
+  <path d="M61.9 147.6L65.2 135.1" stroke="#334155" stroke-width="1.7" stroke-linecap="round" stroke-opacity="0.9"/>
+  <path d="M67.8 11.1L69.0 17.5" stroke="#334155" stroke-width="1.0" stroke-linecap="round" stroke-opacity="0.55"/>
+  <path d="M67.8 148.9L69.0 142.5" stroke="#334155" stroke-width="1.0" stroke-linecap="round" stroke-opacity="0.55"/>
+  <path d="M73.9 10.3L74.5 16.7" stroke="#334155" stroke-width="1.0" stroke-linecap="round" stroke-opacity="0.55"/>
+  <path d="M73.9 149.7L74.5 143.3" stroke="#334155" stroke-width="1.0" stroke-linecap="round" stroke-opacity="0.55"/>
+  <path d="M80.0 10.0L80.0 23.0" stroke="#334155" stroke-width="1.7" stroke-linecap="round" stroke-opacity="0.9"/>
+  <path d="M80.0 150.0L80.0 137.0" stroke="#334155" stroke-width="1.7" stroke-linecap="round" stroke-opacity="0.9"/>
+
+  <path d="M56 44 A44 44 0 0 0 44 80" fill="none" stroke="#FFFFFF" stroke-opacity="0.75"
+        stroke-width="2.4" stroke-linecap="round"/>
+  <rect x="76" y="4" width="8" height="152" rx="4" fill="url(#prRule)" stroke="#475569" stroke-width="1.8"/>
+  <circle cx="80" cy="80" r="4.2" fill="#F59E0B" stroke="#92400E" stroke-width="1.6"/>
+  <circle cx="80" cy="80" r="1.4" fill="#FFFFFF"/>
+
+</svg>

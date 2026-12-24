@@ -38,7 +38,7 @@ func _ready() -> void:
 		ok = ok and ResourceLoader.exists(thermal.icon) and ResourceLoader.exists("res://assets/apparatus/heater.svg")
 	if optics != null:
 		print("CORE optics apparatus=", optics.apparatus.size(), " experiments=", optics.experiments.size(), " accent=", optics.accent.to_html(false), " available=", optics.is_available())
-		ok = ok and optics.is_available() and optics.apparatus.size() == 6 and optics.experiments.size() >= 5
+		ok = ok and optics.is_available() and optics.apparatus.size() == 8 and optics.experiments.size() >= 6
 		var lens_def: Dictionary = optics.find_apparatus("convex_lens")
 		ok = ok and not lens_def.is_empty() and optics.default_props(lens_def).has("focal") and optics.find_experiment("convex_lens_imaging").get("title", "") == "探究凸透镜成像的规律"
 		var cdef: Dictionary = optics.find_apparatus("concave_lens")
