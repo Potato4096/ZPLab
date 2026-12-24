@@ -26,6 +26,11 @@ func _build() -> void:
 
 	add_child(UiKit.divider())
 
+	# 学习进度（v0.11.0）：显示汇总并可清除本机进度记录
+	add_child(_build_progress_section())
+
+	add_child(UiKit.divider())
+
 	var about := UiKit.vbox(6)
 	add_child(about)
 	about.add_child(UiKit.label("关于", "Strong"))
@@ -47,6 +52,36 @@ func _build() -> void:
 	var close_btn := UiKit.btn("完成", "", "Primary")
 	close_btn.pressed.connect(Modal.close)
 	foot.add_child(close_btn)
+
+
+## 学习进度（v0.11.0）：汇总本机进度并提供清除按钮。
+func _build_progress_section() -> Control:
+	var box := UiKit.vbox(8)
+	box.add_child(UiKit.label("学习进度", "Strong"))
+	var info := UiKit.label(_progress_summary(), "Caption")
+	UiKit.text_wrap(info)
+	box.add_child(info)
+	var row := UiKit.hbox(8)
+	box.add_child(row)
+	var clear_btn := UiKit.btn("清除学习进度", "trash", "Ghost")
+	clear_btn.tooltip_text = "清除实验库、主页与实验报告中的全部完成记录（仅本机）"
+	clear_btn.pressed.connect(func() -> void:
+		AppState.clear_progress()
+		info.text = _progress_summary()
+		EventBus.toast("已清除学习进度")
+	)
+	row.add_child(clear_btn)
+	row.add_child(UiKit.spacer())
+	return box
+
+
+func _progress_summary() -> String:
+	var ov := AppState.overall_progress()
+	if int(ov.started) == 0:
+		return "尚未开始实验（共 %d 个实验）。完成实验步骤后，实验库卡片与教材目录会显示「进行中 / 已完成」。" % int(ov.total)
+	return "已开始 %d 个实验，已完成 %d 个（共 %d 个）；步骤完成 %d / %d。进度仅保存在本机 user://progress.cfg。" % [
+		int(ov.started), int(ov.completed), int(ov.total), int(ov.steps), int(ov.total_steps),
+	]
 
 
 func _toggle_row(title: String, desc: String, key: String) -> Control:

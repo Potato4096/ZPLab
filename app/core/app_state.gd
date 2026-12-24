@@ -2,7 +2,9 @@ extends Node
 ## 应用状态（Autoload AppState）：设置持久化与学科模块注册表。
 
 const SETTINGS_PATH := "user://settings.cfg"
-const APP_VERSION := "0.10.0"
+# v0.11.0：学习进度独立存档（不写入 settings.cfg），键为 "module_id/experiment_id"
+const PROGRESS_PATH := "user://progress.cfg"
+const APP_VERSION := "0.11.0"
 
 const DEFAULTS := {
 	"show_grid": true,
@@ -17,10 +19,13 @@ const DEFAULTS := {
 var settings: Dictionary = {}
 var modules: Dictionary = {}
 var module_order: Array[String] = []
+## 学习进度：module_id/experiment_id → {steps, total, completed, updated_at}
+var progress: Dictionary = {}
 
 
 func _ready() -> void:
 	reload_settings()
+	reload_progress()
 	_register_builtin()
 
 
@@ -82,3 +87,122 @@ func available_modules() -> Array[LabModule]:
 		if m.is_available():
 			out.append(m)
 	return out
+
+
+# --------------------------------------------------------------------------
+# 学习进度记忆（v0.11.0）：仅记录步骤完成数与「已完成」标记，持久化到 user://progress.cfg
+# --------------------------------------------------------------------------
+
+func reload_progress() -> void:
+	progress = {}
+	var cfg := ConfigFile.new()
+	if cfg.load(PROGRESS_PATH) != OK:
+		return
+	for key in (cfg.get_section_keys("progress") if cfg.has_section("progress") else []):
+		var val: Variant = cfg.get_value("progress", key)
+		if val is Dictionary:
+			progress[str(key)] = (val as Dictionary).duplicate()
+
+
+func _save_progress() -> void:
+	if progress.is_empty():
+		if FileAccess.file_exists(PROGRESS_PATH):
+			DirAccess.remove_absolute(ProjectSettings.globalize_path(PROGRESS_PATH))
+		return
+	var cfg := ConfigFile.new()
+	for k in progress.keys():
+		cfg.set_value("progress", str(k), progress[k])
+	cfg.save(PROGRESS_PATH)
+
+
+func progress_key(module_id: String, experiment_id: String) -> String:
+	return "%s/%s" % [module_id, experiment_id]
+
+
+func get_progress(module_id: String, experiment_id: String) -> Dictionary:
+	return progress.get(progress_key(module_id, experiment_id), {})
+
+
+func has_progress(module_id: String, experiment_id: String) -> bool:
+	return progress.has(progress_key(module_id, experiment_id))
+
+
+## 记录某实验的步骤完成情况；返回进度是否有变化。
+## 规则：已完成标记一旦达成即保留；步骤数取历史最大值；仅当步骤数为 0 时不建档。
+func record_progress(module_id: String, experiment_id: String, steps_done: int, total: int) -> bool:
+	if module_id == "" or experiment_id == "" or total <= 0:
+		return false
+	var key := progress_key(module_id, experiment_id)
+	var old: Dictionary = progress.get(key, {})
+	var was_completed := bool(old.get("completed", false))
+	var old_total := int(old.get("total", 0))
+	var old_steps := int(old.get("steps", 0))
+	var done := clampi(steps_done, 0, total)
+	if old_total != total and old_total > 0:
+		# 实验步骤定义更新：完成标记保留，步骤数按新定义重算
+		old_steps = total if was_completed else 0
+	var completed := was_completed or done >= total
+	var steps := total if completed else maxi(old_steps, mini(done, total))
+	if steps <= 0:
+		return false
+	if old_total == total and old_steps == steps and was_completed == completed:
+		return false
+	progress[key] = {
+		"steps": steps,
+		"total": total,
+		"completed": completed,
+		"updated_at": Time.get_datetime_string_from_system(false, true),
+	}
+	_save_progress()
+	EventBus.progress_changed.emit(module_id, experiment_id)
+	return true
+
+
+## 某板块的进度汇总：completed / started / total（实验数）、steps / total_steps（步骤数）。
+func module_progress(module_id: String) -> Dictionary:
+	var out := {"completed": 0, "started": 0, "total": 0, "steps": 0, "total_steps": 0}
+	var m := get_module(module_id)
+	if m == null:
+		return out
+	for exp in m.experiments:
+		var exp_id := str(exp.get("id", ""))
+		out.total_steps += (exp.get("steps", []) as Array).size()
+		out.total += 1
+		var p := get_progress(module_id, exp_id)
+		if p.is_empty():
+			continue
+		out.started += 1
+		out.steps += int(p.get("steps", 0))
+		if bool(p.get("completed", false)):
+			out.completed += 1
+	return out
+
+
+## 全部已开放板块的进度汇总：completed / started / total、steps / total_steps、modules_completed / modules。
+func overall_progress() -> Dictionary:
+	var out := {
+		"completed": 0, "started": 0, "total": 0,
+		"steps": 0, "total_steps": 0,
+		"modules_completed": 0, "modules": 0,
+	}
+	for m in available_modules():
+		var mp := module_progress(m.id)
+		out.modules += 1
+		out.completed += int(mp.completed)
+		out.started += int(mp.started)
+		out.total += int(mp.total)
+		out.steps += int(mp.steps)
+		out.total_steps += int(mp.total_steps)
+		if int(mp.total) > 0 and int(mp.completed) >= int(mp.total):
+			out.modules_completed += 1
+	return out
+
+
+## 清除全部学习进度（设置弹窗按钮与测试使用）。
+func clear_progress() -> void:
+	var had := not progress.is_empty()
+	progress = {}
+	if FileAccess.file_exists(PROGRESS_PATH):
+		DirAccess.remove_absolute(ProjectSettings.globalize_path(PROGRESS_PATH))
+	if had:
+		EventBus.progress_changed.emit("", "")

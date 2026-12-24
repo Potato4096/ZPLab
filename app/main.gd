@@ -52,6 +52,7 @@ func _on_route_changed(route: String, params: Dictionary) -> void:
 		return
 	_current_route = route
 	var page: Control = _pages.get(route, null)
+	var reused := page != null
 	if page == null:
 		var script = load(ROUTES[route])
 		if script == null:
@@ -59,6 +60,9 @@ func _on_route_changed(route: String, params: Dictionary) -> void:
 		page = script.new()
 		_pages[route] = page
 	_show_page(page, params)
+	# 页面缓存复用（v0.11.0）：再次进入时通知页面刷新动态内容（如主页 / 实验库的学习进度）
+	if reused and page.has_method("on_shown"):
+		page.call("on_shown")
 
 
 func _show_page(page: Control, params: Dictionary) -> void:

@@ -63,6 +63,55 @@ func _ready() -> void:
 	await get_tree().process_frame
 	_check((lib.get("_grid") as Control).visible and not tb.visible and _count_type(lib, "ExperimentCard") == lib_cards, "切回卡片视图恢复网格")
 
+	# 学习进度记忆（v0.11.0）：记录 → 徽标同步 → 不回退 → 持久化重载 → 卡片徽标 → 清除
+	AppState.clear_progress()
+	await get_tree().process_frame
+	_check(int(AppState.overall_progress().started) == 0, "清除后初始进度为空")
+	var chem_mod: LabModule = AppState.get_module("chemistry")
+	var chem_exp: Dictionary = chem_mod.experiments[0]
+	var chem_id := str(chem_exp.get("id", ""))
+	var chem_total: int = (chem_exp.get("steps", []) as Array).size()
+	_check(AppState.record_progress("chemistry", chem_id, 1, chem_total), "记录进行中进度 1/%d" % chem_total)
+	lib.call("_on_chip_pressed", lib.get("_view_chips"), "textbook")
+	await get_tree().process_frame
+	await get_tree().process_frame
+	_check(_find_label_text(tb, "进行中 1/%d" % chem_total) >= 0, "教材目录实验行显示进行中徽标")
+	_check(not AppState.record_progress("chemistry", chem_id, 1, chem_total), "相同进度不重复写入")
+	AppState.record_progress("chemistry", chem_id, chem_total, chem_total)
+	_check(bool(AppState.get_progress("chemistry", chem_id).get("completed", false)), "步骤全部完成标记已完成")
+	_check(not AppState.record_progress("chemistry", chem_id, 1, chem_total), "已完成标记不回退为进行中")
+	await get_tree().process_frame
+	_check(_find_label_text(tb, "已完成") >= 0 and _find_label_text(tb, "已完成 1 / %d" % chem_mod.experiments.size()) >= 0, "教材目录显示已完成徽标与板块完成数")
+	_check(_find_label_text(tb, "再次实验") >= 0, "已完成实验操作提示改为再次实验")
+	_check(int(AppState.module_progress("chemistry").completed) == 1 and int(AppState.overall_progress().completed) == 1, "板块 / 全局进度汇总")
+	AppState.progress = {}
+	AppState.reload_progress()
+	_check(bool(AppState.get_progress("chemistry", chem_id).get("completed", false)), "进度持久化写入并重载")
+	lib.call("_on_chip_pressed", lib.get("_view_chips"), "grid")
+	await get_tree().process_frame
+	await get_tree().process_frame
+	_check(_find_label_text(lib, "已完成") >= 0 and _has_label_containing(lib, "已完成 1 个"), "卡片视图显示已完成徽标与计数")
+	# 主页进度条与板块卡片完成数
+	Router.navigate("home")
+	await get_tree().process_frame
+	await get_tree().process_frame
+	var home: Control = host.get_child(0)
+	_check(home is HomePage and _find_label_text(home, "已完成 1") >= 0, "主页板块卡片显示已完成数")
+	var has_bar := false
+	for c in _collect_types(home, "ProgressBar"):
+		if is_equal_approx((c as ProgressBar).value, float(chem_total)):
+			has_bar = true
+	_check(has_bar, "主页学习进度条按步骤完成数填充")
+	AppState.clear_progress()
+	await get_tree().process_frame
+	_check(int(AppState.overall_progress().started) == 0, "清除进度后汇总归零")
+	Router.navigate("library")
+	await get_tree().process_frame
+	await get_tree().process_frame
+	lib = host.get_child(0)
+	_check(_find_label_text(lib, "已完成") < 0 and _find_label_text(lib, "进行中") < 0, "清除后实验库不再显示进度徽标")
+	tb = lib.get("_textbook")
+
 	Router.navigate("lab", {"module": "physics", "experiment": "intro_mechanics"})
 	await get_tree().process_frame
 	await get_tree().process_frame
@@ -171,6 +220,25 @@ func _count_type(root: Node, type_name: String) -> int:
 	for c in root.get_children():
 		n += _count_type(c, type_name)
 	return n
+
+
+func _collect_types(root: Node, type_name: String) -> Array:
+	var out: Array = []
+	if root.is_class(type_name) or (root.get_script() != null and str(root.get_script().get_global_name()) == type_name):
+		out.append(root)
+	for c in root.get_children():
+		out.append_array(_collect_types(c, type_name))
+	return out
+
+
+## 先序遍历查找文本包含 text 的 Label（用于整句计数文案）。
+func _has_label_containing(root: Node, text: String) -> bool:
+	if root is Label and (root as Label).text.find(text) >= 0:
+		return true
+	for c in root.get_children():
+		if _has_label_containing(c, text):
+			return true
+	return false
 
 
 ## 先序遍历查找文本等于 text 的第一个 Label，返回遍历序号（-1 表示未找到）；用于校验章节先后顺序。

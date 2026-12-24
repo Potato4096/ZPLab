@@ -14,13 +14,18 @@ func _ready() -> void:
 
 func RunIt() -> void:
 	await _frames(3)
+	# v0.11.0：每次截图从干净的学习进度开始，避免上次截图残留的徽标影响画面
+	AppState.clear_progress()
 	var host: Node = get_parent().get_node_or_null("PageHost")
 	match shot:
 		"home":
+			# v0.11.0：预置示例学习进度，检查主页进度条与板块完成数（截图后清除）
+			_seed_progress()
 			Router.navigate("home")
 		"library":
 			Router.navigate("library")
 		"library_textbook":
+			_seed_progress()
 			Router.navigate("library")
 		"lab":
 			Router.navigate("lab", {"module": "physics", "experiment": "intro_mechanics"})
@@ -348,7 +353,32 @@ func RunIt() -> void:
 	var path := dir_abs + "/" + shot + ".png"
 	var err := img.save_png(path)
 	print("QA_SHOT ", path, " err=", err)
+	if shot in ["home", "library_textbook"]:
+		AppState.clear_progress()
 	get_tree().quit()
+
+
+## v0.11.0：为截图预置一组示例学习进度（5 个板块各 1 个：已完成 / 进行中混合）。
+func _seed_progress() -> void:
+	AppState.clear_progress()
+	_seed_one("physics", "intro_mechanics", 1.0)
+	_seed_one("chemistry", "ca_co3_hcl", 1.0)
+	_seed_one("optics", "convex_lens_imaging", 0.6)
+	_seed_one("thermal", "boil_water", 0.5)
+	_seed_one("acoustics", "pitch_loudness", 0.4)
+
+
+func _seed_one(module_id: String, exp_id: String, ratio: float) -> void:
+	var m := AppState.get_module(module_id)
+	if m == null:
+		return
+	for exp in m.experiments:
+		if str(exp.get("id", "")) != exp_id:
+			continue
+		var total: int = (exp.get("steps", []) as Array).size()
+		if total > 0:
+			AppState.record_progress(module_id, exp_id, clampi(int(round(float(total) * ratio)), 1, total), total)
+		return
 
 
 func _frames(n: int) -> void:

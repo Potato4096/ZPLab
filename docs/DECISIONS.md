@@ -244,3 +244,23 @@
 - **决定**：`AppState.APP_VERSION = "0.10.0"`；`home_page.gd` 板块网格 `columns = 3`（模块数 > 4 时）、> 3 时 2 列、否则单行；Hero 副标题改为「从力学、电学、光学、热学、声学到化学」；`smoke_core` 断言 5 个模块并校验声学模块数据，`smoke_ui` 教材目录分组断言改为 5；`qa_shot` 新增 `lab_acoustics / lab_acoustics_vacuum / lab_acoustics_records` 共 26 张截图。
 - **理由**：3 列 × 2 行让 5 个板块卡片与「推荐实验」标题重新回到首屏；将来 6 个板块恰好 3×2 完整，第 7 个才会换行。
 - **影响**：`smoke_acoustics.tscn` 成为第 9 个冒烟入口；文档中的板块 / 实验 / 图标 / 器材数量同步为 5 板块 18 实验、48 图标、23 件器材。
+
+## D-041 学习进度独立存档与记录规则（v0.11.0）
+- **背景**：教材同步目录上线后，每个实验的完成情况仍无记忆；实验库卡片、教材目录与主页无法体现「进行中 / 已完成」，学生换班或重新打开后看不到进度。
+- **决定**：
+  - 进度单独存 `user://progress.cfg`（不混入 `settings.cfg`），键为 `module_id/experiment_id`，值为 `{steps, total, completed, updated_at}`；`AppState` 提供 `record_progress / get_progress / has_progress / module_progress / overall_progress / clear_progress`，进度变化发出 `EventBus.progress_changed`。
+  - 记录时机：`LabPage._eval_steps()` 在步骤自动判定 / 手动勾选 / 一键演示 / 导出报告后调用 `record_progress()`；`_apply_experiment()` 进入实验时判定一次（若已有自动步骤满足即计入「已开始」）。无变化时 `record_progress()` 返回 `false`，不写盘、不发信号。
+  - 合并规则：「已完成」一旦达成永久保留（不回退）；步骤数取历史最大值；若实验步骤定义变化（`total` 不同），保留完成标记并按新定义重算步骤数；步骤数为 0 不建档。
+  - 只记录步骤完成度，不自动恢复装置布局（存档仍由「保存 / 打开」`.zplab` 负责），避免进入实验时覆盖用户手动摆放的器材。
+- **理由**：进度是跨实验的轻量状态，独立文件便于清除与测试（`clear_progress()` 同时删除文件）；不回退可防止拖一下器材后步骤判定抖动导致完成记录丢失；步骤数取最大等价于「曾达到过的最好成绩」，符合教材目录的完成徽标语义。
+- **影响**：`AppState.reload_progress()` 在 `_ready()` 中加载；冒烟测试与 `qa_shot` 需先 `clear_progress()` 建立干净基线，`qa_shot` 对 `home / library_textbook` 预置示例进度并在截图后清除。
+
+## D-042 缓存页面 `on_shown()` 刷新与进度徽标视觉（v0.11.0）
+- **背景**：`main.gd` 用 `_pages` 缓存页面实例（只在首次进入时 `new()` 并触发 `_ready()`），实验台完成步骤后返回主页 / 实验库时，缓存的页面不会重新构建，学习进度条与徽标仍是旧值。
+- **决定**：
+  - `main.gd` 记录 `reused`（命中 `_pages` 缓存），`_show_page()` 后在 `reused and page.has_method("on_shown")` 时调用 `page.on_shown()`；`HomePage.on_shown()` 清空子节点后 `_build()` 重建，`LibraryPage.on_shown()` 调用 `_refresh()`；实验台仍走原有 `setup(params)` 重新加载实验。
+  - 新增语义色 `ZPPalette.SUCCESS (#059669) / SUCCESS_SOFT (#D1FAE5)` 专用于「已完成」徽标与计数，与化学学科绿区分；「进行中 x/y」沿用琥珀色。
+  - 标点与文案：已完成实验的操作提示由「开始实验」改为「再次实验」；实验库顶栏计数在有完成项时显示「共 N 个实验，显示 M 个 · 已完成 K 个」；主页进度条按 `overall_progress()` 的步骤完成度填充，未开始时提示「尚未开始实验 · 共 N 个实验，完成步骤进度会自动记录」。
+  - 版本升至 v0.11.0；`qa_shot` 每次运行先 `AppState.clear_progress()`，`home / library_textbook` 预置 5 个板块混合进度（2 个已完成 + 3 个进行中），截图后清除，保证截图可复现。
+- **理由**：`on_shown()` 是通用钩子（通用层只按方法名调用，不认识具体页面类型），后续其它缓存页面需要刷新时可复用；语义色集中到色板避免页面散落硬编码绿值。
+- **影响**：`smoke_ui` 的进度断言依赖 `on_shown()` 刷新的缓存页面能显示最新徽标；若将来取消页面缓存，`on_shown()` 调用点随之删除即可，不影响页面其余逻辑。

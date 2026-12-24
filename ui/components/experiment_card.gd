@@ -70,14 +70,24 @@ func setup(module: LabModule, exp: Dictionary) -> void:
 	for i in mini(2, tag_list.size()):
 		tags.add_child(UiKit.badge("#" + str(tag_list[i]), ZPPalette.PANEL_SOFT, ZPPalette.TEXT_2))
 
-	# 底部：时长 + 操作提示
+	# 底部：进度徽标 + 时长 + 操作提示
 	var foot := UiKit.hbox(6)
 	body.add_child(foot)
+	var prog: Dictionary = AppState.get_progress(_module.id, str(_experiment.get("id", ""))) if _module != null else {}
+	var completed := bool(prog.get("completed", false))
+	var steps_done := int(prog.get("steps", 0))
+	var steps_total := int(prog.get("total", 0))
+	if not _disabled:
+		if completed:
+			foot.add_child(UiKit.badge("已完成", ZPPalette.SUCCESS_SOFT, ZPPalette.SUCCESS))
+		elif steps_done > 0 and steps_total > 0:
+			foot.add_child(UiKit.badge("进行中 %d/%d" % [steps_done, steps_total], ZPPalette.AMBER_SOFT, ZPPalette.AMBER_DARK))
 	foot.add_child(UiKit.icon("clock", ZPPalette.TEXT_3, 14))
 	foot.add_child(UiKit.label("%d 分钟" % int(exp.get("minutes", 15)), "Caption"))
 	foot.add_child(UiKit.spacer())
-	var action := UiKit.label("即将上线" if _disabled else "开始实验", "Strong")
-	action.add_theme_color_override("font_color", ZPPalette.TEXT_3 if _disabled else ZPPalette.AMBER_DARK)
+	var action_text := "即将上线" if _disabled else ("再次实验" if completed else "开始实验")
+	var action := UiKit.label(action_text, "Strong")
+	action.add_theme_color_override("font_color", ZPPalette.TEXT_3 if _disabled else (ZPPalette.SUCCESS if completed else ZPPalette.AMBER_DARK))
 	foot.add_child(action)
 	if not _disabled:
 		foot.add_child(UiKit.icon("chevron_right", ZPPalette.AMBER_DARK, 14))

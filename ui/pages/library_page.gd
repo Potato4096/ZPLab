@@ -22,6 +22,19 @@ func _ready() -> void:
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	_build()
 	_refresh()
+	# 学习进度记忆（v0.11.0）：进度变化时刷新徽标与计数
+	EventBus.progress_changed.connect(_on_progress_changed)
+
+
+func _on_progress_changed(_module_id: String, _experiment_id: String) -> void:
+	if is_inside_tree() and _grid != null:
+		_refresh()
+
+
+## 页面缓存复用（v0.11.0）：再次进入实验库时按最新学习进度刷新徽标与计数。
+func on_shown() -> void:
+	if _grid != null:
+		_refresh()
 
 
 func _build() -> void:
@@ -207,6 +220,7 @@ func _refresh() -> void:
 		c.queue_free()
 	var shown := 0
 	var total := 0
+	var done_shown := 0
 	var grouped: Array = []
 	for m in AppState.get_modules():
 		var hits: Array = []
@@ -219,7 +233,10 @@ func _refresh() -> void:
 	if _view == "textbook":
 		for entry in grouped:
 			_textbook.add_child(_build_module_section(entry["module"], entry["experiments"]))
-			shown += (entry["experiments"] as Array).size()
+			for e in entry["experiments"]:
+				shown += 1
+				if bool(AppState.get_progress((entry["module"] as LabModule).id, str((e as Dictionary).get("id", ""))).get("completed", false)):
+					done_shown += 1
 		_grid.visible = false
 		_textbook.visible = shown > 0
 	else:
@@ -231,10 +248,15 @@ func _refresh() -> void:
 				card.pressed.connect(_on_experiment_pressed)
 				_grid.add_child(card)
 				shown += 1
+				if bool(AppState.get_progress(m.id, str(exp.get("id", ""))).get("completed", false)):
+					done_shown += 1
 		_textbook.visible = false
 		_grid.visible = shown > 0
 	_empty.visible = shown == 0
-	_count_label.text = "共 %d 个实验，显示 %d 个" % [total, shown]
+	if done_shown > 0:
+		_count_label.text = "共 %d 个实验，显示 %d 个 · 已完成 %d 个" % [total, shown, done_shown]
+	else:
+		_count_label.text = "共 %d 个实验，显示 %d 个" % [total, shown]
 
 
 ## 教材目录（v0.9.0）：板块标题 + 按 chapter_order() 编排的章节卡片与实验行。
@@ -257,6 +279,13 @@ func _build_module_section(m: LabModule, exps: Array) -> Control:
 	head.add_child(icon_tex)
 	head.add_child(UiKit.label(m.name, "H2"))
 	head.add_child(UiKit.badge("%d 个实验" % exps.size(), Color(m.accent, 0.12), m.accent.darkened(0.12)))
+	# 学习进度记忆（v0.11.0）：板块已完成数徽标
+	var module_done := 0
+	for e in exps:
+		if bool(AppState.get_progress(m.id, str((e as Dictionary).get("id", ""))).get("completed", false)):
+			module_done += 1
+	if module_done > 0:
+		head.add_child(UiKit.badge("已完成 %d / %d" % [module_done, exps.size()], ZPPalette.SUCCESS_SOFT, ZPPalette.SUCCESS))
 	head.add_child(UiKit.spacer())
 
 	var chapters: Array = _ordered_chapters(m, exps)

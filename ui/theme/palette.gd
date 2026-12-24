@@ -22,6 +22,9 @@ const CHEMISTRY := Color("#10B981")
 const CHEMISTRY_SOFT := Color("#D1FAE5")
 const DANGER := Color("#DC2626")
 const DANGER_SOFT := Color("#FEE2E2")
+# v0.11.0：学习进度「已完成」语义色（与化学绿区分，用于进度徽标）
+const SUCCESS := Color("#059669")
+const SUCCESS_SOFT := Color("#D1FAE5")
 
 # 文字三级
 const TEXT := Color("#172033")

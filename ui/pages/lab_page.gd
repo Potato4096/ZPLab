@@ -126,6 +126,8 @@ func _apply_experiment() -> void:
 	_update_history_buttons()
 	if _supports_content_preview():
 		_preview_overlay()
+	# 学习进度记忆（v0.11.0）：进入实验即按当前装置判定一次步骤，满足条件则计入进度
+	_eval_steps()
 
 
 # --------------------------------------------------------------------------
@@ -1211,6 +1213,7 @@ func _eval_steps() -> bool:
 	var steps: Array = experiment.get("steps", [])
 	var raw: Array = module.step_checks(experiment, _step_context())
 	var sig := PackedStringArray()
+	var done_count := 0
 	for i in steps.size():
 		var item: Dictionary = {}
 		if i < raw.size() and raw[i] is Dictionary:
@@ -1219,6 +1222,12 @@ func _eval_steps() -> bool:
 		var hint := "" if done else str(item.get("hint", ""))
 		_auto_steps.append({"done": done, "hint": hint})
 		sig.append("%s|%s" % ["1" if done else "0", hint])
+		var manual: bool = bool(_steps_done[i]) if i < _steps_done.size() else false
+		if done or manual:
+			done_count += 1
+	# 学习进度记忆（v0.11.0）：步骤完成情况写入 AppState 进度存档（无变化时不落盘）
+	if module != null and not steps.is_empty():
+		AppState.record_progress(module.id, str(experiment.get("id", "")), done_count, steps.size())
 	var new_sig := "\n".join(sig)
 	if new_sig == _steps_sig:
 		return false

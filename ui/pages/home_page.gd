@@ -8,6 +8,14 @@ func _ready() -> void:
 	_build()
 
 
+## 页面缓存复用（v0.11.0）：再次进入主页时重建内容，刷新学习进度条与板块完成数。
+func on_shown() -> void:
+	for c in get_children():
+		remove_child(c)
+		c.queue_free()
+	_build()
+
+
 func _build() -> void:
 	var bg := ColorRect.new()
 	bg.color = ZPPalette.BG
@@ -33,6 +41,7 @@ func _build() -> void:
 
 	column.add_child(_build_hero())
 	column.add_child(_build_modules())
+	column.add_child(_build_progress())
 	column.add_child(_build_recommended())
 	column.add_child(_build_capabilities())
 	column.add_child(_build_footer())
@@ -178,6 +187,10 @@ func _module_card(m: LabModule) -> Control:
 	foot.add_child(UiKit.label("器材 %d 件" % m.apparatus.size(), "Caption"))
 	foot.add_child(UiKit.label("·", "Caption"))
 	foot.add_child(UiKit.label("实验 %d 个" % m.experiments.size(), "Caption"))
+	var mp := AppState.module_progress(m.id)
+	if int(mp.completed) > 0:
+		foot.add_child(UiKit.label("·", "Caption"))
+		foot.add_child(UiKit.label("已完成 %d" % int(mp.completed), "Caption"))
 	foot.add_child(UiKit.spacer())
 
 	var btn_text := "进入实验室" if m.is_available() else "敬请期待"
@@ -185,6 +198,38 @@ func _module_card(m: LabModule) -> Control:
 	btn.disabled = not m.is_available()
 	btn.pressed.connect(func() -> void: _enter_module(m))
 	foot.add_child(btn)
+	return card
+
+
+## 学习进度条（v0.11.0）：按全部已开放板块的步骤完成度汇总，未开始时给出引导文案。
+func _build_progress() -> Control:
+	var ov := AppState.overall_progress()
+	var card := PanelContainer.new()
+	card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	var row := UiKit.hbox(12)
+	card.add_child(row)
+	row.add_child(UiKit.icon("star", ZPPalette.SUCCESS if int(ov.completed) > 0 else ZPPalette.AMBER_DARK, 18))
+	row.add_child(UiKit.label("学习进度", "Strong"))
+	var pb := ProgressBar.new()
+	pb.show_percentage = false
+	pb.min_value = 0.0
+	pb.max_value = maxf(1.0, float(int(ov.total_steps)))
+	pb.value = float(int(ov.steps))
+	pb.custom_minimum_size = Vector2(260, 8)
+	pb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	pb.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	pb.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	row.add_child(pb)
+	var text := ""
+	if int(ov.started) == 0:
+		text = "尚未开始实验 · 共 %d 个实验，完成步骤进度会自动记录" % int(ov.total)
+	elif int(ov.completed) >= int(ov.total):
+		text = "全部 %d 个实验已完成（%d / %d 步骤）" % [int(ov.total), int(ov.steps), int(ov.total_steps)]
+	else:
+		text = "已开始 %d 个 · 已完成 %d 个 · 共 %d 个实验（步骤 %d / %d）" % [
+			int(ov.started), int(ov.completed), int(ov.total), int(ov.steps), int(ov.total_steps),
+		]
+	row.add_child(UiKit.label(text, "Caption"))
 	return card
 
 
