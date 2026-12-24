@@ -806,6 +806,104 @@ APPARATUS["air_pump"] = svg_art(
 )
 
 
+# --------------------------------------------------------------------------
+# 声学二期（v0.15.0）：回声墙（山崖）、声级计、噪声源（电铃）、隔音板
+# --------------------------------------------------------------------------
+APPARATUS["echo_wall"] = svg_art(
+    """
+  <ellipse cx="86" cy="140" rx="52" ry="6" fill="#0F1B2D" fill-opacity="0.10"/>
+  <path d="M52 138L58 46 70 22 96 16 120 34 130 138z" fill="url(#ewRock)" stroke="#57534E" stroke-width="2.8" stroke-linejoin="round"/>
+  <path d="M58 46l24 12 10-28 14 8 12 22-8 36-22 10-20-16z" fill="#D6D3D1" fill-opacity="0.38"/>
+  <path d="M74 58l12 8M100 46l10 16M80 92l16 8M110 74l8 18M64 112l20 6M104 112l14 6" stroke="#78716C" stroke-width="2.2" stroke-linecap="round" opacity="0.65"/>
+  <path d="M68 22c4-7 9-8 14-4 4-5 9-5 12 0l16 14" fill="#65A30D" fill-opacity="0.92" stroke="#4D7C0F" stroke-width="1.8" stroke-linejoin="round"/>
+  <path d="M58 138l6-22 14-4 6 26z" fill="#78716C" fill-opacity="0.5"/>
+  <path d="M28 74c-7 7-7 20 0 27" fill="none" stroke="#0891B2" stroke-width="3.4" stroke-linecap="round"/>
+  <path d="M18 64c-11 11-11 36 0 47" fill="none" stroke="#0891B2" stroke-opacity="0.58" stroke-width="2.8" stroke-linecap="round"/>
+  <path d="M38 82c-3 3-3 9 0 12" fill="none" stroke="#0891B2" stroke-opacity="0.8" stroke-width="2.4" stroke-linecap="round"/>
+  <path d="M40 112c6 2 10 6 12 12" fill="none" stroke="#0891B2" stroke-opacity="0.45" stroke-width="2.2" stroke-linecap="round"/>
+""",
+    '<linearGradient id="ewRock" x1="0" y1="0" x2="0" y2="1">'
+    '<stop offset="0" stop-color="#D6D3D1"/><stop offset="0.55" stop-color="#A8A29E"/>'
+    '<stop offset="1" stop-color="#78716C"/></linearGradient>',
+)
+
+APPARATUS["sound_meter"] = svg_art(
+    """
+  <ellipse cx="80" cy="144" rx="40" ry="6" fill="#0F1B2D" fill-opacity="0.10"/>
+  <circle cx="80" cy="26" r="12" fill="url(#smMic)" stroke="#334155" stroke-width="2.6"/>
+  <path d="M74 20h12M74 25h12M74 30h12" stroke="#475569" stroke-width="1.4" opacity="0.6"/>
+  <path d="M34 12c-5 6-5 16 0 22M126 12c5 6 5 16 0 22" fill="none" stroke="#0891B2" stroke-width="2.6" stroke-linecap="round" opacity="0.75"/>
+  <rect x="74" y="36" width="12" height="12" fill="#64748B"/>
+  <rect x="42" y="46" width="76" height="96" rx="14" fill="url(#smBody)" stroke="#334155" stroke-width="2.8"/>
+  <path d="M52 52h42" stroke="#FFFFFF" stroke-opacity="0.5" stroke-width="2.4" stroke-linecap="round"/>
+  <rect x="51" y="58" width="58" height="36" rx="6" fill="#123524" stroke="#0F172A" stroke-width="2.2"/>
+  <rect x="58" y="78" width="6" height="10" rx="1.5" fill="#34D399"/>
+  <rect x="67" y="70" width="6" height="18" rx="1.5" fill="#4ADE80"/>
+  <rect x="76" y="64" width="6" height="24" rx="1.5" fill="#FACC15"/>
+  <rect x="85" y="66" width="6" height="22" rx="1.5" fill="#FB923C"/>
+  <rect x="94" y="74" width="6" height="14" rx="1.5" fill="#F87171"/>
+  <circle cx="62" cy="112" r="7.5" fill="url(#smBtn)" stroke="#334155" stroke-width="2"/>
+  <circle cx="82" cy="112" r="7.5" fill="url(#smBtn)" stroke="#334155" stroke-width="2"/>
+  <circle cx="102" cy="112" r="7.5" fill="#EF4444" stroke="#991B1B" stroke-width="2"/>
+  <rect x="56" y="128" width="48" height="5" rx="2.5" fill="#334155" opacity="0.35"/>
+""",
+    '<linearGradient id="smBody" x1="0" y1="0" x2="0" y2="1">'
+    '<stop offset="0" stop-color="#F8FAFC"/><stop offset="1" stop-color="#94A3B8"/></linearGradient>'
+    '<linearGradient id="smMic" x1="0" y1="0" x2="1" y2="1">'
+    '<stop offset="0" stop-color="#CBD5E1"/><stop offset="1" stop-color="#475569"/></linearGradient>'
+    '<linearGradient id="smBtn" x1="0" y1="0" x2="0" y2="1">'
+    '<stop offset="0" stop-color="#64748B"/><stop offset="1" stop-color="#1E293B"/></linearGradient>',
+)
+
+APPARATUS["noise_source"] = svg_art(
+    """
+  <ellipse cx="82" cy="140" rx="48" ry="6" fill="#0F1B2D" fill-opacity="0.10"/>
+  <rect x="38" y="118" width="88" height="18" rx="6" fill="url(#nsBase)" stroke="#7C4A1E" stroke-width="2.4"/>
+  <path d="M46 122h72" stroke="#FFFFFF" stroke-opacity="0.35" stroke-width="2" stroke-linecap="round"/>
+  <rect x="52" y="84" width="28" height="28" rx="5" fill="url(#nsCoil)" stroke="#B45309" stroke-width="2.2"/>
+  <path d="M56 90h20M56 97h20M56 104h20" stroke="#FDE68A" stroke-width="1.8" opacity="0.7"/>
+  <path d="M58 112h16" stroke="#475569" stroke-width="2.4" stroke-linecap="round"/>
+  <path d="M84 90c0-24 9-38 23-38s23 14 23 38z" fill="url(#nsBell)" stroke="#B45309" stroke-width="2.6" stroke-linejoin="round"/>
+  <path d="M93 82c1-13 6-21 14-21" fill="none" stroke="#FFFFFF" stroke-opacity="0.65" stroke-width="2.8" stroke-linecap="round"/>
+  <circle cx="107" cy="52" r="4.6" fill="#F59E0B" stroke="#B45309" stroke-width="1.8"/>
+  <path d="M72 102l-12-16" stroke="#475569" stroke-width="4.2" stroke-linecap="round"/>
+  <circle cx="58" cy="83" r="6.2" fill="#CBD5E1" stroke="#475569" stroke-width="2"/>
+  <path d="M28 62c-6 9-6 22 0 31" fill="none" stroke="#F59E0B" stroke-width="3.2" stroke-linecap="round"/>
+  <path d="M19 50c-11 15-11 40 0 55" fill="none" stroke="#F59E0B" stroke-opacity="0.55" stroke-width="2.8" stroke-linecap="round"/>
+""",
+    '<linearGradient id="nsBase" x1="0" y1="0" x2="0" y2="1">'
+    '<stop offset="0" stop-color="#D9A066"/><stop offset="1" stop-color="#A9713B"/></linearGradient>'
+    '<linearGradient id="nsCoil" x1="0" y1="0" x2="1" y2="1">'
+    '<stop offset="0" stop-color="#F59E0B"/><stop offset="1" stop-color="#B45309"/></linearGradient>'
+    '<linearGradient id="nsBell" x1="0" y1="0" x2="1" y2="1">'
+    '<stop offset="0" stop-color="#FDE68A"/><stop offset="0.5" stop-color="#F59E0B"/>'
+    '<stop offset="1" stop-color="#B45309"/></linearGradient>',
+)
+
+_BARRIER_ZIGZAG = "".join(
+    f'  <path d="M44 {y}l10-8 10 8 10-8 10 8 10-8 10 8 12-8" fill="none" stroke="#0F172A" stroke-opacity="0.22" '
+    'stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>\n'
+    for y in (50, 66, 82, 98, 114)
+)
+APPARATUS["sound_barrier"] = svg_art(
+    """
+  <ellipse cx="80" cy="144" rx="48" ry="6" fill="#0F1B2D" fill-opacity="0.10"/>
+  <rect x="56" y="122" width="48" height="10" rx="4" fill="#475569" stroke="#334155" stroke-width="2"/>
+  <rect x="34" y="128" width="16" height="8" rx="3" fill="#334155"/>
+  <rect x="110" y="128" width="16" height="8" rx="3" fill="#334155"/>
+  <rect x="28" y="24" width="104" height="102" rx="10" fill="url(#sbPanel)" stroke="#334155" stroke-width="2.8"/>
+  <rect x="36" y="32" width="88" height="86" rx="6" fill="#0F172A" fill-opacity="0.12"/>
+""" + _BARRIER_ZIGZAG + """
+  <rect x="36" y="32" width="88" height="86" rx="6" fill="none" stroke="#FFFFFF" stroke-opacity="0.35" stroke-width="2"/>
+  <path d="M20 66c8 5 8 13 0 18" fill="none" stroke="#0891B2" stroke-width="3" stroke-linecap="round"/>
+  <path d="M140 66c8 5 8 13 0 18" fill="none" stroke="#0891B2" stroke-opacity="0.5" stroke-width="2.6" stroke-linecap="round"/>
+""",
+    '<linearGradient id="sbPanel" x1="0" y1="0" x2="1" y2="1">'
+    '<stop offset="0" stop-color="#7DD3FC"/><stop offset="0.5" stop-color="#38BDF8"/>'
+    '<stop offset="1" stop-color="#0284C7"/></linearGradient>',
+)
+
+
 def gen_apparatus() -> None:
     for name, content in APPARATUS.items():
         write(f"assets/apparatus/{name}.svg", content)

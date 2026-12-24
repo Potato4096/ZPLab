@@ -1,7 +1,8 @@
 class_name AcousticsModule
 extends LabModule
-## 声学实验室板块（v0.10.0）：音叉、示波器、真空罩（内置闹钟）与抽气机；
-## 探究音调 / 响度与波形的关系、声音的传播需要介质；求解器 AcousticsSolver。
+## 声学实验室板块（v0.10.0 · 声学二期 v0.15.0）：音叉、示波器、真空罩（内置闹钟）、抽气机，
+## 回声墙（山崖）、声级计、噪声源（电铃）、隔音板；求解器 AcousticsSolver。
+## 5 个实验：认识声学器材、音调 / 响度与波形、声音的传播需要介质、回声测距、噪声的强弱与防治。
 
 
 func _init() -> void:
@@ -9,7 +10,7 @@ func _init() -> void:
 	name = "声学实验室"
 	short_name = "声学"
 	tagline = "音叉、示波器、真空罩……看见声音的波形"
-	description = "面向中学物理的声学虚拟实验室：敲击音叉并用示波器观察波形，改变频率与振幅比较音调与响度；用抽气机抽出真空罩内的空气，观察闹钟声音逐渐减弱直至听不到——理解声音的传播需要介质。"
+	description = "面向中学物理的声学虚拟实验室：敲击音叉并用示波器观察波形，改变频率与振幅比较音调与响度；用抽气机抽出真空罩内的空气，观察闹钟声音逐渐减弱直至听不到——理解声音的传播需要介质；用回声墙测量回声到达时间理解回声测距，用噪声源与声级计认识分贝等级并用隔音板减弱噪声。"
 	icon = "res://assets/icons/wave.svg"
 	accent = Color("#0891B2")
 	status = "available"
@@ -65,6 +66,49 @@ func _build_apparatus() -> void:
 				{"key": "running", "label": "抽气", "type": "bool", "value": false},
 			],
 		},
+		{
+			"id": "echo_wall",
+			"name": "回声墙（山崖）",
+			"category": "辅助器材",
+			"icon": "res://assets/apparatus/echo_wall.svg",
+			"size": Vector2(150, 150),
+			"desc": "声音碰到障碍物会反射形成回声。放在声源附近（约 320 像素内）即可反射音叉或闹钟的声音；「距离」表示声源到障碍物的距离（10–120 m，声速 v = 340 m/s），回声回到声源的时间 t = 2s/v；距离约 17 m 以上（间隔 0.1 s 以上）人耳才能把回声与原声区分开。",
+			"props": [
+				{"key": "distance", "label": "到障碍物距离 s", "type": "float", "value": 30.0, "min": 10.0, "max": 120.0, "step": 5.0, "unit": "m"},
+			],
+		},
+		{
+			"id": "sound_meter",
+			"name": "声级计",
+			"category": "测量仪器",
+			"icon": "res://assets/apparatus/sound_meter.svg",
+			"size": Vector2(120, 140),
+			"desc": "测量附近正在发声的声源（约 320 像素内）的声级（dB，分贝）。等级划分：50 dB 以下安静，50–70 dB 一般，70–90 dB 较吵，90 dB 及以上为噪声超标；把隔音板放在声级计附近（约 160 像素内）可以降低读数。",
+			"props": [],
+		},
+		{
+			"id": "noise_source",
+			"name": "噪声源（电铃）",
+			"category": "声源",
+			"icon": "res://assets/apparatus/noise_source.svg",
+			"size": Vector2(140, 140),
+			"desc": "发出 40–110 dB 可调的声音，用来模拟不同强弱的噪声。打开「开启」后附近声级计显示它的声级；90 dB 及以上属于噪声超标，长期处在这样的环境中会损伤听力。",
+			"props": [
+				{"key": "level", "label": "声级", "type": "float", "value": 90.0, "min": 40.0, "max": 110.0, "step": 5.0, "unit": "dB"},
+				{"key": "on", "label": "开启", "type": "bool", "value": false},
+			],
+		},
+		{
+			"id": "sound_barrier",
+			"name": "隔音板",
+			"category": "辅助器材",
+			"icon": "res://assets/apparatus/sound_barrier.svg",
+			"size": Vector2(140, 150),
+			"desc": "在传播过程中减弱噪声。「隔音效果」为可降低的声级（10–40 dB）；把它放在声级计附近（约 160 像素内）即能遮挡噪声源，声级计读数相应下降。",
+			"props": [
+				{"key": "reduction", "label": "隔音效果", "type": "float", "value": 25.0, "min": 10.0, "max": 40.0, "step": 5.0, "unit": "dB"},
+			],
+		},
 	]
 
 
@@ -74,7 +118,8 @@ func supports_preview() -> bool:
 
 func create_solver(_experiment: Dictionary, params_nodes: Array) -> RefCounted:
 	for n in params_nodes:
-		if n is ApparatusNode and str(n.def_id) in ["tuning_fork", "oscilloscope", "bell_jar", "air_pump"]:
+		if n is ApparatusNode and str(n.def_id) in ["tuning_fork", "oscilloscope", "bell_jar", "air_pump",
+				"echo_wall", "sound_meter", "noise_source", "sound_barrier"]:
 			return AcousticsSolver.new()
 	return null
 
@@ -143,12 +188,53 @@ func _build_experiments() -> void:
 				{"def": "oscilloscope", "pos": Vector2(80, 30), "props": {}},
 			],
 		},
+		{
+			"id": "echo_ranging",
+			"title": "回声测距与声音的反射",
+			"chapter": "声学 · 声的利用",
+			"difficulty": "进阶",
+			"minutes": 20,
+			"tags": ["声学", "回声", "声音的反射", "回声测距", "实验探究"],
+			"summary": "音叉发声后声音碰到回声墙（山崖）反射回来形成回声。运行中调节回声墙到声源的距离，观察回声到达时间的变化：t = 2s/v（v = 340 m/s）；距离约 17 m 以上时回声比原声晚 0.1 s 以上，人耳才能区分；记录数据并绘制距离–回声时间图像。",
+			"steps": [
+				"备齐音叉与回声墙（山崖）：「距离」表示声源到障碍物的距离 s。",
+				"点击「运行」并打开音叉「发声」：声音传到回声墙再反射回来，观察回声到达时间 t = 2s/v。",
+				"把距离调到 17 m 以下再调到 17 m 以上：间隔不足 0.1 s 时回声与原声混在一起，超过 0.1 s 才能区分。",
+				"把距离调到 80 m：回声到达时间约 0.47 s，验证 t = 2s/v。",
+				"在记录页查看「距离–回声时间」图像，用 s = vt/2 计算距离并导出实验报告。",
+			],
+			"layout": [
+				{"def": "tuning_fork", "pos": Vector2(-120, 30), "props": {"freq": 440.0, "amp": 60.0, "striking": false}},
+				{"def": "echo_wall", "pos": Vector2(90, 20), "props": {"distance": 30.0}},
+			],
+		},
+		{
+			"id": "noise_control",
+			"title": "探究噪声的强弱与防治",
+			"chapter": "声学 · 噪声的危害和控制",
+			"difficulty": "进阶",
+			"minutes": 20,
+			"tags": ["声学", "噪声", "分贝", "隔音", "实验探究"],
+			"summary": "用电铃作噪声源、声级计测量声级，认识 40–110 dB 的强弱等级与 90 dB 的噪声超标线；降低噪声源声级（在声源处减弱）或把隔音板放到声级计附近（在传播过程中减弱），比较读数变化并绘制噪声源声级–实测声级图像。",
+			"steps": [
+				"备齐噪声源（电铃）、声级计与隔音板，噪声源放在声级计附近（约 320 像素内）。",
+				"点击「运行」并打开噪声源的「开启」：声级计读数达到 90 dB 以上，属于噪声超标。",
+				"把噪声源的声级调到 70 dB 以下：声级计等级变为「一般」或「安静」——在声源处减弱噪声。",
+				"把声级调回 90 dB，再把隔音板放到声级计附近（约 160 像素内）：读数下降约 25 dB——在传播过程中减弱噪声。",
+				"在记录页查看「噪声源声级–实测声级」图像，比较隔音前后的数据并导出实验报告。",
+			],
+			"layout": [
+				{"def": "noise_source", "pos": Vector2(-140, 20), "props": {"level": 90.0, "on": false}},
+				{"def": "sound_meter", "pos": Vector2(60, 20), "props": {}},
+				{"def": "sound_barrier", "pos": Vector2(200, 130), "props": {"reduction": 25.0}},
+			],
+		},
 	]
 
 
-## 教材同步顺序（v0.9.0）：认识器材 → 声现象（音调与响度、传播需要介质）。
+## 教材同步顺序（v0.9.0 / v0.15.0）：认识器材 → 声现象 → 声的利用 → 噪声的危害和控制。
 func chapter_order() -> Array:
-	return ["声学 · 入门", "声学 · 声现象"]
+	return ["声学 · 入门", "声学 · 声现象", "声学 · 声的利用", "声学 · 噪声的危害和控制"]
 
 
 ## 步骤自动判定：复用运行中的 AcousticsSolver（含会话观察标记），未运行时创建临时求解器。
@@ -239,5 +325,56 @@ func demo_plan(experiment: Dictionary) -> Array:
 				{"action": "pause"},
 				{"action": "tab", "tab": "steps"},
 				{"action": "toast", "text": "演示完成：记录页可查看空气含量–响度图像"},
+			]
+		"echo_ranging":
+			return [
+				{"action": "tab", "tab": "steps"},
+				{"action": "toast", "text": "演示：回声测距——音叉发声碰到回声墙反射形成回声"},
+				{"action": "wait", "seconds": 1.0},
+				{"action": "select", "def": "tuning_fork"},
+				{"action": "set_prop", "def": "tuning_fork", "key": "striking", "value": true},
+				{"action": "run"},
+				{"action": "wait", "seconds": 1.2},
+				{"action": "toast", "text": "距离 30 m：回声约 0.18 s 后到达，人耳能区分回声与原声"},
+				{"action": "set_prop", "def": "echo_wall", "key": "distance", "value": 15.0},
+				{"action": "wait", "seconds": 1.2},
+				{"action": "toast", "text": "距离 15 m：间隔不足 0.1 s，回声与原声混在一起，难以区分"},
+				{"action": "set_prop", "def": "echo_wall", "key": "distance", "value": 25.0},
+				{"action": "wait", "seconds": 1.2},
+				{"action": "toast", "text": "距离 25 m：回声约 0.15 s 后到达，可以听到回声"},
+				{"action": "set_prop", "def": "echo_wall", "key": "distance", "value": 80.0},
+				{"action": "wait", "seconds": 1.2},
+				{"action": "toast", "text": "距离 80 m：回声约 0.47 s 后到达——t = 2s/v，s = vt/2"},
+				{"action": "tab", "tab": "records"},
+				{"action": "wait", "seconds": 1.4},
+				{"action": "pause"},
+				{"action": "tab", "tab": "steps"},
+				{"action": "toast", "text": "演示完成：记录页「距离–回声时间」图像是一条斜直线（斜率 2/v）"},
+			]
+		"noise_control":
+			return [
+				{"action": "tab", "tab": "steps"},
+				{"action": "toast", "text": "演示：噪声的强弱与防治——电铃噪声源 + 声级计 + 隔音板"},
+				{"action": "wait", "seconds": 1.0},
+				{"action": "select", "def": "noise_source"},
+				{"action": "set_prop", "def": "noise_source", "key": "on", "value": true},
+				{"action": "run"},
+				{"action": "wait", "seconds": 1.2},
+				{"action": "toast", "text": "噪声源 90 dB：声级计读数 90 dB，噪声超标"},
+				{"action": "set_prop", "def": "noise_source", "key": "level", "value": 65.0},
+				{"action": "wait", "seconds": 1.2},
+				{"action": "toast", "text": "声级调到 65 dB：声级计显示「一般」——在声源处减弱噪声"},
+				{"action": "select", "def": "noise_source"},
+				{"action": "set_prop", "def": "noise_source", "key": "level", "value": 90.0},
+				{"action": "wait", "seconds": 1.2},
+				{"action": "toast", "text": "声级调回 90 dB：声级计 90 dB，再次超标"},
+				{"action": "move", "def": "sound_barrier", "pos": Vector2(205, 0)},
+				{"action": "wait", "seconds": 1.3},
+				{"action": "toast", "text": "隔音板靠近声级计：读数降到 65 dB——在传播过程中减弱噪声"},
+				{"action": "tab", "tab": "records"},
+				{"action": "wait", "seconds": 1.4},
+				{"action": "pause"},
+				{"action": "tab", "tab": "steps"},
+				{"action": "toast", "text": "演示完成：记录页可比较隔音前后「噪声源声级–实测声级」图像"},
 			]
 	return []

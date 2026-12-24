@@ -85,6 +85,10 @@ func RunIt() -> void:
 			Router.navigate("lab", {"module": "acoustics", "experiment": "sound_needs_medium"})
 		"lab_acoustics_records":
 			Router.navigate("lab", {"module": "acoustics", "experiment": "pitch_loudness"})
+		"lab_acoustics_echo":
+			Router.navigate("lab", {"module": "acoustics", "experiment": "echo_ranging"})
+		"lab_acoustics_noise":
+			Router.navigate("lab", {"module": "acoustics", "experiment": "noise_control"})
 		_:
 			Router.navigate("home")
 	await _frames(4)
@@ -355,6 +359,10 @@ func RunIt() -> void:
 			var afork: ApparatusNode = null
 			var abell: ApparatusNode = null
 			var apump: ApparatusNode = null
+			var awall: ApparatusNode = null
+			var anoisy: ApparatusNode = null
+			var ameter: ApparatusNode = null
+			var abarrier: ApparatusNode = null
 			for n in ac.get_nodes():
 				if n.def_id == "tuning_fork":
 					afork = n
@@ -362,7 +370,38 @@ func RunIt() -> void:
 					abell = n
 				elif n.def_id == "air_pump":
 					apump = n
-			if shot == "lab_acoustics_vacuum":
+				elif n.def_id == "echo_wall":
+					awall = n
+				elif n.def_id == "noise_source":
+					anoisy = n
+				elif n.def_id == "sound_meter":
+					ameter = n
+				elif n.def_id == "sound_barrier":
+					abarrier = n
+			if shot == "lab_acoustics_echo":
+				# v0.15.0：回声测距——音叉发声、回声墙在 80 m 处，选中回声墙看 0.47 s 读数与距离滑块
+				if afork != null:
+					ap.call("_apply_prop", afork, "striking", true)
+				if awall != null:
+					ap.call("_apply_prop", awall, "distance", 80.0)
+				ap.call("_toggle_run")
+				await get_tree().create_timer(1.1).timeout
+				if awall != null:
+					ac.select_node(awall)
+				await _frames(15)
+			elif shot == "lab_acoustics_noise":
+				# v0.15.0：噪声防治——噪声源 90 dB 开启，隔音板移到声级计附近，选中声级计看 65 dB · 一般 · 降 25 dB
+				if anoisy != null:
+					ap.call("_apply_prop", anoisy, "on", true)
+				ap.call("_toggle_run")
+				await get_tree().create_timer(0.7).timeout
+				if abarrier != null:
+					ac.move_node_to(abarrier, Vector2(205, 0))
+				await get_tree().create_timer(0.8).timeout
+				if ameter != null:
+					ac.select_node(ameter)
+				await _frames(15)
+			elif shot == "lab_acoustics_vacuum":
 				ap.call("_toggle_run")
 				await get_tree().create_timer(0.6).timeout
 				if apump != null:

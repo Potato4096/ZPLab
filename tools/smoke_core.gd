@@ -16,10 +16,17 @@ func _ready() -> void:
 	ok = ok and physics != null and chemistry != null and optics != null and thermal != null and acoustics != null and mods.size() == 5
 	if acoustics != null:
 		print("CORE acoustics apparatus=", acoustics.apparatus.size(), " experiments=", acoustics.experiments.size(), " accent=", acoustics.accent.to_html(false), " available=", acoustics.is_available())
-		ok = ok and acoustics.is_available() and acoustics.apparatus.size() == 4 and acoustics.experiments.size() >= 3
+		ok = ok and acoustics.is_available() and acoustics.apparatus.size() == 8 and acoustics.experiments.size() >= 5
 		ok = ok and acoustics.default_props(acoustics.find_apparatus("bell_jar")).has("air")
+		ok = ok and acoustics.default_props(acoustics.find_apparatus("echo_wall")).has("distance")
+		ok = ok and acoustics.default_props(acoustics.find_apparatus("noise_source")).has("level")
 		ok = ok and acoustics.find_experiment("sound_needs_medium").get("title", "") == "探究声音的传播需要介质"
+		ok = ok and acoustics.find_experiment("echo_ranging").get("title", "") == "回声测距与声音的反射"
+		ok = ok and acoustics.find_experiment("noise_control").get("title", "") == "探究噪声的强弱与防治"
+		ok = ok and acoustics.chapter_order().size() == 4
 		ok = ok and ResourceLoader.exists(acoustics.icon) and ResourceLoader.exists("res://assets/apparatus/oscilloscope.svg")
+		ok = ok and ResourceLoader.exists("res://assets/apparatus/echo_wall.svg") and ResourceLoader.exists("res://assets/apparatus/sound_meter.svg")
+		ok = ok and ResourceLoader.exists("res://assets/apparatus/noise_source.svg") and ResourceLoader.exists("res://assets/apparatus/sound_barrier.svg")
 	if thermal != null:
 		print("CORE thermal apparatus=", thermal.apparatus.size(), " experiments=", thermal.experiments.size(), " accent=", thermal.accent.to_html(false), " available=", thermal.is_available())
 		ok = ok and thermal.is_available() and thermal.apparatus.size() == 8 and thermal.experiments.size() >= 6

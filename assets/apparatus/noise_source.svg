@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="320" height="320" viewBox="0 0 160 160">
+  <defs><linearGradient id="nsBase" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#D9A066"/><stop offset="1" stop-color="#A9713B"/></linearGradient><linearGradient id="nsCoil" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#F59E0B"/><stop offset="1" stop-color="#B45309"/></linearGradient><linearGradient id="nsBell" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#FDE68A"/><stop offset="0.5" stop-color="#F59E0B"/><stop offset="1" stop-color="#B45309"/></linearGradient></defs>
+
+  <ellipse cx="82" cy="140" rx="48" ry="6" fill="#0F1B2D" fill-opacity="0.10"/>
+  <rect x="38" y="118" width="88" height="18" rx="6" fill="url(#nsBase)" stroke="#7C4A1E" stroke-width="2.4"/>
+  <path d="M46 122h72" stroke="#FFFFFF" stroke-opacity="0.35" stroke-width="2" stroke-linecap="round"/>
+  <rect x="52" y="84" width="28" height="28" rx="5" fill="url(#nsCoil)" stroke="#B45309" stroke-width="2.2"/>
+  <path d="M56 90h20M56 97h20M56 104h20" stroke="#FDE68A" stroke-width="1.8" opacity="0.7"/>
+  <path d="M58 112h16" stroke="#475569" stroke-width="2.4" stroke-linecap="round"/>
+  <path d="M84 90c0-24 9-38 23-38s23 14 23 38z" fill="url(#nsBell)" stroke="#B45309" stroke-width="2.6" stroke-linejoin="round"/>
+  <path d="M93 82c1-13 6-21 14-21" fill="none" stroke="#FFFFFF" stroke-opacity="0.65" stroke-width="2.8" stroke-linecap="round"/>
+  <circle cx="107" cy="52" r="4.6" fill="#F59E0B" stroke="#B45309" stroke-width="1.8"/>
+  <path d="M72 102l-12-16" stroke="#475569" stroke-width="4.2" stroke-linecap="round"/>
+  <circle cx="58" cy="83" r="6.2" fill="#CBD5E1" stroke="#475569" stroke-width="2"/>
+  <path d="M28 62c-6 9-6 22 0 31" fill="none" stroke="#F59E0B" stroke-width="3.2" stroke-linecap="round"/>
+  <path d="M19 50c-11 15-11 40 0 55" fill="none" stroke="#F59E0B" stroke-opacity="0.55" stroke-width="2.8" stroke-linecap="round"/>
+
+</svg>

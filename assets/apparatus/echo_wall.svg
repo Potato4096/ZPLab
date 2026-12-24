@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="320" height="320" viewBox="0 0 160 160">
+  <defs><linearGradient id="ewRock" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#D6D3D1"/><stop offset="0.55" stop-color="#A8A29E"/><stop offset="1" stop-color="#78716C"/></linearGradient></defs>
+
+  <ellipse cx="86" cy="140" rx="52" ry="6" fill="#0F1B2D" fill-opacity="0.10"/>
+  <path d="M52 138L58 46 70 22 96 16 120 34 130 138z" fill="url(#ewRock)" stroke="#57534E" stroke-width="2.8" stroke-linejoin="round"/>
+  <path d="M58 46l24 12 10-28 14 8 12 22-8 36-22 10-20-16z" fill="#D6D3D1" fill-opacity="0.38"/>
+  <path d="M74 58l12 8M100 46l10 16M80 92l16 8M110 74l8 18M64 112l20 6M104 112l14 6" stroke="#78716C" stroke-width="2.2" stroke-linecap="round" opacity="0.65"/>
+  <path d="M68 22c4-7 9-8 14-4 4-5 9-5 12 0l16 14" fill="#65A30D" fill-opacity="0.92" stroke="#4D7C0F" stroke-width="1.8" stroke-linejoin="round"/>
+  <path d="M58 138l6-22 14-4 6 26z" fill="#78716C" fill-opacity="0.5"/>
+  <path d="M28 74c-7 7-7 20 0 27" fill="none" stroke="#0891B2" stroke-width="3.4" stroke-linecap="round"/>
+  <path d="M18 64c-11 11-11 36 0 47" fill="none" stroke="#0891B2" stroke-opacity="0.58" stroke-width="2.8" stroke-linecap="round"/>
+  <path d="M38 82c-3 3-3 9 0 12" fill="none" stroke="#0891B2" stroke-opacity="0.8" stroke-width="2.4" stroke-linecap="round"/>
+  <path d="M40 112c6 2 10 6 12 12" fill="none" stroke="#0891B2" stroke-opacity="0.45" stroke-width="2.2" stroke-linecap="round"/>
+
+</svg>
