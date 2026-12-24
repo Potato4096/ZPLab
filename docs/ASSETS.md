@@ -13,7 +13,7 @@
 | 物理器材 | `assets/apparatus/` | 8 | `inclined_plane` 斜面、`cart` 小车、`spring_scale` 弹簧测力计、`battery` 电池组、`bulb` 小灯泡、`switch` 开关；v0.3.0 新增 `ammeter` 电流表（蓝色 A 徽标 + 黑 − / 红 + 接线柱）、`voltmeter` 电压表（紫色 V 徽标 + 黑 − / 红 + 接线柱） |
 | 光学器材 | `assets/apparatus/` | 8 | v0.5.0 新增：`light_source` 光源（发光箭头物体，底边对齐器材中心）、`convex_lens` 凸透镜（玻璃渐变 + 镜圈 + 支架）、`screen` 光屏（白色屏面 + 底座）、`optical_bench` 光具座（宽幅 160×32 / 640×128 输出，刻度 1 小格 = 1 cm，每 5 cm 琥珀色圆点）；v0.14.0 新增：`concave_lens` 凹透镜（中间薄、边缘厚的双凹玻璃 + 支架，光学中心位于 (80, 80)）、`plane_mirror` 平面镜（竖直银镜 + 镜框 + 底座，镜面位于节点中心 x = 80）；v0.16.0 新增：`protractor` 量角器（左半圆刻度盘，直边为 x = 80、圆心 (80, 80) 即零刻度线，镜像时直边紧贴平面镜）、`laser_pen` 激光笔（银蓝笔身 + 红色笔尖与按钮，枪口约在 (141, 48)） |
 | 声学器材 | `assets/apparatus/` | 8 | v0.10.0 新增：`tuning_fork` 音叉（钢制 U 形叉 + 木质底座 + 振动弧线）、`oscilloscope` 示波器（深色荧光屏 + 网格 + 旋钮与指示灯，屏幕区域用于 `wave` 叠加绘制）、`bell_jar` 真空罩（玻璃罩 + 底座 + 内置闹钟）、`air_pump` 抽气机（泵体 + 压力表 + 导气管）；v0.15.0 新增：`echo_wall` 回声墙（山崖：灰褐岩壁 + 山顶草 + 回波弧线）、`sound_meter` 声级计（手持机身 + 深绿荧光屏彩色声级条 + 话筒头）、`noise_source` 噪声源（电铃：木质底座 + 电磁线圈 + 铜色铃碗 + 小锤 + 声波弧线）、`sound_barrier` 隔音板（蓝青色板体 + 波浪吸音棉纹理 + 支架 + 声波弧线） |
-| 化学器材 | `assets/apparatus/` | 7 | `beaker` 烧杯、`test_tube` 试管、`alcohol_lamp` 酒精灯、`iron_stand` 铁架台、`thermometer` 温度计（v0.4.0 起烧杯 / 试管 / 酒精灯为空器材底图，不预置液体与火焰，由 `ApparatusNode.ChemLayer` 按容器状态自绘）；v0.17.0 新增 `burette` 滴定管（64×160 竖长玻璃刻度管 + 刻度线 + 蓝色液面 + 活塞 + 尖嘴 + 液滴，`svg_portrait` 生成）、`ph_meter` pH 计（电极棒 + 圆形探头 + 带屏主机，屏上绿色「PH」字样 + 三个旋钮 + 指示灯） |
+| 化学器材 | `assets/apparatus/` | 11 | `beaker` 烧杯、`test_tube` 试管、`alcohol_lamp` 酒精灯、`iron_stand` 铁架台、`thermometer` 温度计（v0.4.0 起烧杯 / 试管 / 酒精灯为空器材底图，不预置液体与火焰，由 `ApparatusNode.ChemLayer` 按容器状态自绘）；v0.17.0 新增 `burette` 滴定管（64×160 竖长玻璃刻度管 + 刻度线 + 蓝色液面 + 活塞 + 尖嘴 + 液滴，`svg_portrait` 生成）、`ph_meter` pH 计（电极棒 + 圆形探头 + 带屏主机，屏上绿色「PH」字样 + 三个旋钮 + 指示灯）；v0.22.0 自由沙盘道具新增 `igniter` 点火器（蓝色手柄 + 橙色外焰 / 黄色内焰 + 按钮与滑锁）、`lamp_cap` 灯帽（磨砂玻璃罩 + 顶部圆钮 + 底沿）、`dropper` 胶头滴管（红色胶帽 + 玻璃细管与尖嘴 + 管内蓝色液柱）、`glass_rod` 玻璃棒（斜置圆头玻璃棒 + 高光） |
 | 热学器材 | `assets/apparatus/` | 1 | v0.7.0 新增 `heater` 电加热器（浸入式加热棒：钢制手柄 + 指示灯 + 发热管橙色线圈）；烧杯（水）/ 烧杯（煤油）/ 试管（海波）复用空底图 `beaker` / `test_tube`，温度计 / 酒精灯 / 铁架台复用既有插画，液面 / 固态 / 气泡 / 火焰由 `ThermalSolver` 状态驱动 `ChemLayer` 自绘 |
 | 通用器材 | `assets/apparatus/` | 1 | `balance` 托盘天平（化学 / 通用） |
 | 化学药品色样 | 对象属性（`modules/chemistry/chem_library.gd` / `chem_ion.gd` / `chem_formula.gd`） | 11 | 药品卡片色块、溶液与沉淀颜色取自试剂 / 离子对象属性（离子颜色与难溶物颜色在 `ChemIon.ION_DEFS`，试剂色在 `ChemLibrary`），无独立图片文件 |
@@ -43,6 +43,7 @@
 
 ## 更新备注
 
+- v0.22.0（2026-12-25）：自由沙盘自绘新增 4 件化学道具插画 `assets/apparatus/igniter.svg`、`assets/apparatus/lamp_cap.svg`、`assets/apparatus/dropper.svg`、`assets/apparatus/glass_rod.svg`（共 37 件器材；图标仍为 46 个线性图标 + 2 个滑块手柄 = 48），均由 `tools/gen_svg_assets.py` 生成并经 XML 校验与 `--import`；倾倒箭头、口部虚线、贝塞尔液流为 `LabCanvas` 运行时矢量自绘，无新增位图或字体。
 - v0.20.1（2026-12-24）：首次引入外部字体素材（SIL OFL 1.1 的 Noto Sans SC 可变字体 + DejaVu Sans 回退），替代原系统 `SystemFont` 字体栈，使 Web 导出与无雅黑环境中文正常显示，并补齐化学下标与符号字形；许可全文已放入 `assets/fonts/` 并随仓库分发。
 - v0.20.0（2026-12-24）：实验台实时运行为纯交互与求解器调度逻辑改动，复用现有 `play / pause / chevron_right` 图标与顶栏按钮样式，未新增或修改任何 SVG、位图与字体；器材插画仍为 33 件。
 - v0.19.0（2026-12-24）：P5 深化（报告分页与实验日期 / 上次实验徽标 / 一键继续 / 按板块统计）为纯数据与界面逻辑改动，复用现有 `play / star / clock / chevron_right` 等图标与报告内联 CSS，未新增或修改任何 SVG、位图与字体；器材插画仍为 33 件。

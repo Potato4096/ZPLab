@@ -37,13 +37,15 @@ func _ready() -> void:
 	await _test_order_page()
 	await _test_hydrogen_page()
 	await _test_sandbox()
+	await _test_tools()
 	_finish()
 
 
 func _test_rules() -> void:
 	_check(_mod.status == "available" and _mod.is_available(), "化学板块状态为 available")
 	_check(_mod.reagents.size() == 11, "药品库 11 种药品")
-	_check(_mod.apparatus.size() == 8 and _mod.experiments.size() == 6, "8 件器材 / 6 个可运行实验")
+	_check(_mod.apparatus.size() == 12 and _mod.experiments.size() == 6, "12 件器材 / 6 个可运行实验")
+	_check(_mod.categories == ["常用仪器", "测量与加热", "道具"], "分类：常用仪器 / 测量与加热 / 道具")
 	for e in _mod.experiments:
 		_check(not (e.get("layout", []) as Array).is_empty(), "实验「%s」带初始布局" % str(e.get("title", "")))
 
@@ -938,6 +940,98 @@ func _test_sandbox() -> void:
 			page.call("_do_undo")
 			await get_tree().process_frame
 			_check(tube2.position.distance_to(Vector2(-320, 0)) < 1.0, "撤销移动后试管回到原位置")
+
+
+## 自由沙盘道具（v0.22.0 / A4）：点火器、灯帽、胶头滴管、玻璃棒。
+func _test_tools() -> void:
+	var lamp_u := _make_node("alcohol_lamp", {"lit": false})
+	var ign_u := _make_node("igniter")
+	_check(str(ign_u.def.get("tool_kind", "")) == "igniter", "点火器带道具标记 tool_kind")
+	var r1: Dictionary = _mod.use_tool("igniter", lamp_u, ign_u)
+	_check(bool(r1.get("ok", false)) and (r1.get("changes", []) as Array).size() == 1 and str(r1.changes[0].key) == "lit" and bool(r1.changes[0].value),
+		"点火器作用于酒精灯 → 变更 lit=true")
+	var cap_u := _make_node("lamp_cap")
+	var r2: Dictionary = _mod.use_tool("lamp_cap", lamp_u, cap_u)
+	_check(not bool(r2.get("ok", true)) and str(r2.get("message", "")).contains("没有点燃"), "灯帽对未点燃的酒精灯无效")
+	lamp_u.set_prop("lit", true)
+	var r3: Dictionary = _mod.use_tool("lamp_cap", lamp_u, cap_u)
+	_check(bool(r3.get("ok", false)) and not bool(r3.changes[0].value), "灯帽作用于点燃的酒精灯 → 变更 lit=false")
+	var drop_u := _make_node("dropper")
+	var bk_u := _make_node("beaker", {"content": "hcl"})
+	var r4: Dictionary = _mod.use_tool("dropper", bk_u, drop_u)
+	_check(bool(r4.get("ok", false)) and str(r4.changes[0].node) == "tool" and str(r4.changes[0].value) == "hcl", "空滴管拖到稀盐酸烧杯 → 吸取 hcl")
+	drop_u.set_prop("state", "hcl")
+	var bk2_u := _make_node("beaker", {"content": "na2co3"})
+	var r5: Dictionary = _mod.use_tool("dropper", bk2_u, drop_u)
+	_check(bool(r5.get("ok", false)) and str(r5.changes[0].node) == "target" and str(r5.changes[0].value) != "na2co3", "吸有稀盐酸的滴管滴入碳酸钠溶液 → 目标容器生成新状态")
+	var rod_u := _make_node("glass_rod")
+	var r6: Dictionary = _mod.use_tool("glass_rod", _make_node("beaker", {"content": ""}), rod_u)
+	_check(not bool(r6.get("ok", true)) and str(r6.get("message", "")).contains("空的"), "玻璃棒搅拌空容器给出提示")
+	var r7: Dictionary = _mod.use_tool("glass_rod", bk2_u, rod_u)
+	_check(bool(r7.get("ok", false)) and (r7.get("changes", []) as Array).is_empty(), "玻璃棒搅拌盛液容器：提示但不改变化学状态")
+	# --- 页面级：拖道具到目标物品上直接操控（自动回位 + 撤销） ---
+	var packed: PackedScene = load("res://app/main.tscn")
+	var app: Control = packed.instantiate()
+	add_child(app)
+	await get_tree().process_frame
+	await get_tree().process_frame
+	Router.navigate("lab", {"module": "chemistry", "experiment": "na2co3_hcl_order"})
+	await get_tree().process_frame
+	await get_tree().process_frame
+	var host: Control = app.get_node("PageHost")
+	var page: Node = host.get_child(0)
+	var canvas: LabCanvas = page.get("canvas")
+	if canvas == null or canvas.get_nodes().size() != 2:
+		_check(false, "载入实验台用于道具拖放测试")
+		return
+	var left: ApparatusNode = canvas.get_nodes()[0]
+	var right: ApparatusNode = canvas.get_nodes()[1]
+	page.call("_add_apparatus", "alcohol_lamp", Vector2(300, 150), false)
+	await get_tree().process_frame
+	var lamp: ApparatusNode = canvas.get_selected()
+	page.call("_add_apparatus", "lamp_cap", Vector2(240, -160), false)
+	await get_tree().process_frame
+	var cap: ApparatusNode = canvas.get_selected()
+	page.call("_apply_prop", lamp, "lit", true)
+	var cap_home := cap.position
+	page.call("_on_drag_finished", cap, cap_home, lamp.position + Vector2(0, -30))
+	await get_tree().process_frame
+	_check(not bool(lamp.get_prop("lit", false)), "把灯帽拖到点燃的酒精灯上 → 盖灭火焰")
+	_check(cap.position.distance_to(cap_home) < 1.0, "使用后灯帽自动回到原位")
+	page.call("_do_undo")
+	await get_tree().process_frame
+	_check(bool(lamp.get_prop("lit", false)), "撤销盖灭操作后酒精灯重新点燃")
+	page.call("_add_apparatus", "igniter", Vector2(300, -200), false)
+	await get_tree().process_frame
+	var ign: ApparatusNode = canvas.get_selected()
+	page.call("_apply_prop", lamp, "lit", false)
+	var ign_home := ign.position
+	page.call("_on_drag_finished", ign, ign_home, lamp.position + Vector2(12, -30))
+	await get_tree().process_frame
+	_check(bool(lamp.get_prop("lit", false)), "把点火器拖到酒精灯上 → 点燃酒精灯")
+	_check(ign.position.distance_to(ign_home) < 1.0, "使用后点火器自动回到原位")
+	page.call("_add_apparatus", "dropper", Vector2(-80, -220), false)
+	await get_tree().process_frame
+	var drop: ApparatusNode = canvas.get_selected()
+	var drop_home := drop.position
+	page.call("_on_drag_finished", drop, drop_home, right.position)
+	await get_tree().process_frame
+	_check(str(drop.get_prop("state", "")) == "hcl" and str(drop.solver_overlay.get("readout", "")).contains("稀盐酸"),
+		"把胶头滴管拖到稀盐酸烧杯上 → 吸取液体并显示读数")
+	page.call("_on_drag_finished", drop, drop_home, left.position)
+	await get_tree().process_frame
+	_check(str(left.get_prop("content", "")) != "na2co3", "再拖到碳酸钠溶液上 → 滴加反应")
+	_check(drop.position.distance_to(drop_home) < 1.0, "滴加后滴管自动回到原位")
+	page.call("_do_undo")
+	await get_tree().process_frame
+	_check(str(left.get_prop("content", "")) == "na2co3", "撤销滴加后碳酸钠溶液恢复")
+	page.call("_add_apparatus", "glass_rod", Vector2(-260, -120), false)
+	await get_tree().process_frame
+	var rod: ApparatusNode = canvas.get_selected()
+	var rod_home := rod.position
+	page.call("_on_drag_finished", rod, rod_home, Vector2(600, 400))
+	await get_tree().process_frame
+	_check(rod.position.distance_to(rod_home) < 1.0 and str(left.get_prop("content", "")) == "na2co3", "道具拖到空白处：回到原位且不影响容器")
 
 
 func _finish() -> void:

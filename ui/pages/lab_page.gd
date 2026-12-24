@@ -773,6 +773,13 @@ func _on_drag_finished(node, from_pos: Vector2, to_pos: Vector2) -> void:
 	if node == null or from_pos == to_pos:
 		return
 	var n := node as ApparatusNode
+	# 自由沙盘（A4）：道具（点火器 / 灯帽 / 滴管 / 玻璃棒）拖到目标上松手即直接操控，道具自动回位
+	var tool_kind := str(n.def.get("tool_kind", ""))
+	if tool_kind != "":
+		_use_tool_at(n, tool_kind, to_pos, from_pos)
+		if not _running and _supports_content_preview():
+			_preview_overlay()
+		return
 	var final_pos := to_pos
 	var snapped_lamp: ApparatusNode = null
 	# 自由沙盘（A3）：可加热容器拖到点燃的酒精灯附近松手 → 吸附到外焰上方
@@ -879,6 +886,56 @@ func _on_pour_pressed() -> void:
 	_sandbox_pair = {}
 	canvas.set_pour_hint({})
 	_update_sandbox_bar()
+
+
+## 自由沙盘（A4）：在释放位置寻找目标物品并调用模块 use_tool；变更以一条撤销记录应用。
+func _use_tool_at(tool: ApparatusNode, tool_kind: String, drop_pos: Vector2, home_pos: Vector2) -> void:
+	canvas.move_node_to(tool, home_pos)
+	if module == null or tool == null or not is_instance_valid(tool):
+		return
+	var target := SandboxRules.tool_target_at(canvas.get_nodes(), tool, drop_pos)
+	if target == null:
+		EventBus.toast("%s 要对准实验台上的物品使用" % tool.title)
+		return
+	var res: Dictionary = module.use_tool(tool_kind, target, tool, {"canvas": canvas})
+	if not bool(res.get("ok", false)):
+		var fail_msg := str(res.get("message", ""))
+		if fail_msg != "":
+			EventBus.toast(fail_msg)
+		return
+	var changes: Array = res.get("changes", [])
+	if changes.is_empty():
+		var plain_msg := str(res.get("message", ""))
+		if plain_msg != "":
+			EventBus.toast(plain_msg)
+		if _selected == tool and _right_tab == "props":
+			_refresh_panel.call_deferred()
+		return
+	var entries: Array = []
+	for ch in changes:
+		var which := str(ch.get("node", "target"))
+		var cn: ApparatusNode = target if which == "target" else tool
+		if cn == null or not is_instance_valid(cn):
+			continue
+		var key := str(ch.get("key", ""))
+		entries.append({"node": cn, "key": key, "old": cn.get_prop(key), "new": ch.get("value")})
+	if entries.is_empty():
+		return
+	var apply_vals := func(pick_new: bool) -> void:
+		for e in entries:
+			var en: ApparatusNode = e.get("node")
+			if en != null and is_instance_valid(en):
+				en.set_prop(str(e.get("key", "")), e.get("new") if pick_new else e.get("old"))
+		_sync_scene_edit(false)
+	var redo := func() -> void: apply_vals.call(true)
+	var undo := func() -> void: apply_vals.call(false)
+	history.record("%s · %s" % [tool.title, target.title], redo, undo)
+	redo.call()
+	var ok_msg := str(res.get("message", ""))
+	if ok_msg != "":
+		EventBus.toast(ok_msg)
+	if _selected == tool and _right_tab == "props":
+		_refresh_panel.call_deferred()
 
 
 ## 拖动过程中实时刷新叠加显示（光学光路 / 化学加热范围等）；运行中由 _process 每帧刷新。
@@ -1018,6 +1075,7 @@ func _build_prop_row(node: ApparatusNode, p: Dictionary) -> Control:
 	if ptype == "content":
 		var state := str(node.get_prop(key, ""))
 		var info: Dictionary = module.describe_content(state) if module != null else {"name": state, "note": ""}
+		var is_tool_prop := str(node.def.get("tool_kind", "")) != ""
 		var chead := UiKit.hbox(8)
 		row.add_child(chead)
 		chead.add_child(UiKit.label(label_text, "Strong"))
@@ -1028,13 +1086,16 @@ func _build_prop_row(node: ApparatusNode, p: Dictionary) -> Control:
 		chead.add_child(name_l)
 		var cnote_text := str(info.get("note", ""))
 		if state == "":
-			cnote_text = "切换到左侧「药品」页签，点击药品即可加入该容器。"
+			if is_tool_prop:
+				cnote_text = "拖到盛有液体的容器上松手即可吸取。"
+			else:
+				cnote_text = "切换到左侧「药品」页签，点击药品即可加入该容器。"
 		var cnote := UiKit.label(cnote_text, "Caption")
 		UiKit.text_wrap(cnote)
 		row.add_child(cnote)
 		if state != "":
 			var holder_state := state
-			var clear_btn := UiKit.btn("清空容器", "trash", "Soft")
+			var clear_btn := UiKit.btn("清空" if is_tool_prop else "清空容器", "trash", "Soft")
 			clear_btn.add_theme_font_size_override("font_size", 12)
 			clear_btn.pressed.connect(func() -> void:
 				history.record("清空容器",

@@ -445,6 +445,14 @@ func overlay_for(node: Variant) -> Dictionary:
 					"state": str(n.get_prop("content", "")),
 				},
 			}
+	if n.def.has("tool_kind"):
+		# v0.22.0 自由沙盘道具：胶头滴管在头顶胶囊显示已吸取的液体
+		if str(n.def.get("tool_kind", "")) == "dropper":
+			var held := str(n.get_prop("state", ""))
+			if held.strip_edges() == "":
+				return {"readout": "空滴管"}
+			return {"readout": "已吸取 %s" % str(ReactionEngine.state_info(held).get("name", held))}
+		return {}
 	if n.def_id == "alcohol_lamp":
 		if _lamp_lit(n):
 			var heating := false

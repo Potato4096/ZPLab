@@ -14,7 +14,7 @@ func _init() -> void:
 	icon = "res://assets/icons/flask.svg"
 	accent = Color("#10B981")
 	status = "available"
-	categories = ["常用仪器", "测量与加热"]
+	categories = ["常用仪器", "测量与加热", "道具"]
 	reagents = ReactionEngine.reagents()
 	_build_apparatus()
 	_build_experiments()
@@ -108,6 +108,49 @@ func _build_apparatus() -> void:
 			"desc": "实时测量溶液的 pH：放在待测烧杯附近，读数胶囊显示 pH 数值与酸碱性（< 7 酸性、= 7 中性、> 7 碱性）。",
 			"props": [],
 		},
+		# v0.22.0 自由沙盘道具：拖到目标物品上松手即可直接操控
+		{
+			"id": "igniter",
+			"name": "点火器",
+			"category": "道具",
+			"icon": "res://assets/apparatus/igniter.svg",
+			"size": Vector2(84, 120),
+			"tool_kind": "igniter",
+			"desc": "自由沙盘道具：按住拖到酒精灯上松手即可点燃酒精灯（无需在属性面板切换开关）。松手后点火器自动回到原位。",
+			"props": [],
+		},
+		{
+			"id": "lamp_cap",
+			"name": "灯帽",
+			"category": "道具",
+			"icon": "res://assets/apparatus/lamp_cap.svg",
+			"size": Vector2(86, 108),
+			"tool_kind": "lamp_cap",
+			"desc": "自由沙盘道具：拖到点燃的酒精灯上松手，用灯帽盖灭火焰。",
+			"props": [],
+		},
+		{
+			"id": "dropper",
+			"name": "胶头滴管",
+			"category": "道具",
+			"icon": "res://assets/apparatus/dropper.svg",
+			"size": Vector2(66, 140),
+			"tool_kind": "dropper",
+			"desc": "自由沙盘道具：拖到盛有液体的烧杯 / 试管上松手可吸取少量液体；再拖到另一容器上松手即逐滴加入并观察现象。",
+			"props": [
+				{"key": "state", "label": "吸取的液体", "type": "content", "value": ""},
+			],
+		},
+		{
+			"id": "glass_rod",
+			"name": "玻璃棒",
+			"category": "道具",
+			"icon": "res://assets/apparatus/glass_rod.svg",
+			"size": Vector2(56, 140),
+			"tool_kind": "glass_rod",
+			"desc": "自由沙盘道具：拖到盛液容器中松手，用玻璃棒搅拌使溶液混合均匀。",
+			"props": [],
+		},
 	]
 
 
@@ -122,6 +165,51 @@ func mix_content(current_state: String, reagent_id: String) -> Dictionary:
 ## 自由沙盘（v0.22.0）：把来源容器 / 试剂瓶的整份状态倒入当前容器，走通用规则推导反应。
 func mix_states_content(current_state: String, incoming_state: String) -> Dictionary:
 	return ReactionEngine.mix_states(current_state, incoming_state)
+
+
+## 自由沙盘道具（v0.22.0）：点火器点燃酒精灯、灯帽盖灭、胶头滴管吸取 / 滴加、玻璃棒搅拌。
+## 返回 {"ok", "message", "changes": [{"node": "target"|"tool", "key", "value"}]}，通用层负责撤销与应用。
+func use_tool(tool_kind: String, target: Variant, tool: Variant, _ctx: Dictionary = {}) -> Dictionary:
+	var tgt: ApparatusNode = target if target is ApparatusNode else null
+	var tool_node: ApparatusNode = tool if tool is ApparatusNode else null
+	match tool_kind:
+		"igniter":
+			if tgt == null or tgt.def_id != "alcohol_lamp":
+				return {"ok": false, "message": "点火器要对准酒精灯使用", "changes": []}
+			if bool(tgt.get_prop("lit", false)):
+				return {"ok": false, "message": "酒精灯已经点燃了", "changes": []}
+			return {"ok": true, "message": "用点火器点燃了酒精灯", "changes": [{"node": "target", "key": "lit", "value": true}]}
+		"lamp_cap":
+			if tgt == null or tgt.def_id != "alcohol_lamp":
+				return {"ok": false, "message": "灯帽要盖在酒精灯上使用", "changes": []}
+			if not bool(tgt.get_prop("lit", false)):
+				return {"ok": false, "message": "酒精灯没有点燃", "changes": []}
+			return {"ok": true, "message": "用灯帽盖灭了酒精灯", "changes": [{"node": "target", "key": "lit", "value": false}]}
+		"dropper":
+			if tool_node == null:
+				return {"ok": false, "message": "", "changes": []}
+			var held := str(tool_node.get_prop("state", ""))
+			if tgt == null or not tgt.props.has("content"):
+				return {"ok": false, "message": "胶头滴管要对准烧杯或试管使用", "changes": []}
+			var t_state := str(tgt.get_prop("content", ""))
+			if held.strip_edges() == "":
+				if t_state.strip_edges() == "":
+					return {"ok": false, "message": "容器里没有可吸取的液体", "changes": []}
+				var info := ReactionEngine.state_info(t_state)
+				return {"ok": true, "message": "胶头滴管吸取了少量%s" % str(info.get("name", "液体")),
+					"changes": [{"node": "tool", "key": "state", "value": t_state}]}
+			var res := ReactionEngine.mix_states(t_state, held)
+			if not bool(res.get("changed", false)):
+				return {"ok": false, "message": str(res.get("note", "没有观察到变化")), "changes": []}
+			return {"ok": true, "message": "滴加后：%s" % str(res.get("note", "已滴加")),
+				"changes": [{"node": "target", "key": "content", "value": str(res.get("state", t_state))}]}
+		"glass_rod":
+			if tgt == null or not tgt.props.has("content"):
+				return {"ok": false, "message": "玻璃棒要伸入烧杯或试管中搅拌", "changes": []}
+			if str(tgt.get_prop("content", "")).strip_edges() == "":
+				return {"ok": false, "message": "容器是空的，无需搅拌", "changes": []}
+			return {"ok": true, "message": "用玻璃棒搅拌，使溶液混合均匀", "changes": []}
+	return {"ok": false, "message": "", "changes": []}
 
 
 func create_solver(_experiment: Dictionary, _nodes: Array) -> RefCounted:

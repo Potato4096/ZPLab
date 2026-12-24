@@ -1023,6 +1023,70 @@ APPARATUS["laser_pen"] = svg_art(
 )
 
 
+# v0.22.0 自由沙盘道具：点火器 / 灯帽 / 胶头滴管 / 玻璃棒
+APPARATUS["igniter"] = svg_art(
+    """
+  <ellipse cx="80" cy="142" rx="44" ry="5" fill="#0F1B2D" fill-opacity="0.10"/>
+  <path d="M80 44 C73 36 77 29 84 19 C88 28 93 32 88 41 Z" fill="#FB923C" stroke="#C2410C" stroke-width="1.6"/>
+  <path d="M80 41 C77 37 80 33 83 28 C85 33 86 37 83 41 Z" fill="#FDE047"/>
+  <rect x="70" y="40" width="20" height="12" rx="4" fill="#94A3B8" stroke="#475569" stroke-width="2"/>
+  <rect x="56" y="50" width="48" height="84" rx="14" fill="url(#igBody)" stroke="#1E40AF" stroke-width="2.6"/>
+  <rect x="64" y="57" width="8" height="66" rx="4" fill="#FFFFFF" fill-opacity="0.25"/>
+  <circle cx="84" cy="72" r="6" fill="#F59E0B" stroke="#92400E" stroke-width="2"/>
+  <rect x="72" y="88" width="18" height="24" rx="7" fill="#0F172A" fill-opacity="0.28"/>
+  <rect x="75" y="95" width="12" height="11" rx="4" fill="#E2E8F0"/>
+  <rect x="58" y="126" width="44" height="9" rx="4.5" fill="#334155"/>
+""",
+    '<linearGradient id="igBody" x1="0" y1="0" x2="1" y2="0">'
+    '<stop offset="0" stop-color="#60A5FA"/><stop offset="0.5" stop-color="#3B82F6"/>'
+    '<stop offset="1" stop-color="#2563EB"/></linearGradient>',
+)
+
+APPARATUS["lamp_cap"] = svg_art(
+    """
+  <ellipse cx="80" cy="140" rx="42" ry="5" fill="#0F1B2D" fill-opacity="0.10"/>
+  <ellipse cx="80" cy="24" rx="15" ry="9" fill="#CBD5E1" stroke="#64748B" stroke-width="2.4"/>
+  <path d="M52 124 L56 54 C56 38 70 29 80 29 C90 29 104 38 104 54 L108 124 Z"
+        fill="url(#capBody)" stroke="#64748B" stroke-width="2.6" stroke-linejoin="round"/>
+  <path d="M62 56 C62 45 70 40 77 39" fill="none" stroke="#FFFFFF" stroke-opacity="0.8" stroke-width="4" stroke-linecap="round"/>
+  <rect x="61" y="66" width="6" height="44" rx="3" fill="#FFFFFF" fill-opacity="0.35"/>
+  <rect x="48" y="122" width="64" height="11" rx="5.5" fill="#94A3B8" stroke="#64748B" stroke-width="2"/>
+""",
+    '<linearGradient id="capBody" x1="0" y1="0" x2="1" y2="0">'
+    '<stop offset="0" stop-color="#F1F5F9"/><stop offset="0.5" stop-color="#E2E8F0"/>'
+    '<stop offset="1" stop-color="#CBD5E1"/></linearGradient>',
+)
+
+APPARATUS["dropper"] = svg_art(
+    """
+  <ellipse cx="80" cy="146" rx="28" ry="4.5" fill="#0F1B2D" fill-opacity="0.10"/>
+  <path d="M66 40 C66 28 66 20 70 14 C73 10 76 8 80 8 C84 8 87 10 90 14 C94 20 94 28 94 40 Z"
+        fill="url(#drRubber)" stroke="#991B1B" stroke-width="2.4"/>
+  <path d="M72 22 C72 16 75 14 78 13" fill="none" stroke="#FFFFFF" stroke-opacity="0.55" stroke-width="3" stroke-linecap="round"/>
+  <rect x="67" y="40" width="26" height="9" rx="3.5" fill="#64748B" stroke="#334155" stroke-width="2"/>
+  <rect x="73" y="49" width="14" height="74" fill="url(#drGlass)" stroke="#475569" stroke-width="2"/>
+  <rect x="76" y="92" width="8" height="29" fill="#93C5FD" fill-opacity="0.85"/>
+  <path d="M73 123 L80 144 L87 123 Z" fill="url(#drGlass)" stroke="#475569" stroke-width="2" stroke-linejoin="round"/>
+  <rect x="75.5" y="55" width="3" height="32" rx="1.5" fill="#FFFFFF" fill-opacity="0.85"/>
+""",
+    '<linearGradient id="drRubber" x1="0" y1="0" x2="1" y2="0">'
+    '<stop offset="0" stop-color="#F87171"/><stop offset="0.5" stop-color="#EF4444"/>'
+    '<stop offset="1" stop-color="#DC2626"/></linearGradient>'
+    '<linearGradient id="drGlass" x1="0" y1="0" x2="1" y2="0">'
+    '<stop offset="0" stop-color="#F8FAFC"/><stop offset="0.5" stop-color="#E2E8F0"/>'
+    '<stop offset="1" stop-color="#CBD5E1"/></linearGradient>',
+)
+
+APPARATUS["glass_rod"] = svg_art(
+    """
+  <ellipse cx="58" cy="142" rx="34" ry="5" fill="#0F1B2D" fill-opacity="0.08"/>
+  <path d="M46 138 L114 18" stroke="#475569" stroke-width="11" stroke-linecap="round"/>
+  <path d="M46 138 L114 18" stroke="#DBEAFE" stroke-width="7.5" stroke-linecap="round"/>
+  <path d="M41 132 L108 22" stroke="#FFFFFF" stroke-width="2.4" stroke-linecap="round" stroke-opacity="0.9"/>
+""",
+)
+
+
 def gen_apparatus() -> None:
     for name, content in APPARATUS.items():
         write(f"assets/apparatus/{name}.svg", content)

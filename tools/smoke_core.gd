@@ -56,7 +56,7 @@ func _ready() -> void:
 		print("CORE apparatus_in 力学=", physics.apparatus_in("力学").size())
 	if chemistry != null:
 		print("CORE chemistry apparatus=", chemistry.apparatus.size(), " experiments=", chemistry.experiments.size(), " reagents=", chemistry.reagents.size(), " available=", chemistry.is_available())
-		ok = ok and chemistry.is_available() and chemistry.apparatus.size() == 8 and chemistry.experiments.size() >= 4 and chemistry.reagents.size() >= 8
+		ok = ok and chemistry.is_available() and chemistry.apparatus.size() >= 12 and chemistry.categories.size() == 3 and chemistry.experiments.size() >= 4 and chemistry.reagents.size() >= 8
 		var beaker: Dictionary = chemistry.find_apparatus("beaker")
 		ok = ok and beaker.has("props") and chemistry.find_reagent("hcl").get("name", "") == "稀盐酸"
 		ok = ok and chemistry.default_props(chemistry.find_apparatus("burette")).has("volume")

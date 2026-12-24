@@ -69,6 +69,8 @@ func RunIt() -> void:
 			Router.navigate("lab", {"module": "chemistry", "experiment": "na2co3_hcl_order"})
 		"lab_sandbox_heat":
 			Router.navigate("lab", {"module": "chemistry", "experiment": "zn_h2so4_hydrogen"})
+		"lab_sandbox_tools":
+			Router.navigate("lab", {"module": "chemistry", "experiment": "na2co3_hcl_order"})
 		"lab_optics":
 			Router.navigate("lab", {"module": "optics", "experiment": "convex_lens_imaging"})
 		"lab_optics_virtual":
@@ -262,6 +264,34 @@ func RunIt() -> void:
 					await get_tree().create_timer(1.0).timeout
 					sc.select_node(ht)
 					await _frames(15)
+	if shot == "lab_sandbox_tools" and host != null and host.get_child_count() > 0:
+		# v0.22.0：自由沙盘道具——器材库「道具」分类 + 胶头滴管吸取稀盐酸后的读数与属性
+		var tp2: Node = host.get_child(0)
+		var tc2: LabCanvas = tp2.get("canvas")
+		if tc2 != null:
+			var bs: Array = []
+			for n in tc2.get_nodes():
+				if n.def_id == "beaker":
+					bs.append(n)
+			if bs.size() >= 2:
+				tc2.move_node_to(bs[0], Vector2(-80, 60))
+				tc2.move_node_to(bs[1], Vector2(90, 60))
+			tp2.call("_ensure_running")
+			await get_tree().create_timer(0.4).timeout
+			tp2.call("_add_apparatus", "dropper", Vector2(-10, -230), true)
+			await get_tree().process_frame
+			var dr: ApparatusNode = tc2.get_selected()
+			if dr != null and bs.size() >= 2:
+				tp2.call("_on_drag_finished", dr, dr.position, bs[1].position)
+			await get_tree().create_timer(0.4).timeout
+			if dr != null:
+				tc2.select_node(dr)
+			tp2.set("_category", "道具")
+			tp2.set("_left_mode", "apparatus")
+			tp2.call("_refresh_left_mode")
+			tp2.call("_refresh_category_chips")
+			tp2.call("_refresh_apparatus_grid")
+			await _frames(15)
 	if (shot == "lab_chem" or shot == "lab_chem_reagents" or shot == "lab_chem_records") and host != null and host.get_child_count() > 0:
 		var chem_page: Node = host.get_child(0)
 		var cc: LabCanvas = chem_page.get("canvas")

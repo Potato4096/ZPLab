@@ -552,4 +552,14 @@
   - **倾倒交互**：两盛液容器口部距离 ≤ 235 px 且高度差 ≤ 115 px 时，画布绘出橙黄色虚线箭头，浮层操作条显示「把 A 倒入 B」主按钮（每 0.08 s 刷新，拖动中与演示中隐藏）。点击后一次撤销记录同时把源 `content` 置空、目标写为生成物，并播放 0.72 s 倾斜 + 液流动画；无变化只 toast 提示不记历史。
   - **加热位置关联**：可加热容器拖到点燃酒精灯附近松手（水平 ±125 px、灯中心上方 175 px 至下方 20 px）自动吸附到 `snap_heat_pos()`（容器底部位于外焰中部），记录为一次可撤销移动并 toast 提示。加热判定保留既有 240 px 距离规则以保证旧实验/演示兼容，仅新增 `heat_alignment()`（水平 ≤ 64 px 且底部距焰心 ≤ 36 px 判定 aligned）用于「外焰加热中」的读数与警告增强。
   - 版本号从 v0.22.0 起递增；A4 道具操控预留 `LabModule.use_tool()` 与 `SandboxRules.tool_target_at()`。
-- **影响与验证**：新增 `smoke_chem._test_sandbox()` 26 项覆盖状态级倾倒守恒、空间阈值、操作条显隐、撤销恢复与吸附加热，`smoke_chem / smoke_ui / smoke_core / smoke_thermal` 均 OK、`check_text OK`；新增 QA 截图 `lab_sandbox_pour / lab_sandbox_heat` 目检通过。
+- **影响与验证**：新增 `smoke_chem._test_sandbox()` 23 项覆盖状态级倾倒守恒、空间阈值、操作条显隐、撤销恢复与吸附加热，`smoke_chem / smoke_ui / smoke_core / smoke_thermal` 均 OK、`check_text OK`；新增 QA 截图 `lab_sandbox_pour / lab_sandbox_heat` 目检通过。
+
+
+## D-073 自由沙盘道具协议：模块声明结果、通用层落账撤销（A4）
+- **背景**：沙盘里需要「用道具直接操控物品」——点火器 / 火柴点燃酒精灯、灯帽盖灭、胶头滴管吸取并滴加液体、玻璃棒搅拌等，且不能把每个道具交互写成 UI 里的硬编码分支。
+- **决定**：
+  - 器材定义以 `tool_kind` 标记道具（化学：`igniter / lamp_cap / dropper / glass_rod`，「道具」分类）；道具节点不带 `content`，因此不参与倾倒配对与加热吸附。
+  - `LabModule.use_tool(tool_kind, target, tool, ctx)` 为通用钩子：学科模块只返回 `{ok, message, changes: [{node: "target"|"tool", key, value}]}`，不直接修改节点；`LabPage._use_tool_at()` 在道具拖放松手时用 `SandboxRules.tool_target_at()` 命中目标，调用模块，随后把全部 `changes` 合并为**一条**撤销记录（批量 `set_prop` + `_sync_scene_edit(false)`），并让道具回到拖放前的位置（不占历史）。道具拖到空白处只提示不生效。
+  - 胶头滴管用独立属性 `state`（类型 `content`，仅用于显示与清空）保存所吸取的液体：拖到盛液容器上「吸取」，再拖到另一容器上以 `ReactionEngine.mix_states()` 逐滴加入；滴管可重复滴加（不自动清空）。属性面板对道具的 content 行给出专门引导文案与「清空」按钮；`ChemistrySolver.overlay_for()` 为滴管提供「空滴管 / 已吸取 …」读数胶囊。
+  - 新增 4 件自绘道具插画（`igniter / lamp_cap / dropper / glass_rod`），由 `tools/gen_svg_assets.py` 生成。
+- **影响与验证**：`ChemistryModule` 器材 8 → 12 件、分类 3 个；`smoke_chem` 新增 `_test_tools()` 18 项（协议 8 + 页面拖放 / 自动回位 / 撤销 10），`smoke_chem / smoke_core / smoke_ui` 均 OK；新增截图 `lab_sandbox_tools` 目检通过。
