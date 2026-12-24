@@ -55,3 +55,9 @@
 - **决定**：拖动吸附步长 8px（世界坐标），网格绘制 32px 细线 / 160px 主线（缩放小到不可读时自动省略细网格）；滚轮以指针为中心缩放并限制在 0.4–2.2×；撤销删除/添加时对同一 `ApparatusNode` 实例执行 `detach_node` / `attach_node` 而不销毁。
 - **理由**：节点身份稳定，所有历史命令都可以安全地持有节点引用；重置/打开这类整体替换操作则清空历史后以「快照」为单步命令入栈。
 - **影响**：新增涉及删除节点的操作必须走 detach/attach；`LabCanvas.restore` 只接受 `Vector2` 或 `[x, y]` 两种坐标形式。
+
+## D-010 弹窗与 Toast 显式注入主题，不依赖控件树继承
+- **背景**：`Modal` 与 Toast 层挂在 `CanvasLayer` 下，不是主界面 Control 的后代，拿不到 `main.gd` 设置的 Theme，实测弹窗回落为默认深色主题。
+- **决定**：`Modal.attach()` 内为弹窗根节点设置 `ZpTheme.build()`；`main.gd` 创建 Toast 容器时同样赋值 `theme`。
+- **理由**：CanvasLayer 上的全局浮层与页面视觉统一，且 Modal 作为 Autoload 可独立工作。
+- **影响**：后续新增挂载在 CanvasLayer 上的全局控件时，必须显式设置主题。
