@@ -27,6 +27,10 @@ func RunIt() -> void:
 		"library_textbook":
 			_seed_progress()
 			Router.navigate("library")
+		"library_progress":
+			# v0.12.0：预置示例进度后按「进行中」筛选
+			_seed_progress()
+			Router.navigate("library")
 		"lab":
 			Router.navigate("lab", {"module": "physics", "experiment": "intro_mechanics"})
 		"lab_select":
@@ -345,6 +349,10 @@ func RunIt() -> void:
 		libp.set("_view", "textbook")
 		libp.call("_refresh")
 		await _frames(10)
+	if shot == "library_progress" and host != null and host.get_child_count() > 0:
+		var libp2: Node = host.get_child(0)
+		libp2.call("_on_chip_pressed", libp2.get("_progress_chips"), "进行中")
+		await _frames(10)
 	await _frames(40)
 	await RenderingServer.frame_post_draw
 	var img: Image = get_viewport().get_texture().get_image()
@@ -353,12 +361,13 @@ func RunIt() -> void:
 	var path := dir_abs + "/" + shot + ".png"
 	var err := img.save_png(path)
 	print("QA_SHOT ", path, " err=", err)
-	if shot in ["home", "library_textbook"]:
+	if shot in ["home", "library_textbook", "library_progress"]:
 		AppState.clear_progress()
 	get_tree().quit()
 
 
 ## v0.11.0：为截图预置一组示例学习进度（5 个板块各 1 个：已完成 / 进行中混合）。
+## v0.12.0：同时设置「上次实验」（热学 · 水沸腾），让主页显示「继续上次实验」按钮。
 func _seed_progress() -> void:
 	AppState.clear_progress()
 	_seed_one("physics", "intro_mechanics", 1.0)
@@ -366,6 +375,7 @@ func _seed_progress() -> void:
 	_seed_one("optics", "convex_lens_imaging", 0.6)
 	_seed_one("thermal", "boil_water", 0.5)
 	_seed_one("acoustics", "pitch_loudness", 0.4)
+	AppState.set_last_experiment("thermal", "boil_water")
 
 
 func _seed_one(module_id: String, exp_id: String, ratio: float) -> void:

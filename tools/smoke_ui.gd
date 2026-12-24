@@ -112,6 +112,66 @@ func _ready() -> void:
 	_check(_find_label_text(lib, "已完成") < 0 and _find_label_text(lib, "进行中") < 0, "清除后实验库不再显示进度徽标")
 	tb = lib.get("_textbook")
 
+	# 继续上次实验 + 进度筛选（v0.12.0）
+	AppState.clear_progress()
+	await get_tree().process_frame
+	_check(AppState.get_last_experiment().is_empty(), "清除进度同时清除上次实验")
+	_check(AppState.set_last_experiment("thermal", "boil_water"), "记录上次实验")
+	_check(not AppState.set_last_experiment("thermal", "boil_water"), "相同上次实验不重复写入")
+	_check(not AppState.set_last_experiment("thermal", "no_such_exp") and not AppState.set_last_experiment("no_such_mod", "boil_water"), "非法上次实验被忽略")
+	var last_info := AppState.get_last_experiment()
+	_check(str(last_info.get("module", "")) == "thermal" and str(last_info.get("experiment", "")) == "boil_water"
+		and str(last_info.get("title", "")) == "探究水沸腾时温度变化的特点" and str(last_info.get("module_name", "")) == "热学实验室",
+		"上次实验摘要正确")
+	# 仅有上次实验（无进度）时也应写入 progress.cfg 并在重载后恢复
+	AppState.last_experiment = {}
+	AppState.reload_progress()
+	_check(str(AppState.get_last_experiment().get("experiment", "")) == "boil_water", "上次实验持久化并重载")
+	# 进度筛选：已完成 / 进行中 / 未开始（卡片视图与教材目录视图联动）
+	var opt_exp: Dictionary = AppState.get_module("optics").experiments[0]
+	var opt_id := str(opt_exp.get("id", ""))
+	var opt_total: int = (opt_exp.get("steps", []) as Array).size()
+	AppState.record_progress("chemistry", chem_id, chem_total, chem_total)
+	AppState.record_progress("optics", opt_id, 1, opt_total)
+	lib.call("_on_chip_pressed", lib.get("_progress_chips"), "已完成")
+	await get_tree().process_frame
+	await get_tree().process_frame
+	_check(_count_type(lib, "ExperimentCard") == 1, "进度筛选「已完成」只显示已完成实验（实际 %d）" % _count_type(lib, "ExperimentCard"))
+	lib.call("_on_chip_pressed", lib.get("_progress_chips"), "进行中")
+	await get_tree().process_frame
+	await get_tree().process_frame
+	_check(_count_type(lib, "ExperimentCard") == 1, "进度筛选「进行中」只显示进行中实验")
+	lib.call("_on_chip_pressed", lib.get("_progress_chips"), "未开始")
+	await get_tree().process_frame
+	await get_tree().process_frame
+	_check(_count_type(lib, "ExperimentCard") == lib_cards - 2, "进度筛选「未开始」排除已开始实验")
+	lib.call("_on_chip_pressed", lib.get("_view_chips"), "textbook")
+	await get_tree().process_frame
+	await get_tree().process_frame
+	_check(_count_type(lib, "TextbookRow") == lib_cards - 2, "教材目录视图同样应用进度筛选")
+	lib.call("_on_chip_pressed", lib.get("_progress_chips"), "全部")
+	await get_tree().process_frame
+	await get_tree().process_frame
+	_check(_count_type(lib, "TextbookRow") == lib_cards, "清除进度筛选恢复全部实验行")
+	lib.call("_on_chip_pressed", lib.get("_view_chips"), "grid")
+	await get_tree().process_frame
+	# 主页「继续上次实验」：Hero 主按钮直达上次实验
+	Router.navigate("home")
+	await get_tree().process_frame
+	await get_tree().process_frame
+	home = host.get_child(0)
+	_check(home is HomePage and _find_button_containing(home, "继续上次实验：探究水沸腾时温度变化的特点") != null, "主页 Hero 显示继续上次实验按钮")
+	var cont_btn := _find_button_containing(home, "继续上次实验")
+	_check(cont_btn != null, "继续上次实验按钮可点击")
+	if cont_btn != null:
+		cont_btn.pressed.emit()
+		await get_tree().process_frame
+		await get_tree().process_frame
+	var cont_page: Control = host.get_child(0)
+	_check(cont_page != null and cont_page.has_method("_add_apparatus")
+		and str((cont_page.get("experiment") as Dictionary).get("id", "")) == "boil_water"
+		and str((cont_page.get("module") as LabModule).id) == "thermal", "点击继续上次实验进入热学水沸腾实验")
+
 	Router.navigate("lab", {"module": "physics", "experiment": "intro_mechanics"})
 	await get_tree().process_frame
 	await get_tree().process_frame
@@ -122,6 +182,7 @@ func _ready() -> void:
 		return
 	var canvas: LabCanvas = lab.get("canvas")
 	_check(canvas != null and canvas.get_nodes().size() == 3, "初始布局 3 件器材")
+	_check(str(AppState.get_last_experiment().get("experiment", "")) == "intro_mechanics", "进入实验台自动更新上次实验")
 	var cards := _count_type(lab, "ApparatusCard")
 	_check(cards == 8, "器材库卡片数=%d" % cards)
 
@@ -256,6 +317,17 @@ func _find_label_walk(root: Node, text: String, counter: Array) -> int:
 		if r >= 0:
 			return r
 	return -1
+
+
+## 先序遍历查找文本包含 text 的第一个 Button（用于按钮文案断言）。
+func _find_button_containing(root: Node, text: String) -> Button:
+	if root is Button and (root as Button).text.find(text) >= 0:
+		return root as Button
+	for c in root.get_children():
+		var r := _find_button_containing(c, text)
+		if r != null:
+			return r
+	return null
 
 
 func _finish() -> void:

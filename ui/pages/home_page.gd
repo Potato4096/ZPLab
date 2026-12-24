@@ -114,11 +114,24 @@ func _build_hero() -> Control:
 	left.add_child(actions)
 	actions.add_child(UiKit.spacer())
 	var physics := AppState.get_module("physics")
+	var browse_btn := UiKit.btn("浏览实验库", "library", "Dark")
+	browse_btn.pressed.connect(func() -> void: Router.navigate("library"))
+	# 继续上次实验（v0.12.0）：有最近进入的实验时，Hero 主按钮直达该实验
+	var last := AppState.get_last_experiment()
+	if not last.is_empty():
+		var cont_btn := UiKit.btn("继续上次实验：%s" % str(last.get("title", "")), "play", "Primary")
+		cont_btn.tooltip_text = "%s · 继续上次实验" % str(last.get("module_name", ""))
+		cont_btn.pressed.connect(func() -> void: _continue_last(last))
+		actions.add_child(cont_btn)
+		var start_btn_dark := UiKit.btn("进入物理实验室", "atom", "Dark")
+		start_btn_dark.pressed.connect(func() -> void: _enter_module(physics))
+		actions.add_child(start_btn_dark)
+		actions.add_child(browse_btn)
+		actions.add_child(UiKit.spacer())
+		return hero
 	var start_btn := UiKit.btn("进入物理实验室", "play", "Primary")
 	start_btn.pressed.connect(func() -> void: _enter_module(physics))
 	actions.add_child(start_btn)
-	var browse_btn := UiKit.btn("浏览实验库", "library", "Dark")
-	browse_btn.pressed.connect(func() -> void: Router.navigate("library"))
 	actions.add_child(browse_btn)
 	actions.add_child(UiKit.spacer())
 	return hero
@@ -283,6 +296,14 @@ func _build_footer() -> Control:
 	row.add_child(UiKit.label("扎啤实验室 ZPLab v%s · Godot 4.8 · 已开放 %d / %d 个学科板块" % [AppState.APP_VERSION, open_count, total_count], "Caption"))
 	row.add_child(UiKit.spacer())
 	return row
+
+
+func _continue_last(last: Dictionary) -> void:
+	var m := AppState.get_module(str(last.get("module", "")))
+	if m == null or not m.is_available():
+		EventBus.toast("上次的实验暂不可用")
+		return
+	Router.navigate("lab", {"module": m.id, "experiment": str(last.get("experiment", ""))})
 
 
 func _enter_module(m: LabModule) -> void:

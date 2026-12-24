@@ -64,7 +64,7 @@ func _build_progress_section() -> Control:
 	var row := UiKit.hbox(8)
 	box.add_child(row)
 	var clear_btn := UiKit.btn("清除学习进度", "trash", "Ghost")
-	clear_btn.tooltip_text = "清除实验库、主页与实验报告中的全部完成记录（仅本机）"
+	clear_btn.tooltip_text = "清除实验库、主页与实验报告中的全部完成记录及上次实验记录（仅本机）"
 	clear_btn.pressed.connect(func() -> void:
 		AppState.clear_progress()
 		info.text = _progress_summary()
@@ -77,10 +77,15 @@ func _build_progress_section() -> Control:
 
 func _progress_summary() -> String:
 	var ov := AppState.overall_progress()
+	# v0.12.0：上次实验记录（主页「继续上次实验」入口）
+	var last := AppState.get_last_experiment()
+	var tail := ""
+	if not last.is_empty():
+		tail = "上次实验：%s · %s。" % [str(last.get("module_name", "")), str(last.get("title", ""))]
 	if int(ov.started) == 0:
-		return "尚未开始实验（共 %d 个实验）。完成实验步骤后，实验库卡片与教材目录会显示「进行中 / 已完成」。" % int(ov.total)
-	return "已开始 %d 个实验，已完成 %d 个（共 %d 个）；步骤完成 %d / %d。进度仅保存在本机 user://progress.cfg。" % [
-		int(ov.started), int(ov.completed), int(ov.total), int(ov.steps), int(ov.total_steps),
+		return "尚未开始实验（共 %d 个实验）。%s完成实验步骤后，实验库卡片与教材目录会显示「进行中 / 已完成」。" % [int(ov.total), tail]
+	return "已开始 %d 个实验，已完成 %d 个（共 %d 个）；步骤完成 %d / %d。%s进度与上次实验仅保存在本机 user://progress.cfg。" % [
+		int(ov.started), int(ov.completed), int(ov.total), int(ov.steps), int(ov.total_steps), tail,
 	]
 
 

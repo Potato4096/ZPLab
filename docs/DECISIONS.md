@@ -264,3 +264,22 @@
   - 版本升至 v0.11.0；`qa_shot` 每次运行先 `AppState.clear_progress()`，`home / library_textbook` 预置 5 个板块混合进度（2 个已完成 + 3 个进行中），截图后清除，保证截图可复现。
 - **理由**：`on_shown()` 是通用钩子（通用层只按方法名调用，不认识具体页面类型），后续其它缓存页面需要刷新时可复用；语义色集中到色板避免页面散落硬编码绿值。
 - **影响**：`smoke_ui` 的进度断言依赖 `on_shown()` 刷新的缓存页面能显示最新徽标；若将来取消页面缓存，`on_shown()` 调用点随之删除即可，不影响页面其余逻辑。
+
+## D-043 「继续上次实验」存于 progress.cfg 的 [meta] 段，入口放主页 Hero 主按钮（v0.12.0）
+- **背景**：v0.11.0 已有学习进度记录，但学生回到主页后仍要从板块卡片或实验库重新找实验；需要一个「继续上次实验」直达入口。备选方案：从 `progress` 中按 `updated_at` 最新一条推导；或在存档中单独记录最近进入的实验。
+- **决定**：
+  - `user://progress.cfg` 增加 `[meta]` 段（`last_module / last_experiment / last_at`），`AppState` 新增 `last_experiment` 与 `set_last_experiment(module_id, experiment_id) / get_last_experiment()`；`_save_progress()` 在「进度为空但存在上次实验」时也写盘，`clear_progress()` 一并清除两者。
+  - 记录时机：`LabPage._apply_experiment()` 进入任意实验即调用 `set_last_experiment()`（不要求已达成步骤）；模块未开放或实验不存在时忽略；与当前记录相同返回 `false` 不重复写盘；变化时发 `EventBus.progress_changed`。
+  - `get_last_experiment()` 返回摘要 `{module, experiment, at, title, module_name, module_short, steps, total, completed}`；模块 / 实验失效时返回空字典。
+  - 入口：`HomePage._build_hero()` 在有上次实验时把主按钮替换为「继续上次实验：<实验名>」（`play` / `Primary`），「进入物理实验室」降为 `Dark` 次按钮，点击经 `_continue_last()` 直达实验台；设置弹窗进度汇总追加「上次实验：<板块> · <实验>」。
+- **理由**：不从 `progress` 推导，是因为「刚进入但尚未达成任何步骤」的实验也算上次实验（`record_progress()` 在步骤数为 0 时不建档），且 `updated_at` 只精确到秒、测试里批量写入容易并列；独立 `[meta]` 语义明确、清除与向后兼容都简单（旧 `progress.cfg` 无该段即视为无上次实验）。入口放 Hero 而不是进度卡片，是因为进度卡片位于首屏下方需滚动，Hero 与「进入物理实验室 / 浏览实验库」同一视觉层级、最显眼。
+- **影响**：`smoke_ui` 新增 15 项断言（含「仅有 meta 时也持久化」与点击继续按钮进入热学 `boil_water`）；`qa_shot._seed_progress()` 把 `thermal/boil_water` 设为上次实验，`home.png` 展示继续按钮，`lab_settings.png` 汇总含上次实验；版本升至 v0.12.0。
+
+## D-044 实验库「进度」筛选与难度筛选同排展示，三态与徽标口径一致（v0.12.0）
+- **背景**：实验库已有 18 个实验，学生需要快速找出「还没做」「做到一半」的实验；v0.11.0 已有每个实验的进度数据但只能看不能筛。
+- **决定**：
+  - `LibraryPage` 新增 `PROGRESS_FILTERS = ["全部", "未开始", "进行中", "已完成"]`、`_progress_filter` 与 `_progress_chips`，与难度筛选放在同一行（中间用竖分隔线隔开），不新增第三行筛选卡片。
+  - `_matches()` 按 `AppState.get_progress()` 过滤：未开始 = 无进度记录；进行中 = 有记录且 `completed` 为假；已完成 = `completed` 为真。卡片视图与教材目录视图共用 `_matches()` / `_refresh()`，自动同时生效。
+  - 顶栏计数保持原格式「共 N 个实验，显示 M 个 · 已完成 K 个」，K 为当前显示结果中的已完成数；筛选不重置学科 / 难度 / 搜索条件。
+- **理由**：同排展示节省纵向空间（1440 宽窗口一行约 700 px 足够），首屏仍能完整看到实验卡片；三态口径与卡片徽标一致（有记录即「进行中」，与 `record_progress()` 建档规则一致），避免出现「显示进行中徽标却被筛到未开始」的矛盾；「全部」为默认值，不影响既有筛选与测试。
+- **影响**：`smoke_ui` 断言已完成 1 / 进行中 1 / 未开始 = 总数 − 2、教材目录同步、清除恢复；`qa_shot` 新增 `library_progress`（预置 5 板块进度后切到「进行中」），截图总数 27 张。

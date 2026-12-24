@@ -126,6 +126,9 @@ func _apply_experiment() -> void:
 	_update_history_buttons()
 	if _supports_content_preview():
 		_preview_overlay()
+	# 继续上次实验（v0.12.0）：记录最近进入的实验（写入 progress.cfg 的 [meta] 段）
+	if module != null and not experiment.is_empty():
+		AppState.set_last_experiment(module.id, str(experiment.get("id", "")))
 	# 学习进度记忆（v0.11.0）：进入实验即按当前装置判定一次步骤，满足条件则计入进度
 	_eval_steps()
 

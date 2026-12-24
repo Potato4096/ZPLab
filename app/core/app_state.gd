@@ -4,7 +4,7 @@ extends Node
 const SETTINGS_PATH := "user://settings.cfg"
 # v0.11.0：学习进度独立存档（不写入 settings.cfg），键为 "module_id/experiment_id"
 const PROGRESS_PATH := "user://progress.cfg"
-const APP_VERSION := "0.11.0"
+const APP_VERSION := "0.12.0"
 
 const DEFAULTS := {
 	"show_grid": true,
@@ -21,6 +21,8 @@ var modules: Dictionary = {}
 var module_order: Array[String] = []
 ## 学习进度：module_id/experiment_id → {steps, total, completed, updated_at}
 var progress: Dictionary = {}
+## 上次进入的实验（v0.12.0，「继续上次实验」）：{module, experiment, at}，与进度同存 progress.cfg
+var last_experiment: Dictionary = {}
 
 
 func _ready() -> void:
@@ -95,6 +97,7 @@ func available_modules() -> Array[LabModule]:
 
 func reload_progress() -> void:
 	progress = {}
+	last_experiment = {}
 	var cfg := ConfigFile.new()
 	if cfg.load(PROGRESS_PATH) != OK:
 		return
@@ -102,16 +105,27 @@ func reload_progress() -> void:
 		var val: Variant = cfg.get_value("progress", key)
 		if val is Dictionary:
 			progress[str(key)] = (val as Dictionary).duplicate()
+	# v0.12.0：上次进入的实验（meta 段）
+	if cfg.has_section("meta"):
+		var lm := str(cfg.get_value("meta", "last_module", ""))
+		var le := str(cfg.get_value("meta", "last_experiment", ""))
+		var la := str(cfg.get_value("meta", "last_at", ""))
+		if lm != "" and le != "":
+			last_experiment = {"module": lm, "experiment": le, "at": la}
 
 
 func _save_progress() -> void:
-	if progress.is_empty():
+	if progress.is_empty() and last_experiment.is_empty():
 		if FileAccess.file_exists(PROGRESS_PATH):
 			DirAccess.remove_absolute(ProjectSettings.globalize_path(PROGRESS_PATH))
 		return
 	var cfg := ConfigFile.new()
 	for k in progress.keys():
 		cfg.set_value("progress", str(k), progress[k])
+	if not last_experiment.is_empty():
+		cfg.set_value("meta", "last_module", str(last_experiment.get("module", "")))
+		cfg.set_value("meta", "last_experiment", str(last_experiment.get("experiment", "")))
+		cfg.set_value("meta", "last_at", str(last_experiment.get("at", "")))
 	cfg.save(PROGRESS_PATH)
 
 
@@ -200,9 +214,60 @@ func overall_progress() -> Dictionary:
 
 ## 清除全部学习进度（设置弹窗按钮与测试使用）。
 func clear_progress() -> void:
-	var had := not progress.is_empty()
+	var had := not progress.is_empty() or not last_experiment.is_empty()
 	progress = {}
+	last_experiment = {}
 	if FileAccess.file_exists(PROGRESS_PATH):
 		DirAccess.remove_absolute(ProjectSettings.globalize_path(PROGRESS_PATH))
 	if had:
 		EventBus.progress_changed.emit("", "")
+
+
+# --------------------------------------------------------------------------
+# 继续上次实验（v0.12.0）：记录最近进入的实验，与进度同存 progress.cfg 的 [meta] 段
+# --------------------------------------------------------------------------
+
+## 记录上次进入的实验（仅当模块与实验存在且已开放）；返回是否有变化。
+func set_last_experiment(module_id: String, experiment_id: String) -> bool:
+	if module_id == "" or experiment_id == "":
+		return false
+	var m := get_module(module_id)
+	if m == null or not m.is_available() or m.find_experiment(experiment_id).is_empty():
+		return false
+	if str(last_experiment.get("module", "")) == module_id and str(last_experiment.get("experiment", "")) == experiment_id:
+		return false
+	last_experiment = {
+		"module": module_id,
+		"experiment": experiment_id,
+		"at": Time.get_datetime_string_from_system(false, true),
+	}
+	_save_progress()
+	EventBus.progress_changed.emit(module_id, experiment_id)
+	return true
+
+
+## 上次实验摘要（供主页「继续上次实验」使用）；模块 / 实验已不存在或未开放时返回空字典。
+## 返回 {module, experiment, at, title, module_name, module_short, steps, total, completed}。
+func get_last_experiment() -> Dictionary:
+	if last_experiment.is_empty():
+		return {}
+	var mid := str(last_experiment.get("module", ""))
+	var eid := str(last_experiment.get("experiment", ""))
+	var m := get_module(mid)
+	if m == null or not m.is_available():
+		return {}
+	var exp := m.find_experiment(eid)
+	if exp.is_empty():
+		return {}
+	var p := get_progress(mid, eid)
+	return {
+		"module": mid,
+		"experiment": eid,
+		"at": str(last_experiment.get("at", "")),
+		"title": str(exp.get("title", "")),
+		"module_name": m.name,
+		"module_short": m.short_name,
+		"steps": int(p.get("steps", 0)),
+		"total": (exp.get("steps", []) as Array).size(),
+		"completed": bool(p.get("completed", false)),
+	}

@@ -43,3 +43,5 @@
 - v0.8.0（2026-12-24）：报告 2.0 未引入新的外部素材或字体，全部沿用自绘 SVG 与系统字体栈。
 - v0.9.0（2026-12-24）：教材同步目录视图复用现有模块图标（atom / flask / optics / heat）与自绘图标（clock / chevron_right），未新增素材。
 - v0.10.0（2026-12-24）：声学板块自绘新增 1 个图标 `assets/icons/wave.svg`（46 个线性图标 + 2 个滑块手柄 = 48）与 4 件器材插画 `tuning_fork / oscilloscope / bell_jar / air_pump.svg`（共 23 件器材），均由 `tools/gen_svg_assets.py` 生成并 `--import`；示波器波形由 `ChemLayer._draw_wave` 运行时矢量自绘，无新增位图或字体。
+- v0.11.0（2026-12-24）：学习进度记忆为纯逻辑与界面改动（复用现有 `star / clock / trash` 图标），未新增素材或字体。
+- v0.12.0（2026-12-24）：继续上次实验与进度筛选复用现有 `play / atom / library / chevron_right` 图标，未新增素材、位图或字体。

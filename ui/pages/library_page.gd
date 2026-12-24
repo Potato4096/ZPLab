@@ -3,16 +3,20 @@ extends Control
 ## 实验库：搜索、学科与难度筛选、实验卡片网格（数据全部来自 AppState 模块注册表）。
 
 const DIFFICULTIES := ["全部", "入门", "进阶", "挑战"]
+# v0.12.0：按学习进度筛选实验
+const PROGRESS_FILTERS := ["全部", "未开始", "进行中", "已完成"]
 
 var _query := ""
 var _module_filter := "all"
 var _difficulty_filter := "全部"
+var _progress_filter := "全部"
 var _grid: GridContainer
 var _textbook: VBoxContainer
 var _empty: Control
 var _count_label: Label
 var _module_chips: Dictionary = {}
 var _difficulty_chips: Dictionary = {}
+var _progress_chips: Dictionary = {}
 var _view_chips: Dictionary = {}
 var _view := "grid"
 var _search: LineEdit
@@ -134,7 +138,7 @@ func _build_filters() -> Control:
 		mod_row.add_child(chip)
 	mod_row.add_child(UiKit.spacer())
 
-	# 难度筛选
+	# 难度筛选 + 进度筛选（v0.12.0）同排展示
 	var diff_row := UiKit.hbox(8)
 	body.add_child(diff_row)
 	diff_row.add_child(_filter_label("难度"))
@@ -142,6 +146,13 @@ func _build_filters() -> Control:
 	for i in DIFFICULTIES.size():
 		var d: String = DIFFICULTIES[i]
 		var chip := _make_chip(d, d, i == 0, diff_group, _difficulty_chips)
+		diff_row.add_child(chip)
+	diff_row.add_child(UiKit.divider(true))
+	diff_row.add_child(_filter_label("进度"))
+	var prog_group := ButtonGroup.new()
+	for i in PROGRESS_FILTERS.size():
+		var p: String = PROGRESS_FILTERS[i]
+		var chip := _make_chip(p, p, i == 0, prog_group, _progress_chips)
 		diff_row.add_child(chip)
 	diff_row.add_child(UiKit.spacer())
 	return card
@@ -189,6 +200,8 @@ func _on_chip_pressed(store: Dictionary, value: String) -> void:
 		_module_filter = value
 	elif store == _difficulty_chips:
 		_difficulty_filter = value
+	elif store == _progress_chips:
+		_progress_filter = value
 	elif store == _view_chips:
 		_view = value
 	else:
@@ -201,6 +214,21 @@ func _matches(module: LabModule, exp: Dictionary) -> bool:
 		return false
 	if _difficulty_filter != "全部" and str(exp.get("difficulty", "")) != _difficulty_filter:
 		return false
+	# 进度筛选（v0.12.0）：未开始 / 进行中（已记录但未完成）/ 已完成
+	if _progress_filter != "全部":
+		var p := AppState.get_progress(module.id, str(exp.get("id", "")))
+		var started := not p.is_empty()
+		var completed := bool(p.get("completed", false))
+		match _progress_filter:
+			"未开始":
+				if started:
+					return false
+			"进行中":
+				if not started or completed:
+					return false
+			"已完成":
+				if not completed:
+					return false
 	if _query != "":
 		var hay := "%s %s %s %s" % [
 			str(exp.get("title", "")), str(exp.get("chapter", "")),
