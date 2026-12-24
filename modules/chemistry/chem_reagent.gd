@@ -1,5 +1,6 @@
 class_name ChemReagent
 extends RefCounted
+const ChemIon = preload("res://modules/chemistry/chem_ion.gd")
 ## 化学试剂对象基类。
 ##
 ## 每种试剂（酸 / 碱 / 盐 / 金属 / 水 / 指示剂）都是独立对象，带自己的现实属性（形态、颜色、离子组成、

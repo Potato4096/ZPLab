@@ -1,5 +1,6 @@
 class_name ThermalModule
 extends LabModule
+const ThermalSolver = preload("res://modules/thermal/thermal_solver.gd")
 ## 热学实验室板块（v0.7.0 / v0.13.0）：水与煤油的吸热升温 / 沸腾、海波与冰的熔化、水浴加热与热传递；
 ## 器材：烧杯（水）、烧杯（煤油）、试管（海波）、试管（冰）、温度计、酒精灯、电加热器、铁架台；求解器 ThermalSolver。
 

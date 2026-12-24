@@ -1,5 +1,5 @@
 class_name ChemMetal
-extends ChemReagent
+extends "res://modules/chemistry/chem_reagent.gd"
 ## 金属单质：活动性、析氢速率等取对应金属阳离子的参数（ChemIon.activity / h2_rate）。
 
 var metal_key := ""

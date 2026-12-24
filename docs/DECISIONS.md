@@ -526,3 +526,20 @@
   - Runner（`ubuntu-latest`）安装 Godot `4.8-stable` Linux 单线程无头导出环境：通过 `actions/cache@v4` 缓存 `~/godot-bin` 与 `~/.local/share/godot/export_templates/4.8.stable`；未命中缓存时从 GitHub Releases 下载（失败自动回退到官方对象存储镜像），TPZ 内只解压 `web_nothreads_release.zip` 与 `web_nothreads_debug.zip` 后删除原包节省磁盘。执行 `godot --headless --path . --import` 后执行 `godot --headless --path . --export-release "Web" build/web/index.html`（注意必须预先 `mkdir -p build/web`，否则 Godot 报「目标文件夹不存在或无法访问」）。
   - 产物写入 `.nojekyll` 后使用 `peaceiris/actions-gh-pages@v4` 发布到 `gh-pages` 分支（`force_orphan: true`，不累积大体积 wasm 历史）；Pages 站点源设置为 `gh-pages` 分支 `/ (root)`（`build_type=legacy`），单线程 `variant/thread_support=false` 使站点在 GitHub Pages 默认响应头下即可直接运行，无需跨域隔离头。
 - **验证与注意**：本地用相同导出命令实测生成完整 `index.html / index.js / index.wasm / index.pck`；`gh` CLI 已具备 `repo` 与 `workflow` 权限可直接推送工作流与调用 Pages API。GitHub Pages 首次上线有数分钟 CDN 传播延迟；更新后浏览器若缓存旧包可按 `Ctrl+F5` 强刷。
+
+
+## D-071 字体子集化、PWA 缓存与多 PCK 模块资源包按需挂载（v0.21.0）
+- **背景**：GitHub Pages 上线后用户提出「可以不打包成 PCK，而是以独立资源的形式，这样按需求加载也快的多」，并在询问方案后选择 **1+2（字体瘦身 + PWA 缓存 + 多 PCK 按需挂载）**。
+- **技术核实**：
+  - Godot 4.8 官方 Web 导出器没有「不输出 PCK、导出散文件目录」的选项；Web 引擎的 `res://` 走虚拟文件系统（PCK 挂载），启动前必须下载挂载主 `index.pck`，散文件不会自动按需 HTTP 拉取。因此真正的按需加载采用**多 PCK 资源包**（`--export-pack` 导出分包，运行时 `ProjectSettings.load_resource_pack` 挂载）。
+  - 原 16.5 MB 主 PCK 中约 16 MB 来自 17.7 MB 的 `NotoSansSC-VF.ttf`；模块代码本身很小（5 个包每个 48–90 KB）。实测访问 GitHub Pages 跨境链路瓶颈在网络带宽（单流约 0.03 MB/s），减少首屏字节数才是有效杠杆。
+- **决定**：
+  - 字体子集：`tools/subset_font.py`（依赖 fontTools）按「项目源码全部字符 + GB2312 一级常用汉字 3755 字 + ASCII/拉丁/希腊/上下标/箭头/数学符号」裁剪，保留 `fvar` 的 `wght` 轴（100–900）与 OFL 名称记录；裁剪后约 **2.01 MB**，字体探针与桌面 `home`、Web 端均无缺字。原始完整字体备份在仓库外私有目录，不入 git。
+  - 分包预设：`export_presets.cfg` 主 `Web` 预设 `exclude_filter` 排除 5 个 `modules/<mod>/*` 与 `tools/*`（主 PCK 从 16.5 MB 降至约 **4.3 MB**）；新增 5 个 `ModulePack*` 预设（`export_filter="resources"`、`export_files` 为各模块 `.gd` 列表、`script_export_mode=1` 纯文本脚本）。`tools/sync_pack_presets.py` 同步文件列表并规范化预设关键字段，CI 每次导出前强制执行，防止本地 Godot 编辑器内存旧配置覆盖或新增脚本漏打包。
+  - 运行时加载：`app/core/pack_loader.gd` 负责绝对 URL 转换（`JavaScriptBridge` 取 `origin + 目录`）、拉取 `packs_manifest.json`（`{version, packs: {<id>: {file, sha256, size}}}`）、并发去重下载（`HTTPRequest` 内存字节 + `HashingContext` sha256 校验）、落盘到 `user://packs/<hash 文件名>.pck`（命中本地 sha256 缓存则免下载，支持离线复用）、`ProjectSettings.load_resource_pack(path, false)` 挂载并 `can_instantiate()` 验证。`AppState` 提供 `ensure_module_ready()` 异步接口与后台预取；`main.gd` 路由守卫带 `_route_seq` 序号防竞态，进入含 `module` 参数的路由前先确保模块就绪；首页主按钮在未预取完时也会等待按需加载。PWA 开启（`ensure_cross_origin_isolation_headers=false`），由 Godot Service Worker 缓存主包与 wasm（每次构建 `CACHE_VERSION` 变化自动换缓存名）。
+- **踩坑与分包编码约束（重要）**：
+  - Web 端 `HTTPRequest.request()` 只接受带 scheme 的绝对 URL，传相对路径报 `Invalid URL scheme: ''`；且同步返回非 OK 时不发 `request_completed` 信号，必须立即检查返回值退出。
+  - 附加 PCK 挂载时 **Godot 不会合并其 `global_script_class_cache` 到运行时全局类表**：包内兄弟脚本不能用裸 `class_name` 标识符互引，统一用 `const X = preload("res://...")` 与路径字符串 `extends "res://..."`（主包基类如 `LabModule / LabSolver` 在全局表中，可正常作类型注解）。
+  - 注入的 `const X` **不得与父类同名常量冲突**（否则报 `The member "X" already exists in parent class ...`）：父类已有的常量直接继承复用，不重复声明。
+  - 脚本内引用**自身 `class_name`**（如静态工厂 `-> ChemIon`、`ChemIon.new()`）在全局类表缺失时也会失败，且不能 preload 自身形成环：静态方法改为不写返回类型注解 + 裸 `new()`；调用处对应把 `:=` 改为 `=` 避免从 Variant 推断类型报错。
+- **影响与验证**：`APP_VERSION` 升至 `0.21.0`；桌面/编辑器因为模块文件本地存在仍同步注册全部 5 模块，9 个冒烟全部 OK；本地 Web 导出 + Edge CDP 实测 5 个模块包全部 `script_ok=true`、零脚本错误，首页显示全部 5 板块卡片，点击主按钮进入实验台「实时运行中」且小车速度连续变化。

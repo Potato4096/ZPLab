@@ -13,6 +13,7 @@ const ROUTES := {
 
 var _pages: Dictionary = {}
 var _current_route := ""
+var _route_seq := 0
 var _toast_wrap: CenterContainer
 var _toast_panel: PanelContainer
 
@@ -25,7 +26,7 @@ func _ready() -> void:
 	Router.route_changed.connect(_on_route_changed)
 	Router.navigate("home")
 	for arg in OS.get_cmdline_user_args():
-		if arg.begins_with("--zp-shot="):
+		if arg.begins_with("--zp-shot=") and ResourceLoader.exists("res://tools/qa_shot.gd"):
 			var qa = load("res://tools/qa_shot.gd").new()
 			qa.name = "QaShot"
 			add_child(qa)
@@ -47,6 +48,16 @@ func _build_toast_host() -> void:
 func _on_route_changed(route: String, params: Dictionary) -> void:
 	if not ROUTES.has(route):
 		return
+	_route_seq += 1
+	var my_seq := _route_seq
+	var target_module := str(params.get("module", ""))
+	if target_module != "" and AppState.get_module(target_module) == null:
+		var ok: bool = await AppState.ensure_module_ready(target_module)
+		if my_seq != _route_seq:
+			return
+		if not ok or AppState.get_module(target_module) == null:
+			EventBus.toast("学科资源包加载失败，请检查网络后重试")
+			return
 	if route == "lab" and not ResourceLoader.exists(ROUTES[route]):
 		EventBus.toast("实验台正在搭建中，稍后开放")
 		return

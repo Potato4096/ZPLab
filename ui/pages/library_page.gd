@@ -30,11 +30,47 @@ func _ready() -> void:
 	_refresh()
 	# 学习进度记忆（v0.11.0）：进度变化时刷新徽标与计数
 	EventBus.progress_changed.connect(_on_progress_changed)
+	EventBus.module_registered.connect(_on_module_registered_for_pack)
 
 
 func _on_progress_changed(_module_id: String, _experiment_id: String) -> void:
 	if is_inside_tree() and _grid != null:
 		_refresh()
+
+
+var _pack_rebuild_queued := false
+
+
+## Web 分包模块注册后重建学科筛选条与网格，保留用户当前筛选条件
+func _on_module_registered_for_pack(_m: LabModule) -> void:
+	if _pack_rebuild_queued or not is_inside_tree():
+		return
+	_pack_rebuild_queued = true
+	call_deferred("_flush_pack_rebuild")
+
+
+func _flush_pack_rebuild() -> void:
+	_pack_rebuild_queued = false
+	if not is_inside_tree() or _grid == null or not is_visible_in_tree():
+		return
+	var keep_module := _module_filter
+	var keep_diff := _difficulty_filter
+	var keep_prog := _progress_filter
+	for c in get_children():
+		remove_child(c)
+		c.queue_free()
+	_build()
+	if keep_module == "all" or _module_chips.has(keep_module):
+		_on_chip_pressed(_module_chips, keep_module)
+	else:
+		_module_filter = "all"
+	if _difficulty_chips.has(keep_diff):
+		_on_chip_pressed(_difficulty_chips, keep_diff)
+	if _progress_chips.has(keep_prog):
+		_on_chip_pressed(_progress_chips, keep_prog)
+	if _search != null and _query != "":
+		_search.text = _query
+	_refresh()
 
 
 ## 页面缓存复用（v0.11.0）：再次进入实验库时按最新学习进度刷新徽标与计数。

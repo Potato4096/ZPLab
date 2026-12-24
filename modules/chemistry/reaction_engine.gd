@@ -1,5 +1,10 @@
 class_name ReactionEngine
 extends RefCounted
+const ChemIndicator = preload("res://modules/chemistry/chem_indicator.gd")
+const ChemLibrary = preload("res://modules/chemistry/chem_library.gd")
+const ChemReagent = preload("res://modules/chemistry/chem_reagent.gd")
+const ChemRules = preload("res://modules/chemistry/chem_rules.gd")
+const ChemSalt = preload("res://modules/chemistry/chem_salt.gd")
 ## 化学反应推导入口（v0.18.0 起为「独立试剂对象 + 通用规则」的面向对象版，对外接口不变）。
 ##
 ## 设计原则：

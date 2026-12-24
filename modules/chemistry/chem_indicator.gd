@@ -1,5 +1,5 @@
 class_name ChemIndicator
-extends ChemReagent
+extends "res://modules/chemistry/chem_reagent.gd"
 ## 酸碱指示剂：自带「酸 / 中性 / 碱」三种显色表，按溶液酸碱性查表变色。
 
 var effects: Dictionary = {}   # nature → {"name", "color", "note"}

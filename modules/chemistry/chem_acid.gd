@@ -1,5 +1,5 @@
 class_name ChemAcid
-extends ChemReagent
+extends "res://modules/chemistry/chem_reagent.gd"
 ## 酸：电离出 H⁺ 与酸根阴离子（酸根电荷即元数），水溶液显酸性。
 
 var acid_anion_key := ""

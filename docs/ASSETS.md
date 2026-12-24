@@ -24,7 +24,7 @@
 
 ## 字体（v0.20.1 起内置开源字体，替代系统字体栈）
 
-- 主字体：`assets/fonts/NotoSansSC-VF.ttf`（Noto Sans SC Variable，含 `wght` 字重轴，主题用 `FontVariation.variation_opentype` 驱动 400 / 600 / 700）。许可文件 `assets/fonts/LICENSE-NotoSansSC-OFL.txt`。
+- 主字体：`assets/fonts/NotoSansSC-VF.ttf`（Noto Sans SC Variable 的**子集化版本**，v0.21.0 起由 `tools/subset_font.py` 裁剪为项目用字 + GB2312 一级常用汉字 + 符号，保留 `wght` 字重轴与 OFL 许可名称记录，体积约 2.01 MB，不含 OFL 保留字体名 "Source"；完整原字体备份在仓库外）。主题用 `FontVariation.variation_opentype` 驱动 400 / 600 / 700，许可文件 `assets/fonts/LICENSE-NotoSansSC-OFL.txt`（SIL OFL 1.1 允许子集修改与再分发）。
 - 回退字体：`assets/fonts/DejaVuSans.ttf`（补化学下标 `₀-₉` 与 `✦ ✕ ⚙` 等符号字形）。许可文件 `assets/fonts/LICENSE-DejaVu.txt`。
 - 主题代码：`ui/theme/zp_theme.gd` 的 `_font(weight)` 返回 `FontVariation`（base + DejaVu fallback），不再使用 `SystemFont`。
 

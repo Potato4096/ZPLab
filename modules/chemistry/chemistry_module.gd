@@ -1,5 +1,7 @@
 class_name ChemistryModule
 extends LabModule
+const ChemistrySolver = preload("res://modules/chemistry/chemistry_solver.gd")
+const ReactionEngine = preload("res://modules/chemistry/reaction_engine.gd")
 ## 化学实验室板块：常用仪器 + 药品库 + 反应规则引擎（P4）。
 
 

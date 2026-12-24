@@ -1,5 +1,5 @@
 class_name ChemSalt
-extends ChemReagent
+extends "res://modules/chemistry/chem_reagent.gd"
 ## 盐：由阳离子与酸根阴离子构成。溶解性由自身参数给出；可溶性弱酸强碱盐（如 Na₂CO₃）
 ## 按水解规则显碱性，不需要为每种盐单独标注。
 

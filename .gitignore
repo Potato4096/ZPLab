@@ -3,6 +3,7 @@
 /android/
 # WorkBuddy 本地工作数据
 .workbuddy/
+.vscode/
 
 # 本地导出产物
 build/

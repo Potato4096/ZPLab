@@ -1,5 +1,6 @@
 class_name OpticsModule
 extends LabModule
+const OpticsSolver = preload("res://modules/optics/optics_solver.gd")
 ## 光学实验室板块（v0.5.0；v0.14.0 光学二期；v0.16.0 光学三期）：光源、凸透镜、凹透镜、平面镜、光屏、光具座、
 ## 量角器与激光笔；凸透镜 / 凹透镜成像、平面镜成像与光的反射定律求解器 OpticsSolver。
 

@@ -1,5 +1,5 @@
 class_name ChemBase
-extends ChemReagent
+extends "res://modules/chemistry/chem_reagent.gd"
 ## 碱：电离出金属阳离子与 OH⁻，水溶液显碱性；氢氧化物难溶的碱在水中不溶。
 
 var base_cation_key := ""

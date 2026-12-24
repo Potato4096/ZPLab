@@ -1,5 +1,6 @@
 class_name ChemistrySolver
 extends LabSolver
+const ReactionEngine = preload("res://modules/chemistry/reaction_engine.gd")
 ## 化学模拟求解器：根据容器 content 状态生成现象叠加层（颜色 / 气泡 / 沉淀 / 析出铜），
 ## 处理酒精灯加热、温度变化与 CO₂ 体积采集，并把温度 / 气体数据写入记录。
 

@@ -85,8 +85,8 @@ static func _ensure() -> void:
 		_registry[str(k2)] = _build(str(k2), false, an[k2] as Dictionary)
 
 
-static func _build(ion_key: String, cation: bool, d: Dictionary) -> ChemIon:
-	var ion := ChemIon.new()
+static func _build(ion_key: String, cation: bool, d: Dictionary):
+	var ion = new()
 	ion.key = ion_key
 	ion.is_cation = cation
 	ion.name = str(d.get("name", ""))
@@ -112,18 +112,18 @@ static func _build(ion_key: String, cation: bool, d: Dictionary) -> ChemIon:
 	return ion
 
 
-static func get_ion(ion_key: String) -> ChemIon:
+static func get_ion(ion_key: String):
 	_ensure()
 	if _registry.has(ion_key):
-		return _registry[ion_key] as ChemIon
+		return _registry[ion_key]
 	return null
 
 
-static func cation(ion_key: String) -> ChemIon:
+static func cation(ion_key: String):
 	return get_ion(ion_key)
 
 
-static func anion(ion_key: String) -> ChemIon:
+static func anion(ion_key: String):
 	return get_ion(ion_key)
 
 

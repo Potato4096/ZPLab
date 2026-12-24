@@ -3,9 +3,27 @@ extends Control
 ## 主页：品牌顶栏、Hero 横幅、学科板块卡片、推荐实验、通用能力标签与页脚。全部数据来自 AppState 模块注册表。
 
 
+var _modules_rebuild_queued := false
+
+
 func _ready() -> void:
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	_build()
+	EventBus.module_registered.connect(_on_module_registered)
+
+
+## Web 按需分包挂载完成后合并刷新首页板块卡片（同一帧多个模块只重建一次）
+func _on_module_registered(_m: LabModule) -> void:
+	if _modules_rebuild_queued or not is_inside_tree():
+		return
+	_modules_rebuild_queued = true
+	call_deferred("_flush_modules_rebuild")
+
+
+func _flush_modules_rebuild() -> void:
+	_modules_rebuild_queued = false
+	if is_inside_tree() and is_visible_in_tree():
+		on_shown()
 
 
 ## 页面缓存复用（v0.11.0）：再次进入主页时重建内容，刷新学习进度条与板块完成数。
@@ -130,7 +148,7 @@ func _build_hero() -> Control:
 		actions.add_child(UiKit.spacer())
 		return hero
 	var start_btn := UiKit.btn("进入物理实验室", "play", "Primary")
-	start_btn.pressed.connect(func() -> void: _enter_module(physics))
+	start_btn.pressed.connect(func() -> void: _on_physics_hero_pressed(physics))
 	actions.add_child(start_btn)
 	actions.add_child(browse_btn)
 	actions.add_child(UiKit.spacer())
@@ -312,6 +330,15 @@ func _build_footer() -> Control:
 	row.add_child(UiKit.label("扎啤实验室 ZPLab v%s · Godot 4.8 · 已开放 %d / %d 个学科板块" % [AppState.APP_VERSION, open_count, total_count], "Caption"))
 	row.add_child(UiKit.spacer())
 	return row
+
+
+func _on_physics_hero_pressed(m: LabModule) -> void:
+	if m != null:
+		_enter_module(m)
+		return
+	var ok: bool = await AppState.ensure_module_ready("physics")
+	if ok:
+		_enter_module(AppState.get_module("physics"))
 
 
 func _continue_last(last: Dictionary) -> void:

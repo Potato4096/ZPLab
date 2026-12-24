@@ -1,5 +1,9 @@
 class_name ChemRules
 extends RefCounted
+const ChemFormula = preload("res://modules/chemistry/chem_formula.gd")
+const ChemIon = preload("res://modules/chemistry/chem_ion.gd")
+const ChemReaction = preload("res://modules/chemistry/chem_reaction.gd")
+const ChemReagent = preload("res://modules/chemistry/chem_reagent.gd")
 ## 通用化学反应规则：输入试剂对象，按现实化学规律动态推导反应、现象与方程式。
 ##
 ## 规则（按优先级）：
@@ -21,7 +25,7 @@ static func metal_and_acid(metal: ChemReagent, acid: ChemReagent) -> ChemReactio
 	var an := acid.anion()
 	if cat == null or an == null:
 		return null
-	var hydrogen := ChemIon.cation("h")
+	var hydrogen = ChemIon.cation("h")
 	if hydrogen == null or cat.activity <= hydrogen.activity or cat.h2_rate <= 0.0:
 		return null
 	var eq := ChemFormula.eq_metal_acid(cat, acid, an)

@@ -1,5 +1,7 @@
 class_name PhysicsModule
 extends LabModule
+const CircuitSolver = preload("res://modules/physics/circuit_solver.gd")
+const MechanicsSolver = preload("res://modules/physics/mechanics_solver.gd")
 ## 物理实验室板块：力学 / 电学 器材与演示实验。
 
 

@@ -1,5 +1,12 @@
 class_name ChemLibrary
 extends RefCounted
+const ChemAcid = preload("res://modules/chemistry/chem_acid.gd")
+const ChemBase = preload("res://modules/chemistry/chem_base.gd")
+const ChemIndicator = preload("res://modules/chemistry/chem_indicator.gd")
+const ChemMetal = preload("res://modules/chemistry/chem_metal.gd")
+const ChemReagent = preload("res://modules/chemistry/chem_reagent.gd")
+const ChemSalt = preload("res://modules/chemistry/chem_salt.gd")
+const ChemWater = preload("res://modules/chemistry/chem_water.gd")
 ## 药品库：所有试剂都是独立对象（ChemAcid / ChemBase / ChemSalt / ChemMetal / ChemIndicator / ChemWater）。
 ##
 ## 新增一种药品：实例化对应类别的对象并填好现实参数即可（组成离子、溶解性、颜色、指示剂变色表 …），

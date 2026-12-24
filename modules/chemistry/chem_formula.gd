@@ -1,5 +1,7 @@
 class_name ChemFormula
 extends RefCounted
+const ChemIon = preload("res://modules/chemistry/chem_ion.gd")
+const ChemReagent = preload("res://modules/chemistry/chem_reagent.gd")
 ## 化学式与化学方程式工具：由离子电荷自动写出正盐 / 碱 / 酸式盐化学式，并自动配平复分解、置换、
 ## 中和、金属与酸、碳酸盐与酸等反应方程式（按原子与电荷守恒，不依赖具体药品名）。
 

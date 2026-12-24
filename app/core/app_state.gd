@@ -4,7 +4,16 @@ extends Node
 const SETTINGS_PATH := "user://settings.cfg"
 # v0.11.0：学习进度独立存档（不写入 settings.cfg），键为 "module_id/experiment_id"
 const PROGRESS_PATH := "user://progress.cfg"
-const APP_VERSION := "0.20.1"
+const APP_VERSION := "0.21.0"
+# 学科模块脚本路径：桌面/编辑器直接从本地加载；Web 导出主包不含这些脚本，按需挂载模块 PCK 后加载（D-071）
+const MODULE_SCRIPT_PATHS := {
+	"physics": "res://modules/physics/physics_module.gd",
+	"chemistry": "res://modules/chemistry/chemistry_module.gd",
+	"optics": "res://modules/optics/optics_module.gd",
+	"thermal": "res://modules/thermal/thermal_module.gd",
+	"acoustics": "res://modules/acoustics/acoustics_module.gd",
+}
+const MODULE_LOAD_ORDER: Array[String] = ["physics", "chemistry", "optics", "thermal", "acoustics"]
 
 const DEFAULTS := {
 	"show_grid": true,
@@ -25,6 +34,7 @@ var module_order: Array[String] = []
 var progress: Dictionary = {}
 ## 上次进入的实验（v0.12.0，「继续上次实验」）：{module, experiment, at}，与进度同存 progress.cfg
 var last_experiment: Dictionary = {}
+var _pack_loader: Node = null
 
 
 func _ready() -> void:
@@ -56,11 +66,48 @@ func set_setting(key: String, value: Variant) -> void:
 
 
 func _register_builtin() -> void:
-	register_module(PhysicsModule.new())
-	register_module(ChemistryModule.new())
-	register_module(OpticsModule.new())
-	register_module(ThermalModule.new())
-	register_module(AcousticsModule.new())
+	_pack_loader = preload("res://app/core/pack_loader.gd").new()
+	_pack_loader.name = "PackLoader"
+	add_child(_pack_loader)
+	for mid in MODULE_LOAD_ORDER:
+		if _register_module_script(mid):
+			continue
+		# 脚本不在本地（Web 分包）：后台预取模块资源包，完成后经 register_module 广播刷新页面
+		_preload_module_async(mid)
+
+
+func _register_module_script(module_id: String) -> bool:
+	if modules.has(module_id) or not MODULE_SCRIPT_PATHS.has(module_id):
+		return modules.has(module_id)
+	var path: String = MODULE_SCRIPT_PATHS[module_id]
+	if not ResourceLoader.exists(path):
+		return false
+	var script := load(path)
+	if script == null or not script.can_instantiate():
+		return false
+	var m: Variant = script.new()
+	if m is LabModule and (m as LabModule).id != "":
+		register_module(m)
+		return true
+	return false
+
+
+func _preload_module_async(module_id: String) -> void:
+	var path: String = MODULE_SCRIPT_PATHS[module_id]
+	if await _pack_loader.ensure_script_available(module_id, path):
+		_register_module_script(module_id)
+
+
+## 确保指定模块已加载注册（Web 端未挂载时会按需拉取对应 PCK 资源包并挂载）。
+func ensure_module_ready(module_id: String) -> bool:
+	if modules.has(module_id):
+		return true
+	if _pack_loader == null or not MODULE_SCRIPT_PATHS.has(module_id):
+		return false
+	var path: String = MODULE_SCRIPT_PATHS[module_id]
+	if await _pack_loader.ensure_script_available(module_id, path):
+		_register_module_script(module_id)
+	return modules.has(module_id)
 
 
 func register_module(m: LabModule) -> void:

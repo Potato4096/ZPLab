@@ -1,5 +1,6 @@
 class_name AcousticsModule
 extends LabModule
+const AcousticsSolver = preload("res://modules/acoustics/acoustics_solver.gd")
 ## 声学实验室板块（v0.10.0 · 声学二期 v0.15.0）：音叉、示波器、真空罩（内置闹钟）、抽气机，
 ## 回声墙（山崖）、声级计、噪声源（电铃）、隔音板；求解器 AcousticsSolver。
 ## 5 个实验：认识声学器材、音调 / 响度与波形、声音的传播需要介质、回声测距、噪声的强弱与防治。
