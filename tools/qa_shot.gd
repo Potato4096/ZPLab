@@ -71,6 +71,8 @@ func RunIt() -> void:
 			Router.navigate("lab", {"module": "chemistry", "experiment": "zn_h2so4_hydrogen"})
 		"lab_sandbox_tools":
 			Router.navigate("lab", {"module": "chemistry", "experiment": "na2co3_hcl_order"})
+		"lab_sandbox_bottle":
+			Router.navigate("lab", {"module": "chemistry", "experiment": "na2co3_hcl_order"})
 		"lab_optics":
 			Router.navigate("lab", {"module": "optics", "experiment": "convex_lens_imaging"})
 		"lab_optics_virtual":
@@ -292,6 +294,33 @@ func RunIt() -> void:
 			tp2.call("_refresh_category_chips")
 			tp2.call("_refresh_apparatus_grid")
 			await _frames(15)
+	if shot == "lab_sandbox_bottle" and host != null and host.get_child_count() > 0:
+		# v0.22.0：自由摆放的药品试剂瓶拖近稀盐酸烧杯 → 浮出「把碳酸钠溶液倒入烧杯」
+		var bp: Node = host.get_child(0)
+		var bc: LabCanvas = bp.get("canvas")
+		if bc != null:
+			bp.set("_left_mode", "reagents")
+			bp.call("_refresh_left_mode")
+			bp.call("_refresh_apparatus_grid")
+			var bks: Array = []
+			for n in bc.get_nodes():
+				if n.def_id == "beaker":
+					bks.append(n)
+			bp.call("_ensure_running")
+			await get_tree().create_timer(0.4).timeout
+			bc.select_node(null)
+			bp.call("_on_reagent_clicked", "na2co3")
+			await get_tree().process_frame
+			var rb: ApparatusNode = bc.get_selected()
+			if bks.size() >= 2 and rb != null:
+				bc.move_node_to(bks[0], Vector2(-180, 40))
+				bc.move_node_to(bks[1], Vector2(110, 40))
+				bc.move_node_to(rb, Vector2(-20, 40))
+				bc.select_node(rb)
+			await get_tree().create_timer(0.5).timeout
+			bp.set("_sandbox_tick", 0.0)
+			bp.call("_tick_sandbox", 0.1)
+			await _frames(20)
 	if (shot == "lab_chem" or shot == "lab_chem_reagents" or shot == "lab_chem_records") and host != null and host.get_child_count() > 0:
 		var chem_page: Node = host.get_child(0)
 		var cc: LabCanvas = chem_page.get("canvas")

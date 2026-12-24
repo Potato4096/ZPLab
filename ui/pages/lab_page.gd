@@ -384,6 +384,7 @@ func _build_canvas_host() -> Control:
 	canvas.drag_finished.connect(_on_drag_finished)
 	canvas.node_moved.connect(_on_node_moved)
 	canvas.apparatus_dropped.connect(_on_apparatus_dropped)
+	canvas.reagent_dropped.connect(_on_reagent_dropped)
 	canvas.wire_requested.connect(_on_wire_requested)
 	canvas.wire_remove_requested.connect(_on_wire_remove_requested)
 	canvas.wires_changed.connect(func(_n: int) -> void: _refresh_wire_count())
@@ -665,10 +666,14 @@ func _on_reagent_clicked(reagent_id: String) -> void:
 	if def.is_empty():
 		return
 	var target: ApparatusNode = null
-	if _selected != null and is_instance_valid(_selected) and _selected.props.has("content"):
+	if _selected != null and is_instance_valid(_selected) and _selected.props.has("content") and not _selected.def.has("bottle_of"):
 		target = _selected
 	if target == null:
-		EventBus.toast("请先选中烧杯或试管，再点击药品加入")
+		# 自由沙盘（A5）：没有选中容器 → 在画布上放置该药品的试剂瓶，可拖到容器上倾倒
+		var center := canvas.screen_to_world(canvas.size * 0.5)
+		var n := canvas.get_nodes().size()
+		var off := Vector2((n % 4 - 1.5) * 96.0, (n % 3 - 1) * 70.0 + 40.0)
+		_add_bottle(reagent_id, center + off, true)
 		return
 	var old_state := str(target.get_prop("content", ""))
 	var res: Dictionary = module.mix_content(old_state, reagent_id)
@@ -693,6 +698,39 @@ func _on_apparatus_card_clicked(def_id: String) -> void:
 
 func _on_apparatus_dropped(def_id: String, world_pos: Vector2) -> void:
 	_add_apparatus(def_id, world_pos, true)
+
+
+## 自由沙盘（A5）：把药品卡片拖到画布 → 在落点放置该药品的试剂瓶。
+func _on_reagent_dropped(reagent_id: String, world_pos: Vector2) -> void:
+	_add_bottle(reagent_id, world_pos, true)
+
+
+## 添加一个盛放指定药品的试剂瓶（可倾倒、瓶内药品不减少、不占左库列表），支持撤销。
+func _add_bottle(reagent_id: String, world_pos: Vector2, toast: bool) -> void:
+	if module == null or not module.has_method("bottle_def"):
+		return
+	var def: Dictionary = module.call("bottle_def", reagent_id)
+	if def.is_empty():
+		return
+	var def_id := str(def.get("id", ""))
+	var rname := str(def.get("short_name", str(def.get("name", "药品"))))
+	var pos: Vector2 = canvas.snap(world_pos)
+	var holder := Holder.new()
+	var redo := func() -> void:
+		if not holder.created:
+			holder.node = canvas.make_node(def_id, pos)
+			holder.created = true
+		if holder.node != null:
+			canvas.attach_node(holder.node)
+			canvas.raise_node(holder.node)
+			canvas.select_node(holder.node)
+	var undo := func() -> void:
+		if holder.node != null and holder.node.get_parent() == canvas.world:
+			canvas.detach_node(holder.node)
+	history.record("放置 %s试剂瓶" % rname, redo, undo)
+	_sync_scene_edit(true)
+	if toast:
+		EventBus.toast("已放置%s试剂瓶：拖到容器上松手即可倾倒" % rname)
 
 
 func _refresh_wire_count() -> void:
@@ -831,7 +869,7 @@ func _update_sandbox_bar() -> void:
 		return
 	var s := src as ApparatusNode
 	var t := tgt as ApparatusNode
-	var label := "把%s倒入%s" % [s.title, t.title]
+	var label := "把%s倒入%s" % [str(s.def.get("short_name", s.title)), str(t.def.get("short_name", t.title))]
 	if _sandbox_btn.text != label:
 		_sandbox_btn.text = label
 		_sandbox_bar.reset_size()
@@ -874,15 +912,19 @@ func _on_pour_pressed() -> void:
 		EventBus.toast(str(res.get("note", "没有观察到变化")))
 		return
 	var new_state := str(res.get("state", t_old))
+	# 自由沙盘（A5）：试剂瓶（reusable_source）倾倒后瓶内药品不减少，只改变目标容器
+	var s_after := s_old if bool(s.def.get("reusable_source", false)) else ""
 	var redo := func() -> void:
-		_apply_pour_state(t, s, new_state, "")
+		_apply_pour_state(t, s, new_state, s_after)
 		canvas.play_pour(s, t)
 	var undo := func() -> void:
 		_apply_pour_state(t, s, t_old, s_old)
-	history.record("倾倒 %s → %s" % [s.title, t.title], redo, undo)
+	var s_title := str(s.def.get("short_name", s.title))
+	var t_title := str(t.def.get("short_name", t.title))
+	history.record("倾倒 %s → %s" % [s_title, t_title], redo, undo)
 	redo.call()
 	var note := str(res.get("note", ""))
-	EventBus.toast("把%s倒入%s：%s" % [s.title, t.title, note if note != "" else "已转移"])
+	EventBus.toast("把%s倒入%s：%s" % [s_title, t_title, note if note != "" else "已转移"])
 	_sandbox_pair = {}
 	canvas.set_pour_hint({})
 	_update_sandbox_bar()
@@ -1076,6 +1118,7 @@ func _build_prop_row(node: ApparatusNode, p: Dictionary) -> Control:
 		var state := str(node.get_prop(key, ""))
 		var info: Dictionary = module.describe_content(state) if module != null else {"name": state, "note": ""}
 		var is_tool_prop := str(node.def.get("tool_kind", "")) != ""
+		var is_bottle := node.def.has("bottle_of")
 		var chead := UiKit.hbox(8)
 		row.add_child(chead)
 		chead.add_child(UiKit.label(label_text, "Strong"))
@@ -1085,7 +1128,9 @@ func _build_prop_row(node: ApparatusNode, p: Dictionary) -> Control:
 		name_l.add_theme_font_size_override("font_size", 12)
 		chead.add_child(name_l)
 		var cnote_text := str(info.get("note", ""))
-		if state == "":
+		if is_bottle:
+			cnote_text = "拖到烧杯或试管上松手即可倾倒（瓶内药品不减少）；也可选中容器后点击该药品加入。"
+		elif state == "":
 			if is_tool_prop:
 				cnote_text = "拖到盛有液体的容器上松手即可吸取。"
 			else:
@@ -1093,7 +1138,7 @@ func _build_prop_row(node: ApparatusNode, p: Dictionary) -> Control:
 		var cnote := UiKit.label(cnote_text, "Caption")
 		UiKit.text_wrap(cnote)
 		row.add_child(cnote)
-		if state != "":
+		if state != "" and not is_bottle:
 			var holder_state := state
 			var clear_btn := UiKit.btn("清空" if is_tool_prop else "清空容器", "trash", "Soft")
 			clear_btn.add_theme_font_size_override("font_size", 12)

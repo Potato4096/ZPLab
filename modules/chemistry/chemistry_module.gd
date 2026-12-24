@@ -162,6 +162,37 @@ func mix_content(current_state: String, reagent_id: String) -> Dictionary:
 	return ReactionEngine.mix(current_state, reagent_id)
 
 
+## 自由沙盘（v0.22.0 / A5）：为药品库每种药品动态生成试剂瓶器材定义（不在左侧器材列表重复展示）。
+func bottle_def(reagent_id: String) -> Dictionary:
+	var r: Dictionary = find_reagent(reagent_id)
+	if r.is_empty():
+		return {}
+	var rname := str(r.get("name", "药品"))
+	return {
+		"id": "bottle_" + reagent_id,
+		"name": "%s试剂瓶" % rname,
+		"short_name": rname,
+		"category": "试剂瓶",
+		"icon": "res://assets/apparatus/reagent_bottle.svg",
+		"size": Vector2(84, 120),
+		"bottle_of": reagent_id,
+		"can_pour": true,
+		"can_receive": false,
+		"heatable": false,
+		"reusable_source": true,
+		"desc": "盛放%s的试剂瓶：按住拖到烧杯或试管上松手即可倾倒（瓶内药品不会减少）；也可以在选中容器后点击该药品加入。" % rname,
+		"props": [
+			{"key": "content", "label": "瓶内药品", "type": "content", "value": reagent_id},
+		],
+	}
+
+
+func find_apparatus(apparatus_id: String) -> Dictionary:
+	if apparatus_id.begins_with("bottle_"):
+		return bottle_def(apparatus_id.trim_prefix("bottle_"))
+	return super.find_apparatus(apparatus_id)
+
+
 ## 自由沙盘（v0.22.0）：把来源容器 / 试剂瓶的整份状态倒入当前容器，走通用规则推导反应。
 func mix_states_content(current_state: String, incoming_state: String) -> Dictionary:
 	return ReactionEngine.mix_states(current_state, incoming_state)

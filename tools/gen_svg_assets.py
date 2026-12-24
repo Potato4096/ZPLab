@@ -1087,6 +1087,25 @@ APPARATUS["glass_rod"] = svg_art(
 )
 
 
+# v0.22.0 自由沙盘：试剂瓶（细口瓶，瓶身标签 + 少量液体示意）
+APPARATUS["reagent_bottle"] = svg_art(
+    """
+  <ellipse cx="80" cy="142" rx="42" ry="5" fill="#0F1B2D" fill-opacity="0.10"/>
+  <rect x="64" y="14" width="32" height="16" rx="4" fill="#CBD5E1" stroke="#64748B" stroke-width="2.2"/>
+  <rect x="60" y="26" width="40" height="12" rx="4" fill="#E2E8F0" stroke="#64748B" stroke-width="2.2"/>
+  <path d="M66 38 L66 48 C48 56 40 68 40 84 L40 124 C40 132 46 136 54 136 L106 136 C114 136 120 132 120 124 L120 84 C120 68 112 56 94 48 L94 38 Z"
+        fill="url(#rbGlass)" stroke="#475569" stroke-width="2.6" stroke-linejoin="round"/>
+  <rect x="46" y="118" width="68" height="14" rx="5" fill="#93C5FD" fill-opacity="0.35"/>
+  <rect x="46" y="72" width="68" height="42" rx="6" fill="#F8FAFC" stroke="#CBD5E1" stroke-width="1.6"/>
+  <path d="M56 84h36M56 94h46M56 104h28" stroke="#94A3B8" stroke-width="3" stroke-linecap="round"/>
+  <rect x="46" y="82" width="7" height="44" rx="3.5" fill="#FFFFFF" fill-opacity="0.6"/>
+""",
+    '<linearGradient id="rbGlass" x1="0" y1="0" x2="1" y2="0">'
+    '<stop offset="0" stop-color="#F8FBFF"/><stop offset="0.5" stop-color="#E2E8F0"/>'
+    '<stop offset="1" stop-color="#CBD5E1"/></linearGradient>',
+)
+
+
 def gen_apparatus() -> None:
     for name, content in APPARATUS.items():
         write(f"assets/apparatus/{name}.svg", content)

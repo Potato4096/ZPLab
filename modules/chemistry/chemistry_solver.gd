@@ -445,6 +445,10 @@ func overlay_for(node: Variant) -> Dictionary:
 					"state": str(n.get_prop("content", "")),
 				},
 			}
+	if n.def.has("bottle_of"):
+		# v0.22.0 自由沙盘：试剂瓶头顶胶囊显示瓶内药品名
+		var bottle_state := str(n.get_prop("content", str(n.def.get("bottle_of", ""))))
+		return {"readout": str(ReactionEngine.state_info(bottle_state).get("name", bottle_state))}
 	if n.def.has("tool_kind"):
 		# v0.22.0 自由沙盘道具：胶头滴管在头顶胶囊显示已吸取的液体
 		if str(n.def.get("tool_kind", "")) == "dropper":

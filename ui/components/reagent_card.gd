@@ -9,6 +9,7 @@ var reagent_id := ""
 
 var _base_style: StyleBoxFlat
 var _hover_style: StyleBoxFlat
+var _pressed := false   # v0.22.0：区分单击（加入药品）与拖动（放置试剂瓶）
 
 
 func setup(def_data: Dictionary, accent: Color) -> void:
@@ -59,6 +60,32 @@ func setup(def_data: Dictionary, accent: Color) -> void:
 
 
 func _gui_input(event: InputEvent) -> void:
-	if event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT:
-		accept_event()
-		chosen.emit(reagent_id)
+	# v0.22.0：改为松开鼠标时触发（按住拖动可把药品瓶放到画布上，不影响单击加入）
+	if event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT:
+		if event.pressed:
+			_pressed = true
+		elif _pressed:
+			_pressed = false
+			accept_event()
+			chosen.emit(reagent_id)
+
+
+## v0.22.0 自由沙盘：拖动药品卡片到画布，放置该药品的试剂瓶。
+func _get_drag_data(_at_position: Vector2) -> Variant:
+	_pressed = false
+	var preview := PanelContainer.new()
+	var sb := ZpTheme.box(ZPPalette.alpha(ZPPalette.PANEL, 0.94), 12, 8, 8)
+	ZpTheme._border(sb, ZPPalette.AMBER, 2)
+	preview.add_theme_stylebox_override("panel", sb)
+	var row := UiKit.hbox(8)
+	preview.add_child(row)
+	var swatch := PanelContainer.new()
+	var ssb := ZpTheme.box(reagent.get("color", Color("#E2E8F0")), 13, 0, 0)
+	ZpTheme._border(ssb, ZPPalette.BORDER_STRONG)
+	swatch.add_theme_stylebox_override("panel", ssb)
+	swatch.custom_minimum_size = Vector2(28, 28)
+	swatch.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	row.add_child(swatch)
+	row.add_child(UiKit.label(str(reagent.get("name", "药品")), "Strong"))
+	set_drag_preview(preview)
+	return {"kind": "reagent", "id": reagent_id}

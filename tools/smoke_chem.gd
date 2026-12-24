@@ -38,6 +38,7 @@ func _ready() -> void:
 	await _test_hydrogen_page()
 	await _test_sandbox()
 	await _test_tools()
+	await _test_bottles()
 	_finish()
 
 
@@ -513,10 +514,19 @@ func _test_page_integration() -> void:
 	await get_tree().process_frame
 	var grid: GridContainer = lab.get("_apparatus_grid")
 	_check(grid != null and grid.get_child_count() == 11 and grid.get_child(0) is ReagentCard, "药品页签显示 11 张药品卡片")
-	# 未选中容器时点击药品只提示
+	# v0.22.0：未选中容器时点击药品 → 在画布放置该药品的试剂瓶（A5 自由摆放），不加入容器
+	var before_n := canvas.get_nodes().size()
 	canvas.select_node(null)
 	lab.call("_on_reagent_clicked", "hcl")
-	_check(str(tube.get_prop("content", "")) == "", "未选中容器时不加入药品")
+	await get_tree().process_frame
+	_check(str(tube.get_prop("content", "")) == "" and canvas.get_nodes().size() == before_n + 1, "未选中容器时点击药品：放入试剂瓶而非加入容器")
+	var bottle0: ApparatusNode = canvas.get_selected()
+	_check(bottle0 != null and bottle0.def_id == "bottle_hcl" and str(bottle0.get_prop("content", "")) == "hcl",
+		"放置的试剂瓶为稀盐酸试剂瓶（bottle_hcl）")
+	_check(str(bottle0.solver_overlay.get("readout", "")) == "稀盐酸", "试剂瓶头顶读数显示瓶内药品名")
+	lab.call("_delete_selected")
+	await get_tree().process_frame
+	canvas.select_node(null)
 	# 选中试管后加药品
 	canvas.select_node(tube)
 	lab.call("_on_reagent_clicked", "caco3")
@@ -1032,6 +1042,79 @@ func _test_tools() -> void:
 	page.call("_on_drag_finished", rod, rod_home, Vector2(600, 400))
 	await get_tree().process_frame
 	_check(rod.position.distance_to(rod_home) < 1.0 and str(left.get_prop("content", "")) == "na2co3", "道具拖到空白处：回到原位且不影响容器")
+
+
+## 自由沙盘（v0.22.0 / A5）：药品瓶实体自由摆放、拖到容器倾倒（瓶内药品不减少）与拖放接收。
+func _test_bottles() -> void:
+	var bdef: Dictionary = _mod.bottle_def("cuso4")
+	_check(str(bdef.get("id", "")) == "bottle_cuso4" and bool(bdef.get("reusable_source", false))
+		and not bool(bdef.get("heatable", true)) and not bool(bdef.get("can_receive", true)), "试剂瓶定义：可倾倒 / 不减少 / 不可加热 / 不可作为倾倒目标")
+	_check(str(_mod.find_apparatus("bottle_cuso4").get("name", "")) == "硫酸铜溶液试剂瓶", "find_apparatus 能解析动态试剂瓶定义")
+	_check(_mod.find_apparatus("no_such").is_empty(), "未知器材 id 仍返回空")
+	var bnode := _make_node("bottle_cuso4", {})
+	_check(str(bnode.get_prop("content", "")) == "cuso4" and str(bnode.solver_overlay.get("readout", "")) == "",
+		"试剂瓶节点默认盛装对应药品")
+	var canvas0 := LabCanvas.new()
+	_check(canvas0._can_drop_data(Vector2.ZERO, {"kind": "reagent", "id": "hcl"}), "画布接受药品卡片拖放（kind=reagent）")
+	_check(not canvas0._can_drop_data(Vector2.ZERO, {"kind": "other"}), "画布拒绝未知拖放类型")
+	canvas0.free()
+	# --- 页面级：点击药品放瓶 → 拖到烧杯倾倒 → 撤销 / 重做 ---
+	var packed: PackedScene = load("res://app/main.tscn")
+	var app: Control = packed.instantiate()
+	add_child(app)
+	await get_tree().process_frame
+	await get_tree().process_frame
+	Router.navigate("lab", {"module": "chemistry", "experiment": "na2co3_hcl_order"})
+	await get_tree().process_frame
+	await get_tree().process_frame
+	var host: Control = app.get_node("PageHost")
+	var page: Node = host.get_child(0)
+	var canvas: LabCanvas = page.get("canvas")
+	if canvas == null or canvas.get_nodes().size() != 2:
+		_check(false, "载入实验台用于试剂瓶测试")
+		return
+	var left: ApparatusNode = canvas.get_nodes()[0]
+	var right: ApparatusNode = canvas.get_nodes()[1]
+	canvas.select_node(null)
+	page.call("_on_reagent_clicked", "na2co3")
+	await get_tree().process_frame
+	var bottle: ApparatusNode = canvas.get_selected()
+	_check(bottle != null and bottle.def_id == "bottle_na2co3" and canvas.get_nodes().size() == 3, "未选中容器点击碳酸钠溶液 → 放置碳酸钠溶液试剂瓶")
+	if bottle == null:
+		return
+	_check(SandboxRules.is_pour_source(bottle) and not SandboxRules.is_pour_target(bottle) and not SandboxRules.is_heatable(bottle),
+		"空间规则：试剂瓶可作倾倒源、不可作目标、不可加热吸附")
+	canvas.move_node_to(right, Vector2(90, 40))
+	canvas.move_node_to(bottle, Vector2(-40, 40))
+	page.set("_sandbox_tick", 0.0)
+	page.call("_tick_sandbox", 0.1)
+	var bar: Control = page.get("_sandbox_bar")
+	var sbtn: Button = page.get("_sandbox_btn")
+	_check(bar != null and bar.visible and sbtn != null and sbtn.text == "把碳酸钠溶液倒入烧杯", "试剂瓶靠近盛液烧杯：浮出「把碳酸钠溶液倒入烧杯」")
+	page.call("_on_pour_pressed")
+	await get_tree().process_frame
+	_check(str(right.get_prop("content", "")) != "hcl" and str(right.solver_overlay.get("chem", {}).get("effect", "")) == "bubbles",
+		"把碳酸钠溶液试剂瓶倒入稀盐酸 → 立即产生气泡")
+	_check(str(bottle.get_prop("content", "")) == "na2co3", "倾倒后试剂瓶内药品不减少（仍为 na2co3）")
+	page.call("_do_undo")
+	await get_tree().process_frame
+	_check(str(right.get_prop("content", "")) == "hcl" and str(bottle.get_prop("content", "")) == "na2co3",
+		"撤销倾倒：稀盐酸恢复、试剂瓶不变")
+	page.call("_do_redo")
+	await get_tree().process_frame
+	_check(str(right.get_prop("content", "")) != "hcl" and str(bottle.get_prop("content", "")) == "na2co3",
+		"重做倾倒：再次生成产物且试剂瓶仍不减少")
+	_check(str(left.get_prop("content", "")) == "na2co3", "另一烧杯不受影响")
+	# 拖放药品卡片到画布：在落点放置试剂瓶（可撤销）
+	var before := canvas.get_nodes().size()
+	page.call("_on_reagent_dropped", "cuso4", Vector2(220, -60))
+	await get_tree().process_frame
+	var bottle2: ApparatusNode = canvas.get_selected()
+	_check(canvas.get_nodes().size() == before + 1 and bottle2 != null and bottle2.def_id == "bottle_cuso4"
+		and str(bottle2.get_prop("content", "")) == "cuso4", "把硫酸铜溶液卡片拖到画布 → 在落点放置试剂瓶")
+	page.call("_do_undo")
+	await get_tree().process_frame
+	_check(canvas.get_nodes().size() == before, "撤销放置试剂瓶后画布节点数恢复")
 
 
 func _finish() -> void:

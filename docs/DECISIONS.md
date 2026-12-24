@@ -563,3 +563,12 @@
   - 胶头滴管用独立属性 `state`（类型 `content`，仅用于显示与清空）保存所吸取的液体：拖到盛液容器上「吸取」，再拖到另一容器上以 `ReactionEngine.mix_states()` 逐滴加入；滴管可重复滴加（不自动清空）。属性面板对道具的 content 行给出专门引导文案与「清空」按钮；`ChemistrySolver.overlay_for()` 为滴管提供「空滴管 / 已吸取 …」读数胶囊。
   - 新增 4 件自绘道具插画（`igniter / lamp_cap / dropper / glass_rod`），由 `tools/gen_svg_assets.py` 生成。
 - **影响与验证**：`ChemistryModule` 器材 8 → 12 件、分类 3 个；`smoke_chem` 新增 `_test_tools()` 18 项（协议 8 + 页面拖放 / 自动回位 / 撤销 10），`smoke_chem / smoke_core / smoke_ui` 均 OK；新增截图 `lab_sandbox_tools` 目检通过。
+
+
+## D-074 药品瓶实体：动态试剂瓶定义与「来源不减少」的倾倒守恒（A5）
+- **背景**：用户要求实验台像 NB 实验室一样能自由摆放药品瓶；药品瓶应是可按位置参与倾倒的实体，而不是只能在左侧列表点击的抽象条目。
+- **决定**：
+  - 试剂瓶不逐个人工定义，而由 `ChemistryModule.bottle_def(reagent_id)` 依据药品库动态生成（`id = bottle_<药品>`、`bottle_of`、`can_pour=true / can_receive=false / heatable=false / reusable_source=true`），并覆写 `find_apparatus()` 解析 `bottle_` 前缀；`module.apparatus` 列表不含试剂瓶，避免左侧器材库膨胀。所有药品（含后续阶段 C 新增）自动获得可摆放的试剂瓶与 1 张通用底图 `reagent_bottle.svg`。
+  - 放置途径两条：① 药品页签未选中容器（或选中试剂瓶）时点击药品卡片 → 在画布空位放置；② 按住药品卡片拖到画布落点（`ReagentCard._get_drag_data()` 返回 `{kind:"reagent", id}`，`LabCanvas` 新增 `reagent_dropped`）。`ReagentCard` 改为鼠标松开才触发单击加入，避免拖拽时误加。选中容器后单击药品仍直接加入（兼容原有实验与演示）。
+  - 倾倒守恒修正：`reusable_source` 来源（试剂瓶）倾倒后瓶内药品不减少，只更新目标容器；普通容器之间倾倒仍清空来源。撤销 / 重做还原目标状态（及非复用来源的原有状态）。操作条 / 历史文案优先用 `short_name`；属性面板对试剂瓶只展示说明；液流颜色取瓶内药品色；瓶顶读数胶囊显示药品名。
+- **影响与验证**：化学器材仍 12 件 + 动态试剂瓶；新增 `smoke_chem._test_bottles()` 16 项（定义、解析、拖放接收、放置、倾倒冒气泡、瓶不减少、撤销 / 重做、拖放放置），集成用例 3 项；`smoke_chem / smoke_ui / smoke_core / smoke_teach` 均 OK，`check_text OK`；新增截图 `lab_sandbox_bottle` 目检通过。

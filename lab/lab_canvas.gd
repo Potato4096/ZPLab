@@ -8,6 +8,7 @@ signal zoom_changed(zoom: float)
 signal drag_finished(node, from_pos: Vector2, to_pos: Vector2)
 signal node_moved(node)
 signal apparatus_dropped(def_id: String, world_pos: Vector2)
+signal reagent_dropped(reagent_id: String, world_pos: Vector2)
 signal wire_requested(from_node, from_terminal: String, to_node, to_terminal: String)
 signal wire_remove_requested(wire: Dictionary)
 signal wires_changed(count: int)
@@ -649,13 +650,20 @@ func restore(snapshot: Array, wire_snapshot: Array = []) -> void:
 # 拖放接收（来自左侧器材卡片）
 # --------------------------------------------------------------------------
 func _can_drop_data(at_position: Vector2, data: Variant) -> bool:
-	return data is Dictionary and str(data.get("kind", "")) == "apparatus_def"
+	if not (data is Dictionary):
+		return false
+	var kind := str(data.get("kind", ""))
+	return kind == "apparatus_def" or kind == "reagent"
 
 
 func _drop_data(at_position: Vector2, data: Variant) -> void:
 	if not _can_drop_data(at_position, data):
 		return
-	apparatus_dropped.emit(str(data.get("id", "")), screen_to_world(at_position))
+	var kind := str(data.get("kind", ""))
+	if kind == "reagent":
+		reagent_dropped.emit(str(data.get("id", "")), screen_to_world(at_position))
+	else:
+		apparatus_dropped.emit(str(data.get("id", "")), screen_to_world(at_position))
 
 
 # --------------------------------------------------------------------------
@@ -712,6 +720,11 @@ func _draw_pour_stream() -> void:
 	var p1 := world_to_screen(SandboxRules.mouth_world(_pour_to) + Vector2(0.0, 8.0))
 	var ctrl := p0 + Vector2(0.0, 54.0 * _zoom)
 	var color := Color("#93C5FD")
+	# 自由沙盘（A5）：试剂瓶倾倒时液流颜色取瓶内药品的颜色
+	if _pour_from.def.has("bottle_of") and module != null:
+		var r: Dictionary = module.find_reagent(str(_pour_from.def.get("bottle_of", "")))
+		if r.has("color"):
+			color = r.get("color", color)
 	var chem: Dictionary = (_pour_from.solver_overlay as Dictionary).get("chem", {})
 	var fx := str(chem.get("effect", ""))
 	if chem.has("color") and fx != "solid" and fx != "metal" and fx != "lamp":
