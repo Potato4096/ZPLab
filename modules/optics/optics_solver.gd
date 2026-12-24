@@ -1,12 +1,15 @@
 class_name OpticsSolver
 extends LabSolver
-## 物理 · 光学求解器（v0.5.0）：凸透镜成像规律。
+## 物理 · 光学求解器（v0.5.0 凸透镜；v0.14.0 光学二期：凹透镜 + 平面镜）。
 ## - 薄透镜成像公式 1/f = 1/u + 1/v（u 物距、v 像距，单位 cm；u < f 时 v < 0 为同侧虚像，u = f 不成像）；
 ## - 放大率 m = |v| / u，像高 = m × 物高；u > 2f 倒立缩小实像、u = 2f 倒立等大实像、
 ##   f < u < 2f 倒立放大实像、u < f 正立放大虚像；
-## - 画布坐标约定：1 cm = 8 px（与光具座刻度一致：640 px = 80 cm），光轴为凸透镜中心所在的水平线；
-## - overlay 输出：凸透镜节点上的三条特殊光线（平行光线过焦点、过光心不偏折、过焦点后平行）、
-##   虚像 / 实像箭头、焦点标记；光屏节点上的像（清晰度随光屏偏离像距而变化）；
+## - 凹透镜（发散透镜）：无论物距多大都成正立、缩小的虚像，v = −u·f / (u + f)、m = f / (u + f) < 1，
+##   像距 |v| 总小于焦距 f；
+## - 平面镜成像：像与物关于镜面对称，v = u、m = 1.00，正立、等大的虚像，不能用光屏承接；
+## - 画布坐标约定：1 cm = 8 px（与光具座刻度一致：640 px = 80 cm），光轴为透镜 / 镜面中心所在的水平线；
+## - overlay 输出：透镜节点上的特殊光线（凸透镜三条；凹透镜：平行光线发散、过光心不偏折、指向另一侧焦点的光线平行射出）、
+##   平面镜节点上的入射 / 反射光线与镜后反向延长线、虚像 / 实像箭头、焦点标记；光屏节点上的像（清晰度随光屏偏离像距而变化）；
 ## - 数据记录：物距 u、像距 v、放大率 m、像高 h′，以及 u–v 图像（运行中移动器材或调焦距自动追加）。
 
 const PX_PER_CM := 8.0
@@ -26,6 +29,8 @@ const COL_VIRTUAL := Color("#EA580C")
 
 var _source: ApparatusNode
 var _lens: ApparatusNode
+var _lens_kind := "convex"   # "convex" 凸透镜 / "concave" 凹透镜
+var _mirror: ApparatusNode
 var _screen: ApparatusNode
 var _last_sig := ""
 var _points: Array = []
@@ -43,6 +48,8 @@ func _init() -> void:
 func _on_reset() -> void:
 	_source = null
 	_lens = null
+	_lens_kind = "convex"
+	_mirror = null
 	_screen = null
 	_last_sig = ""
 	_points = []
@@ -71,7 +78,7 @@ func start_message() -> String:
 
 
 func _find_nodes() -> void:
-	if _source != null and _lens != null and _screen != null:
+	if _source != null and (_lens != null or _mirror != null) and _screen != null:
 		return
 	for n in nodes:
 		if not (n is ApparatusNode):
@@ -83,6 +90,14 @@ func _find_nodes() -> void:
 			"convex_lens":
 				if _lens == null:
 					_lens = n
+					_lens_kind = "convex"
+			"concave_lens":
+				if _lens == null:
+					_lens = n
+					_lens_kind = "concave"
+			"plane_mirror":
+				if _mirror == null:
+					_mirror = n
 			"screen":
 				if _screen == null:
 					_screen = n
@@ -144,6 +159,8 @@ func series() -> Dictionary:
 ## 计算当前成像状态。
 func _compute() -> Dictionary:
 	_find_nodes()
+	if _mirror != null:
+		return _compute_mirror()
 	if _lens == null:
 		return {"state": "no_lens", "valid": false}
 	var f_cm := clampf(float(_lens.get_prop("focal", 10.0)), 5.0, 30.0)
@@ -162,6 +179,25 @@ func _compute() -> Dictionary:
 		return out
 	out["state"] = "ok"
 	out["valid"] = true
+	if _lens_kind == "concave":
+		# 凹透镜：f 取负值代入成像公式 → v = −u·f/(u+f) < 0（同侧虚像），m = f/(u+f) < 1，永远正立缩小
+		var v_c := -u_cm * f_cm / (u_cm + f_cm)
+		var m_c := f_cm / (u_cm + f_cm)
+		out["v"] = v_c
+		out["m"] = m_c
+		out["real"] = false
+		out["no_image"] = false
+		out["img_h"] = m_c * h_cm
+		out["nature"] = "正立缩小虚像"
+		if _screen != null:
+			var dxc := _screen.position.x - _lens.position.x
+			out["has_screen"] = true
+			out["screen_right"] = dxc > 1.0
+			out["v_screen"] = dxc / PX_PER_CM
+			if out["screen_right"]:
+				out["dev"] = float(out["v_screen"]) - v_c
+			out["sharp"] = false
+		return out
 	var diff := u_cm - f_cm
 	if absf(diff) <= FOCUS_EPS:
 		out["state"] = "at_focus"
@@ -188,6 +224,37 @@ func _compute() -> Dictionary:
 	return out
 
 
+## 平面镜成像：像与物关于镜面对称（v = u、m = 1.00，正立等大虚像）。
+func _compute_mirror() -> Dictionary:
+	var h_cm := clampf(float(_source.get_prop("height", 4.0)), 1.0, 8.0) if _source != null else 4.0
+	var out := {"state": "no_source", "valid": false, "mirror": true, "f": 0.0, "h": h_cm, "u": 0.0, "v": 0.0, "m": 0.0}
+	if _source == null:
+		return out
+	var dx := _mirror.position.x - _source.position.x
+	var u_cm := dx / PX_PER_CM
+	out["u"] = u_cm
+	if _source.position.x >= _mirror.position.x - 1.0:
+		out["state"] = "wrong_side"
+		return out
+	if u_cm < U_MIN_CM:
+		out["state"] = "too_close"
+		return out
+	out["state"] = "ok"
+	out["valid"] = true
+	out["v"] = u_cm
+	out["m"] = 1.0
+	out["real"] = false
+	out["no_image"] = false
+	out["img_h"] = h_cm
+	out["nature"] = "正立等大虚像"
+	if _screen != null:
+		var sdx := _screen.position.x - _mirror.position.x
+		out["has_screen"] = true
+		out["screen_right"] = sdx > 1.0
+		out["v_screen"] = sdx / PX_PER_CM
+	return out
+
+
 func _nature(g: Dictionary) -> String:
 	if bool(g.get("no_image", false)):
 		return "不成像"
@@ -206,6 +273,8 @@ func overlay_for(node: Variant) -> Dictionary:
 		return {}
 	_find_nodes()
 	var n := node as ApparatusNode
+	if n == _mirror:
+		return _mirror_overlay()
 	if n == _lens:
 		return _lens_overlay()
 	if n == _source:
@@ -216,6 +285,8 @@ func overlay_for(node: Variant) -> Dictionary:
 
 
 func _lens_overlay() -> Dictionary:
+	if _lens_kind == "concave":
+		return _concave_overlay()
 	var g := _compute()
 	var f_cm := float(g.get("f", 10.0))
 	var state := str(g.get("state", ""))
@@ -247,10 +318,10 @@ func _source_overlay() -> Dictionary:
 	match state:
 		"no_lens":
 			out["readout"] = "h=%.1fcm" % h_cm
-			out["warning"] = "请放置凸透镜"
+			out["warning"] = "请放置凸透镜 / 凹透镜或平面镜"
 		"wrong_side":
 			out["readout"] = "h=%.1fcm" % h_cm
-			out["warning"] = "拖到凸透镜左侧"
+			out["warning"] = "拖到透镜 / 平面镜左侧"
 		"too_close":
 			out["readout"] = "u=%.1fcm" % float(g.u)
 			out["warning"] = "太靠近透镜"
@@ -265,8 +336,27 @@ func _source_overlay() -> Dictionary:
 func _screen_overlay() -> Dictionary:
 	var g := _compute()
 	var state := str(g.get("state", ""))
-	var base_y := _lens.position.y - _screen.position.y if _lens != null else 0.0
+	var base_y := 0.0
+	if _mirror != null:
+		base_y = _mirror.position.y - _screen.position.y
+	elif _lens != null:
+		base_y = _lens.position.y - _screen.position.y
 	var out := {"optics_marks": []}
+	if _mirror != null:
+		match state:
+			"no_source":
+				out["readout"] = "光屏待成像"
+				return out
+			"wrong_side", "too_close":
+				out["readout"] = "平面镜待成像"
+				return out
+		if _screen.position.x > _mirror.position.x + 1.0:
+			out["readout"] = "虚像不能用光屏承接"
+			out["warning"] = "平面镜成虚像，光屏上无像"
+		else:
+			out["readout"] = "光屏在镜前"
+			out["warning"] = "把光屏移到平面镜后（右侧）试试"
+		return out
 	match state:
 		"no_lens", "no_source":
 			out["readout"] = "光屏待成像"
@@ -283,11 +373,14 @@ func _screen_overlay() -> Dictionary:
 			var v_cm := float(g.v)
 			if not bool(g.get("screen_right", false)):
 				out["readout"] = "光屏在透镜左侧"
-				out["warning"] = "移到凸透镜右侧"
+				out["warning"] = "移到透镜右侧"
 				return out
 			if not bool(g.get("real", false)):
 				out["readout"] = "虚像不能用光屏承接"
-				out["warning"] = "光屏上无像（u<f）"
+				if _lens_kind == "concave":
+					out["warning"] = "凹透镜成虚像，光屏上无像"
+				else:
+					out["warning"] = "光屏上无像（u<f）"
 				return out
 			var sharp := bool(g.get("sharp", false))
 			var dev := float(g.get("dev", 0.0))
@@ -392,6 +485,146 @@ func _build_lens_marks(g: Dictionary) -> Array:
 	return marks
 
 
+## 凹透镜叠加层（v0.14.0）：发散光线 + 反向延长虚线 + 正立缩小虚像箭头。
+func _concave_overlay() -> Dictionary:
+	var g := _compute()
+	var f_cm := float(g.get("f", 10.0))
+	var state := str(g.get("state", ""))
+	var out := {"pill_dy": -36.0}
+	match state:
+		"no_source":
+			out["readout"] = "f=%.1fcm · 等待光源" % f_cm
+		"wrong_side":
+			out["readout"] = "f=%.1fcm" % f_cm
+			out["warning"] = "光源应放在凹透镜左侧"
+		"too_close":
+			out["readout"] = "u=%.1fcm" % float(g.u)
+			out["warning"] = "光源太靠近凹透镜（至少 2cm）"
+		"ok":
+			out["readout"] = "v=%.1fcm · m=%.2f · 正立缩小虚像" % [float(g.v), float(g.m)]
+	out["rays"] = _build_concave_rays(g)
+	out["optics_marks"] = _build_concave_marks(g)
+	return out
+
+
+func _build_concave_rays(g: Dictionary) -> Array:
+	if str(g.get("state", "")) != "ok":
+		return []
+	var f_px := float(g.f) * PX_PER_CM
+	var h_px := float(g.h) * V_PX_PER_CM
+	var u_px := float(g.u) * PX_PER_CM
+	var m := float(g.m)
+	var rays: Array = []
+	var x_left := maxf(BENCH_HALF_PX, u_px + 40.0)
+	rays.append({"points": [Vector2(-x_left, 0.0), Vector2(BENCH_HALF_PX, 0.0)], "color": COL_AXIS, "width": 1.2, "dashed": true, "dash": 8.0, "gap": 6.0})
+	var x_stop := BENCH_HALF_PX
+	if _screen != null:
+		var sdx := _screen.position.x - _lens.position.x
+		if sdx > 6.0:
+			x_stop = minf(sdx, BENCH_HALF_PX)
+	var a := Vector2(-u_px, -h_px)
+	var x_tip := float(g.v) * PX_PER_CM      # 负值：与物同侧（凹透镜左侧）
+	var y_tip := -m * h_px                    # 正立：像顶端仍在光轴上方
+	# 光线 1：平行于主光轴 → 经凹透镜后发散，反向延长线过同侧焦点 F（出射方向 y = -h - (h/f)·x）
+	var y1 := -h_px + (-h_px / f_px) * x_stop
+	rays.append({"points": [a, Vector2(0.0, -h_px), Vector2(x_stop, y1)], "color": COL_PARALLEL, "width": 2.2, "arrow": true})
+	# 光线 2：过光心 → 传播方向不改变
+	rays.append({"points": [a, Vector2.ZERO, Vector2(x_stop, (h_px / u_px) * x_stop)], "color": COL_CENTER, "width": 2.2, "arrow": true})
+	# 光线 3：射向另一侧焦点 F′ → 经凹透镜后平行于主光轴射出
+	rays.append({"points": [a, Vector2(0.0, y_tip), Vector2(x_stop, y_tip)], "color": COL_FOCAL, "width": 2.0, "arrow": true})
+	# 反向延长线（虚线）：会聚于虚像顶端
+	rays.append({"points": [Vector2(0.0, -h_px), Vector2(x_tip, y_tip)], "color": COL_PARALLEL, "width": 1.6, "dashed": true, "dash": 6.0, "gap": 5.0})
+	rays.append({"points": [Vector2.ZERO, Vector2(x_tip, y_tip)], "color": COL_CENTER, "width": 1.6, "dashed": true, "dash": 6.0, "gap": 5.0})
+	return rays
+
+
+func _build_concave_marks(g: Dictionary) -> Array:
+	var marks: Array = []
+	var f_px := float(g.f) * PX_PER_CM
+	marks.append({"type": "dot", "x": -f_px, "y": 0.0, "r": 3.0, "color": COL_AXIS, "label": "F", "label_dx": -4.0, "label_dy": 16.0})
+	marks.append({"type": "dot", "x": f_px, "y": 0.0, "r": 3.0, "color": COL_AXIS, "label": "F′", "label_dx": -6.0, "label_dy": 16.0})
+	if str(g.get("state", "")) != "ok":
+		return marks
+	var img_h_px := float(g.m) * float(g.h) * V_PX_PER_CM
+	marks.append({
+		"type": "arrow",
+		"x": float(g.v) * PX_PER_CM,
+		"y": 0.0,
+		"h": -minf(img_h_px, 120.0),
+		"color": COL_VIRTUAL,
+		"alpha": 0.9,
+		"width": 3.0,
+		"dashed": true,
+		"label": "虚像",
+	})
+	return marks
+
+
+## 平面镜叠加层（v0.14.0）：入射 / 反射光线、镜后反向延长虚线与正立等大虚像箭头。
+func _mirror_overlay() -> Dictionary:
+	var g := _compute()
+	var state := str(g.get("state", ""))
+	var out := {"pill_dy": -36.0}
+	match state:
+		"no_source":
+			out["readout"] = "平面镜 · 等待光源"
+		"wrong_side":
+			out["readout"] = "平面镜"
+			out["warning"] = "光源（物）应放在平面镜左侧"
+		"too_close":
+			out["readout"] = "u=%.1fcm" % float(g.u)
+			out["warning"] = "物太靠近平面镜（至少 2cm）"
+		"ok":
+			out["readout"] = "v=%.1fcm · m=1.00 · 正立等大虚像" % float(g.v)
+	out["rays"] = _build_mirror_rays(g)
+	out["optics_marks"] = _build_mirror_marks(g)
+	return out
+
+
+func _build_mirror_rays(g: Dictionary) -> Array:
+	if str(g.get("state", "")) != "ok":
+		return []
+	var h_px := float(g.h) * V_PX_PER_CM
+	var u_px := float(g.u) * PX_PER_CM
+	var rays: Array = []
+	var x_left := maxf(BENCH_HALF_PX, u_px + 40.0)
+	rays.append({"points": [Vector2(-x_left, 0.0), Vector2(BENCH_HALF_PX, 0.0)], "color": COL_AXIS, "width": 1.2, "dashed": true, "dash": 8.0, "gap": 6.0})
+	var a := Vector2(-u_px, -h_px)
+	var img := Vector2(u_px, -h_px)          # 镜后对称位置（虚像顶端）
+	var len1 := u_px * 0.85 + 46.0
+	# 光线 1：物体顶端 → 镜面与主光轴交点 O → 按反射定律返回（x 分量反向）
+	var e1 := Vector2(-u_px, h_px).normalized() * len1
+	rays.append({"points": [a, Vector2.ZERO, e1], "color": COL_PARALLEL, "width": 2.2, "arrow": true})
+	rays.append({"points": [Vector2.ZERO, img], "color": COL_PARALLEL, "width": 1.6, "dashed": true, "dash": 6.0, "gap": 5.0})
+	# 光线 2：物体顶端 → 镜面上方 M 点 → 反射；反向延长线同样交于虚像顶端
+	var ym := -h_px * 0.35
+	var m_pt := Vector2(0.0, ym)
+	var dy := h_px + ym
+	var e2 := m_pt + Vector2(-u_px, dy).normalized() * len1
+	rays.append({"points": [a, m_pt, e2], "color": COL_CENTER, "width": 2.0, "arrow": true})
+	rays.append({"points": [m_pt, img], "color": COL_CENTER, "width": 1.6, "dashed": true, "dash": 6.0, "gap": 5.0})
+	return rays
+
+
+func _build_mirror_marks(g: Dictionary) -> Array:
+	var marks: Array = []
+	if str(g.get("state", "")) != "ok":
+		return marks
+	var shown := minf(float(g.h) * V_PX_PER_CM, 120.0)
+	marks.append({
+		"type": "arrow",
+		"x": float(g.u) * PX_PER_CM,
+		"y": 0.0,
+		"h": -shown,
+		"color": COL_VIRTUAL,
+		"alpha": 0.9,
+		"width": 3.0,
+		"dashed": true,
+		"label": "虚像",
+	})
+	return marks
+
+
 ## 供教学能力（P5）使用：返回当前成像分析结果（不依赖是否已运行）。
 func analyse() -> Dictionary:
 	_find_nodes()
@@ -450,6 +683,22 @@ func step_checks(experiment_id: String, ctx: Dictionary) -> Array:
 				f_meas = u * v / (u + v)
 			var measured := _saw_sharp and ok and real and absf(f_meas - f) <= 0.5 and not readings.is_empty()
 			out.append(_chk(measured, "读出 u、v 并代入 1/f = 1/u + 1/v 求出焦距（当前测算 f = %.1f cm，标称 %.1f cm）" % [f_meas, f]))
+		"concave_lens_imaging":
+			var is_concave := _lens != null and _lens_kind == "concave"
+			out.append(_chk(_source != null and is_concave and _screen != null, "保持光源、凹透镜与光屏都在光具座上"))
+			out.append(_chk(started, "点击顶部「运行」"))
+			out.append(_chk(started and is_concave and ok and _any_point(pts, func(p: Vector2) -> bool: return absf(p.x - f) <= 0.6 and p.y < -0.5),
+				"把光源移到 u = f 处，观察正立、缩小的虚像（v = −f/2）"))
+			var far_ok := is_concave and ok and _any_point(pts, func(p: Vector2) -> bool: return p.x >= 2.0 * f - 0.5 and p.y < -0.5 and absf(p.y) < f)
+			out.append(_chk(pts.size() >= 2 and far_ok, "移动光源到不同物距（如 u = 20 cm），确认像距始终小于焦距并累积记录（当前 %d 组）" % pts.size()))
+		"plane_mirror_imaging":
+			var is_mirror := _mirror != null
+			out.append(_chk(is_mirror and _source != null and _screen != null, "保持光源、平面镜与光屏都在光具座上"))
+			out.append(_chk(started and is_mirror and ok and not bool(g.get("real", true)), "点击顶部「运行」，观察镜后的正立、等大虚像"))
+			var near_ok := is_mirror and _any_point(pts, func(p: Vector2) -> bool: return p.x <= 12.0 and absf(p.y - p.x) <= 0.1)
+			var far_m := is_mirror and _any_point(pts, func(p: Vector2) -> bool: return p.x >= 28.0 and absf(p.y - p.x) <= 0.1)
+			out.append(_chk(near_ok and far_m, "把光源移到距镜面 10 cm 和 30 cm 处，验证像距始终等于物距"))
+			out.append(_chk(is_mirror and _saw_virtual and pts.size() >= 3, "光屏放在镜后承接不到像，确认平面镜成虚像（已记录 %d 组）" % pts.size()))
 	return out
 
 

@@ -31,9 +31,14 @@ func _ready() -> void:
 		ok = ok and ResourceLoader.exists(thermal.icon) and ResourceLoader.exists("res://assets/apparatus/heater.svg")
 	if optics != null:
 		print("CORE optics apparatus=", optics.apparatus.size(), " experiments=", optics.experiments.size(), " accent=", optics.accent.to_html(false), " available=", optics.is_available())
-		ok = ok and optics.is_available() and optics.apparatus.size() == 4 and optics.experiments.size() >= 3
+		ok = ok and optics.is_available() and optics.apparatus.size() == 6 and optics.experiments.size() >= 5
 		var lens_def: Dictionary = optics.find_apparatus("convex_lens")
 		ok = ok and not lens_def.is_empty() and optics.default_props(lens_def).has("focal") and optics.find_experiment("convex_lens_imaging").get("title", "") == "探究凸透镜成像的规律"
+		var cdef: Dictionary = optics.find_apparatus("concave_lens")
+		ok = ok and not cdef.is_empty() and optics.default_props(cdef).has("focal") and not optics.find_apparatus("plane_mirror").is_empty()
+		ok = ok and optics.find_experiment("concave_lens_imaging").get("title", "") == "探究凹透镜成像的规律"
+		ok = ok and optics.find_experiment("plane_mirror_imaging").get("title", "") == "探究平面镜成像的特点"
+		ok = ok and ResourceLoader.exists("res://assets/apparatus/concave_lens.svg") and ResourceLoader.exists("res://assets/apparatus/plane_mirror.svg")
 	if physics != null:
 		print("CORE physics apparatus=", physics.apparatus.size(), " experiments=", physics.experiments.size(), " available=", physics.is_available())
 		ok = ok and physics.apparatus.size() == 8 and physics.experiments.size() >= 3

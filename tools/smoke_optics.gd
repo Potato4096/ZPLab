@@ -22,7 +22,7 @@ func _make_node(def_id: String, props: Dictionary = {}) -> ApparatusNode:
 
 
 func _ready() -> void:
-	get_tree().create_timer(30.0).timeout.connect(func() -> void:
+	get_tree().create_timer(75.0).timeout.connect(func() -> void:
 		print("OPT_RESULT FAIL: timeout")
 		get_tree().quit(1)
 	)
@@ -31,26 +31,32 @@ func _ready() -> void:
 	_test_solver_optics()
 	var s := _test_solver_cases()
 	_test_recording(s)
+	_test_concave_and_mirror()
 	await _test_page_integration()
 	_finish()
 
 
 func _test_module() -> void:
 	_check(_mod.id == "optics" and _mod.status == "available" and _mod.is_available(), "光学板块注册为 available")
-	_check(_mod.apparatus.size() == 4 and _mod.experiments.size() == 3, "4 件器材 / 3 个实验")
+	_check(_mod.apparatus.size() == 6 and _mod.experiments.size() == 5, "6 件器材 / 5 个实验")
 	_check(_mod.categories == ["光学元件", "光具座"], "分类：光学元件 / 光具座")
 	_check(_mod.supports_preview(), "光学板块声明支持实时预览叠加")
 	_check(_mod.find_apparatus("convex_lens").get("props", []).size() == 1, "凸透镜带焦距参数")
+	_check(_mod.find_apparatus("concave_lens").get("props", []).size() == 1, "凹透镜带焦距参数")
+	_check(_mod.find_apparatus("plane_mirror").get("props", []).is_empty(), "平面镜无额外参数")
 	for e in _mod.experiments:
 		var layout: Array = e.get("layout", [])
-		var has_lens := false
+		var has_core := false
 		for item in layout:
-			if str(item.get("def", "")) == "convex_lens":
-				has_lens = true
-		_check(layout.size() == 4 and has_lens, "实验「%s」带 4 件器材初始布局" % str(e.get("title", "")))
+			if str(item.get("def", "")) in ["convex_lens", "concave_lens", "plane_mirror"]:
+				has_core = true
+		_check(layout.size() == 4 and has_core, "实验「%s」带 4 件器材初始布局" % str(e.get("title", "")))
 	var nodes := [_make_node("light_source"), _make_node("convex_lens")]
 	_check(_mod.create_solver({}, nodes) is OpticsSolver, "含光源 / 凸透镜时创建 OpticsSolver")
+	_check(_mod.create_solver({}, [_make_node("light_source"), _make_node("concave_lens")]) is OpticsSolver, "含光源 / 凹透镜时创建 OpticsSolver")
+	_check(_mod.create_solver({}, [_make_node("light_source"), _make_node("plane_mirror")]) is OpticsSolver, "含光源 / 平面镜时创建 OpticsSolver")
 	_check(_mod.create_solver({}, [_make_node("optical_bench")]) == null, "仅光具座不创建求解器")
+	_check(_mod.chapter_order() == ["光学 · 入门", "光学 · 光现象", "光学 · 透镜及其应用"], "章序含平面镜成像（光现象）与透镜应用")
 
 
 func _make_rig(focal: float = 10.0, source_x: float = -240.0, screen_x: float = 120.0) -> Dictionary:
@@ -201,6 +207,141 @@ func _test_recording(s: OpticsSolver) -> void:
 	s.pause()
 
 
+func _test_concave_and_mirror() -> void:
+	# ---------------- 凹透镜（v0.14.0） ----------------
+	var src := _make_node("light_source", {"height": 4.0})
+	var clens := _make_node("concave_lens", {"focal": 10.0})
+	var scr := _make_node("screen", {})
+	src.position = Vector2(-240, 40)
+	clens.position = Vector2(0, 40)
+	scr.position = Vector2(160, 40)
+	var cnodes := [src, clens, scr]
+	var s: OpticsSolver = OpticsSolver.new()
+	s.setup(_mod, _mod.find_experiment("concave_lens_imaging"), cnodes)
+	var ov: Dictionary = s.overlay_for(clens)
+	_check(str(ov.get("readout", "")).contains("v=-7.5cm") and str(ov.get("readout", "")).contains("m=0.25") and str(ov.get("readout", "")).contains("正立缩小虚像"), "凹透镜 u=30 f=10 → v=-7.5cm m=0.25 正立缩小虚像")
+	var csolid := 0
+	var cdashed := 0
+	for r in ov.get("rays", []):
+		if bool(r.get("dashed", false)):
+			cdashed += 1
+		else:
+			csolid += 1
+	_check(csolid == 3 and cdashed == 3, "凹透镜光路：3 条实线（平行发散 / 过光心 / 射向 F′）+ 主光轴与两条反向延长虚线")
+	var cm: Array = ov.get("optics_marks", [])
+	var cva: Dictionary = cm[cm.size() - 1] if cm.size() == 3 else {}
+	_check(cm.size() == 3 and bool(cva.get("dashed", false)) and str(cva.get("label", "")) == "虚像" and float(cva.get("h", 0.0)) < 0.0, "凹透镜：F / F′ 标记 + 正立虚线虚像箭头")
+	var sov: Dictionary = s.overlay_for(scr)
+	_check(str(sov.get("readout", "")).contains("虚像不能用光屏承接") and str(sov.get("warning", "")).contains("凹透镜"), "凹透镜：光屏提示虚像不能用光屏承接")
+	src.position = Vector2(-80, 40)
+	var ov_f: Dictionary = s.overlay_for(clens)
+	_check(str(ov_f.get("readout", "")).contains("v=-5.0cm") and str(ov_f.get("readout", "")).contains("m=0.50"), "凹透镜 u=f=10 → v=-5.0cm m=0.50")
+	src.position = Vector2(-160, 40)
+	_check(str(s.overlay_for(clens).get("readout", "")).contains("v=-6.7cm"), "凹透镜 u=20 → v=-6.7cm（像距小于焦距）")
+	src.position = Vector2(-40, 40)
+	var ov_near: Dictionary = s.overlay_for(clens)
+	_check(str(ov_near.get("readout", "")).contains("v=-3.3cm") and str(ov_near.get("readout", "")).contains("正立缩小虚像"), "凹透镜 u=5<f 仍成正立缩小虚像")
+	src.position = Vector2(100, 40)
+	var ov_w: Dictionary = s.overlay_for(clens)
+	_check(str(ov_w.get("warning", "")).contains("左侧") and (ov_w.get("rays", []) as Array).is_empty(), "凹透镜：光源在右侧时警示并停止绘制光路")
+	src.position = Vector2(-8, 40)
+	_check(str(s.overlay_for(clens).get("warning", "")).contains("太靠近"), "凹透镜：u<2cm 提示太靠近")
+	src.position = Vector2(-240, 40)
+	clens.set_prop("focal", 15.0)
+	_check(str(s.overlay_for(clens).get("readout", "")).contains("v=-10.0cm") and str(s.overlay_for(clens).get("readout", "")).contains("m=0.33"), "凹透镜 f=15 u=30 → v=-10.0cm m=0.33")
+	clens.set_prop("focal", 10.0)
+	# 凹透镜记录与步骤判定
+	s.setup(_mod, _mod.find_experiment("concave_lens_imaging"), cnodes.duplicate())
+	s.start()
+	_check(s.readings().size() == 4 and _find_reading(s.readings(), "像距 v") == -7.5 and _find_reading(s.readings(), "放大率 m") == 0.25, "凹透镜开始运行写入记录 v=-7.5 m=0.25")
+	src.position = Vector2(-80, 40)
+	for i in 12:
+		s.step(0.05)
+	_check(s.series().get("points", []).size() == 2 and _last_reading(s, "像距 v") == -5.0, "凹透镜移动光源后追加 u=10 / v=-5.0 记录")
+	var c_ctx := {"started": true, "nodes": cnodes, "readings": s.readings()}
+	var cchk: Array = s.step_checks("concave_lens_imaging", c_ctx)
+	_check(cchk.size() == 4 and _done_count(cchk) == 4, "凹透镜实验步骤自动判定 4 / 4（%d）" % _done_count(cchk))
+	var c_ctx0 := {"started": false, "nodes": cnodes, "readings": []}
+	var sp := OpticsSolver.new()
+	sp.setup(_mod, _mod.find_experiment("concave_lens_imaging"), cnodes.duplicate())
+	var cchk0: Array = sp.step_checks("concave_lens_imaging", c_ctx0)
+	_check(cchk0.size() == 4 and bool(cchk0[0].done) and not bool(cchk0[1].done) and not bool(cchk0[2].done), "凹透镜预览态：仅器材就位达成")
+	s.pause()
+
+	# ---------------- 平面镜成像（v0.14.0） ----------------
+	var msrc := _make_node("light_source", {"height": 4.0})
+	var mir := _make_node("plane_mirror", {})
+	var mscr := _make_node("screen", {})
+	msrc.position = Vector2(-160, 40)
+	mir.position = Vector2(0, 40)
+	mscr.position = Vector2(160, 40)
+	var mnodes := [msrc, mir, mscr]
+	var ms: OpticsSolver = OpticsSolver.new()
+	ms.setup(_mod, _mod.find_experiment("plane_mirror_imaging"), mnodes)
+	var mov: Dictionary = ms.overlay_for(mir)
+	_check(str(mov.get("readout", "")).contains("v=20.0cm") and str(mov.get("readout", "")).contains("m=1.00") and str(mov.get("readout", "")).contains("正立等大虚像"), "平面镜 u=20 → v=20.0cm m=1.00 正立等大虚像")
+	var msolid := 0
+	var mdashed := 0
+	for r in mov.get("rays", []):
+		if bool(r.get("dashed", false)):
+			mdashed += 1
+		else:
+			msolid += 1
+	_check(msolid == 2 and mdashed == 3, "平面镜光路：2 条入射 / 反射实线 + 主光轴与两条镜后反向延长虚线")
+	var mm: Array = mov.get("optics_marks", [])
+	_check(mm.size() == 1 and bool(mm[0].get("dashed", false)) and str(mm[0].get("label", "")) == "虚像" and float(mm[0].get("x", 0.0)) == 160.0 and float(mm[0].get("h", 0.0)) == -32.0, "平面镜：镜后 20cm 处正立等大虚像箭头")
+	var msov: Dictionary = ms.overlay_for(mscr)
+	_check(str(msov.get("readout", "")).contains("虚像不能用光屏承接") and str(msov.get("warning", "")).contains("平面镜成虚像"), "平面镜：镜后光屏提示虚像不能用光屏承接")
+	var msrc_ov: Dictionary = ms.overlay_for(msrc)
+	_check(str(msrc_ov.get("readout", "")).contains("u=20.0cm") and str(msrc_ov.get("readout", "")).contains("h=4.0cm"), "平面镜：光源读数显示物距与物高")
+	mscr.position = Vector2(-160, 40)
+	var msov2: Dictionary = ms.overlay_for(mscr)
+	_check(str(msov2.get("readout", "")).contains("光屏在镜前") and str(msov2.get("warning", "")).contains("镜后"), "平面镜：光屏放在镜前时提示移到镜后")
+	mscr.position = Vector2(160, 40)
+	msrc.position = Vector2(-80, 40)
+	var mov2: Dictionary = ms.overlay_for(mir)
+	_check(str(mov2.get("readout", "")).contains("v=10.0cm") and str(mov2.get("readout", "")).contains("m=1.00"), "平面镜 u=10 → v=10.0cm 仍等大")
+	msrc.position = Vector2(-240, 40)
+	_check(str(ms.overlay_for(mir).get("readout", "")).contains("v=30.0cm"), "平面镜 u=30 → v=30.0cm")
+	msrc.position = Vector2(60, 40)
+	_check(str(ms.overlay_for(mir).get("warning", "")).contains("左侧"), "平面镜：物体在镜后时警示放回镜前")
+	msrc.position = Vector2(-8, 40)
+	_check(str(ms.overlay_for(mir).get("warning", "")).contains("太靠近"), "平面镜：物距 < 2cm 提示太靠近")
+	msrc.set_prop("height", 6.0)
+	msrc.position = Vector2(-160, 40)
+	var mov6: Dictionary = ms.overlay_for(mir)
+	_check(str(mov6.get("readout", "")).contains("v=20.0cm") and (mov6.get("optics_marks", []) as Array).size() == 1 and float(mov6.optics_marks[0].get("h", 0.0)) == -48.0, "平面镜：物高改为 6 cm 后虚像等比例变大")
+	msrc.set_prop("height", 4.0)
+	# 平面镜记录与步骤判定
+	ms.setup(_mod, _mod.find_experiment("plane_mirror_imaging"), mnodes.duplicate())
+	ms.start()
+	_check(ms.readings().size() == 4 and _find_reading(ms.readings(), "物距 u") == 20.0 and _find_reading(ms.readings(), "像距 v") == 20.0 and _find_reading(ms.readings(), "放大率 m") == 1.0, "平面镜开始运行写入记录 u=20 v=20 m=1.00")
+	msrc.position = Vector2(-80, 40)
+	for i in 12:
+		ms.step(0.05)
+	_check(ms.series().get("points", []).size() == 2 and _last_reading(ms, "像距 v") == 10.0, "平面镜移动物体后追加 u=10 / v=10 记录")
+	var m_ctx := {"started": true, "nodes": mnodes, "readings": ms.readings()}
+	var mchk: Array = ms.step_checks("plane_mirror_imaging", m_ctx)
+	_check(mchk.size() == 4 and _done_count(mchk) == 2 and not bool(mchk[2].done) and not bool(mchk[3].done), "平面镜步骤：前 2 步达成，还需移远到 30cm 并累积 3 组记录（%d / 4）" % _done_count(mchk))
+	msrc.position = Vector2(-240, 40)
+	for i in 12:
+		ms.step(0.05)
+	mchk = ms.step_checks("plane_mirror_imaging", m_ctx)
+	_check(_done_count(mchk) == 4, "平面镜步骤自动判定 4 / 4（%d）" % _done_count(mchk))
+	var m_ctx0 := {"started": false, "nodes": mnodes, "readings": []}
+	var mchk0: Array = ms.step_checks("plane_mirror_imaging", m_ctx0)
+	_check(mchk0.size() == 4 and bool(mchk0[0].done) and not bool(mchk0[1].done), "平面镜预览态：仅器材就位达成")
+	ms.pause()
+
+
+func _done_count(checks: Array) -> int:
+	var n := 0
+	for c in checks:
+		if bool(c.get("done", false)):
+			n += 1
+	return n
+
+
 func _find_reading(rows: Array, item: String) -> float:
 	for r in rows:
 		if str(r.get("item", "")) == item:
@@ -241,7 +382,7 @@ func _test_page_integration() -> void:
 	if canvas == null:
 		return
 	var cards := _count_type(page, "apparatus_card.gd")
-	_check(cards == 4, "左侧器材库显示 4 张光学器材卡片（实际 %d）" % cards)
+	_check(cards == 6, "左侧器材库显示 6 张光学器材卡片（实际 %d）" % cards)
 	var src: ApparatusNode = null
 	var lens: ApparatusNode = null
 	var scr: ApparatusNode = null
@@ -312,6 +453,64 @@ func _test_page_integration() -> void:
 		page.call("_preview_overlay")
 		_check(scr3 != null and str(scr3.solver_overlay.get("readout", "")).contains("像模糊"), "测定焦距实验：初始光屏偏离像距，提示像模糊")
 		_check(scr3 != null and str(scr3.solver_overlay.get("warning", "")).contains("20.0cm"), "测定焦距实验：提示应把光屏移到 20.0 cm 处")
+	# v0.14.0：凹透镜成像实验台（预览叠加 + 一键演示自动 4 / 4）
+	Router.navigate("lab", {"module": "optics", "experiment": "concave_lens_imaging"})
+	await get_tree().process_frame
+	await get_tree().process_frame
+	await get_tree().process_frame
+	var cpage: Node = host.get_child(0)
+	var ccanvas: LabCanvas = cpage.get("canvas")
+	_check(str(cpage.get("experiment").get("id", "")) == "concave_lens_imaging" and ccanvas != null and ccanvas.get_nodes().size() == 4, "凹透镜成像实验台加载 4 件器材")
+	if ccanvas != null:
+		var clens2: ApparatusNode = null
+		var cscr2: ApparatusNode = null
+		for n in ccanvas.get_nodes():
+			if n.def_id == "concave_lens":
+				clens2 = n
+			elif n.def_id == "screen":
+				cscr2 = n
+		cpage.call("_preview_overlay")
+		_check(clens2 != null and str(clens2.solver_overlay.get("readout", "")).contains("正立缩小虚像"), "凹透镜实验台预览：凹透镜读数显示正立缩小虚像")
+		_check(cscr2 != null and str(cscr2.solver_overlay.get("readout", "")).contains("虚像不能用光屏承接"), "凹透镜实验台预览：光屏提示虚像不能承接")
+		cpage.call("_toggle_demo")
+		_check(bool(cpage.get("_demo_active")), "凹透镜实验：点击一键演示进入演示状态")
+		var cw := 0.0
+		while bool(cpage.get("_demo_active")) and cw < 26.0:
+			await get_tree().create_timer(0.25).timeout
+			cw += 0.25
+		_check(not bool(cpage.get("_demo_active")) and not bool(cpage.get("_running")), "凹透镜演示自动播放完毕并暂停（%.1f s）" % cw)
+		cpage.call("_eval_steps")
+		var cauto: Array = cpage.get("_auto_steps")
+		_check(cauto.size() == 4 and _done_count(cauto) == 4, "凹透镜演示后步骤 4 / 4 自动达成（%d）" % _done_count(cauto))
+	# v0.14.0：平面镜成像实验台（预览叠加 + 一键演示自动 4 / 4）
+	Router.navigate("lab", {"module": "optics", "experiment": "plane_mirror_imaging"})
+	await get_tree().process_frame
+	await get_tree().process_frame
+	await get_tree().process_frame
+	var mpage: Node = host.get_child(0)
+	var mcanvas: LabCanvas = mpage.get("canvas")
+	_check(str(mpage.get("experiment").get("id", "")) == "plane_mirror_imaging" and mcanvas != null and mcanvas.get_nodes().size() == 4, "平面镜成像实验台加载 4 件器材")
+	if mcanvas != null:
+		var mmir2: ApparatusNode = null
+		var mscr2: ApparatusNode = null
+		for n in mcanvas.get_nodes():
+			if n.def_id == "plane_mirror":
+				mmir2 = n
+			elif n.def_id == "screen":
+				mscr2 = n
+		mpage.call("_preview_overlay")
+		_check(mmir2 != null and str(mmir2.solver_overlay.get("readout", "")).contains("正立等大虚像"), "平面镜实验台预览：平面镜读数显示正立等大虚像")
+		_check(mscr2 != null and str(mscr2.solver_overlay.get("warning", "")).contains("平面镜成虚像"), "平面镜实验台预览：镜后光屏提示平面镜成虚像")
+		mpage.call("_toggle_demo")
+		_check(bool(mpage.get("_demo_active")), "平面镜实验：点击一键演示进入演示状态")
+		var mw := 0.0
+		while bool(mpage.get("_demo_active")) and mw < 26.0:
+			await get_tree().create_timer(0.25).timeout
+			mw += 0.25
+		_check(not bool(mpage.get("_demo_active")) and not bool(mpage.get("_running")), "平面镜演示自动播放完毕并暂停（%.1f s）" % mw)
+		mpage.call("_eval_steps")
+		var mauto: Array = mpage.get("_auto_steps")
+		_check(mauto.size() == 4 and _done_count(mauto) == 4, "平面镜演示后步骤 4 / 4 自动达成（%d）" % _done_count(mauto))
 
 
 func _finish() -> void:

@@ -1,14 +1,15 @@
 class_name OpticsModule
 extends LabModule
-## 光学实验室板块（v0.5.0）：光源、凸透镜、光屏与光具座；凸透镜成像规律求解器 OpticsSolver。
+## 光学实验室板块（v0.5.0；v0.14.0 光学二期）：光源、凸透镜、凹透镜、平面镜、光屏与光具座；
+## 凸透镜 / 凹透镜成像与平面镜成像求解器 OpticsSolver。
 
 
 func _init() -> void:
 	id = "optics"
 	name = "光学实验室"
 	short_name = "光学"
-	tagline = "光具座、凸透镜、光屏……让光线在屏幕上成像"
-	description = "面向中学物理的光学虚拟实验室：拖拽光源、凸透镜与光屏，调节焦距与位置，实时观察三条特殊光线、像的大小与虚实，并自动记录物距、像距、放大率等数据。"
+	tagline = "光具座、凸透镜、凹透镜、平面镜……让光线在屏幕上成像"
+	description = "面向中学物理的光学虚拟实验室：拖拽光源、凸透镜、凹透镜、平面镜与光屏，调节焦距与位置，实时观察特殊光线、像的大小与虚实，并自动记录物距、像距、放大率等数据。"
 	icon = "res://assets/icons/optics.svg"
 	accent = Color("#7C3AED")
 	status = "available"
@@ -25,7 +26,7 @@ func _build_apparatus() -> void:
 			"category": "光学元件",
 			"icon": "res://assets/apparatus/light_source.svg",
 			"size": Vector2(110, 140),
-			"desc": "发光的箭头形物体，作为凸透镜成像的「物」。放在凸透镜左侧，物高 h 可调（1–8 cm），物距由它与凸透镜的水平距离决定。",
+			"desc": "发光的箭头形物体，作为凸透镜、凹透镜成像的「物」，也可放在平面镜前作为物体。物高 h 可调（1–8 cm），物距由它与透镜 / 镜面的水平距离决定。",
 			"props": [
 				{"key": "height", "label": "物高", "type": "float", "value": 4.0, "min": 1.0, "max": 8.0, "step": 0.5, "unit": "cm"},
 			],
@@ -40,6 +41,26 @@ func _build_apparatus() -> void:
 			"props": [
 				{"key": "focal", "label": "焦距 f", "type": "float", "value": 10.0, "min": 5.0, "max": 30.0, "step": 1.0, "unit": "cm"},
 			],
+		},
+		{
+			"id": "concave_lens",
+			"name": "凹透镜",
+			"category": "光学元件",
+			"icon": "res://assets/apparatus/concave_lens.svg",
+			"size": Vector2(130, 150),
+			"desc": "中间薄、边缘厚的透镜，对光线有发散作用。焦距 f 可调（5–30 cm）；无论物距多大，都成正立、缩小的虚像，像距总小于焦距。",
+			"props": [
+				{"key": "focal", "label": "焦距 f", "type": "float", "value": 10.0, "min": 5.0, "max": 30.0, "step": 1.0, "unit": "cm"},
+			],
+		},
+		{
+			"id": "plane_mirror",
+			"name": "平面镜",
+			"category": "光学元件",
+			"icon": "res://assets/apparatus/plane_mirror.svg",
+			"size": Vector2(130, 150),
+			"desc": "竖直放置的平面镜。物体在镜前（左侧）时，镜后成与物关于镜面对称、正立等大的虚像：像距 = 物距，像与物的连线垂直于镜面，虚像不能用光屏承接。",
+			"props": [],
 		},
 		{
 			"id": "screen",
@@ -68,7 +89,7 @@ func supports_preview() -> bool:
 
 func create_solver(_experiment: Dictionary, params_nodes: Array) -> RefCounted:
 	for n in params_nodes:
-		if n is ApparatusNode and str(n.def_id) in ["light_source", "convex_lens"]:
+		if n is ApparatusNode and str(n.def_id) in ["light_source", "convex_lens", "concave_lens", "plane_mirror"]:
 			return OpticsSolver.new()
 	return null
 
@@ -138,13 +159,55 @@ func _build_experiments() -> void:
 				{"def": "screen", "pos": Vector2(80, 40), "props": {}},
 			],
 		},
+		{
+			"id": "concave_lens_imaging",
+			"title": "探究凹透镜成像的规律",
+			"chapter": "光学 · 透镜及其应用",
+			"difficulty": "进阶",
+			"minutes": 20,
+			"tags": ["光学", "凹透镜", "发散作用", "实验探究"],
+			"summary": "凹透镜焦距 f = 10 cm。把光源放在距凹透镜不同距离处，观察平行主光轴的光线经凹透镜后发散、反向延长线过同侧焦点 F，无论物距多大都成正立、缩小的虚像。",
+			"steps": [
+				"观察初始装置：光源在凹透镜（f = 10 cm）左侧 30 cm 处，光屏放在凹透镜右侧。",
+				"点击「运行」：平行于主光轴的光线经凹透镜后向外发散，反向延长线过同侧焦点 F；过光心的光线传播方向不改变。",
+				"把光源移到距凹透镜 10 cm（u = f）处：v = −5.0 cm、m = 0.50，成正立、缩小的虚像，光屏承接不到。",
+				"把光源移到 u = 20 cm 处：像距增大到 6.7 cm，但始终小于焦距 f，像仍然正立、缩小；在记录页查看 u–v 数据与图像。",
+			],
+			"layout": [
+				{"def": "optical_bench", "pos": Vector2(0, 132), "props": {}},
+				{"def": "light_source", "pos": Vector2(-240, 40), "props": {"height": 4.0}},
+				{"def": "concave_lens", "pos": Vector2(0, 40), "props": {"focal": 10.0}},
+				{"def": "screen", "pos": Vector2(160, 40), "props": {}},
+			],
+		},
+		{
+			"id": "plane_mirror_imaging",
+			"title": "探究平面镜成像的特点",
+			"chapter": "光学 · 光现象",
+			"difficulty": "入门",
+			"minutes": 15,
+			"tags": ["光学", "平面镜成像", "虚像", "实验探究"],
+			"summary": "把光源放在竖直平面镜前，观察镜后正立、等大的虚像：像与物到镜面的距离相等，像与物的连线垂直于镜面，像与物大小相等；把光屏放在镜后也承接不到像。",
+			"steps": [
+				"观察初始装置：光源（物）在平面镜前 20 cm 处，光屏放在平面镜后 30 cm 处。",
+				"点击「运行」：从物体顶端射向镜面的光线经反射后，反射光线的反向延长线交于镜后，成正立、等大的虚像，像距 = 物距 = 20 cm。",
+				"把光源拖到距镜面 10 cm 和 30 cm 处：像距始终等于物距，像与物等大（m = 1.00），像与物的连线始终垂直于镜面。",
+				"光屏放在镜后也承接不到像——平面镜成的是虚像；在记录页查看数据与 u–v 图像。",
+			],
+			"layout": [
+				{"def": "optical_bench", "pos": Vector2(0, 132), "props": {}},
+				{"def": "light_source", "pos": Vector2(-160, 40), "props": {"height": 4.0}},
+				{"def": "plane_mirror", "pos": Vector2(0, 40), "props": {}},
+				{"def": "screen", "pos": Vector2(240, 40), "props": {}},
+			],
+		},
 	]
 
 
 ## 教学能力（P5）· 步骤自动判定：复用运行中的 OpticsSolver，未运行时创建临时求解器按当前装置判定。
-## 教材同步顺序（v0.9.0）：认识器材 → 凸透镜成像规律（焦距测量与规律探究同章）。
+## 教材同步顺序（v0.14.0）：认识器材 → 平面镜成像（光现象）→ 凸透镜成像规律 / 凹透镜成像 / 焦距测量（透镜及其应用）。
 func chapter_order() -> Array:
-	return ["光学 · 入门", "光学 · 透镜及其应用"]
+	return ["光学 · 入门", "光学 · 光现象", "光学 · 透镜及其应用"]
 
 
 func step_checks(experiment: Dictionary, ctx: Dictionary) -> Array:
@@ -227,5 +290,49 @@ func demo_plan(experiment: Dictionary) -> Array:
 				{"action": "wait", "seconds": 1.3},
 				{"action": "pause"},
 				{"action": "tab", "tab": "steps"},
+			]
+		"concave_lens_imaging":
+			return [
+				{"action": "tab", "tab": "steps"},
+				{"action": "toast", "text": "演示：凹透镜焦距 f = 10 cm，对光线有发散作用"},
+				{"action": "wait", "seconds": 1.0},
+				{"action": "run"},
+				{"action": "wait", "seconds": 0.9},
+				{"action": "toast", "text": "u = 30 cm：折射光线的反向延长线过同侧焦点 F，成正立、缩小的虚像（v = −7.5 cm）"},
+				{"action": "wait", "seconds": 0.9},
+				{"action": "move", "def": "light_source", "pos": Vector2(-80, 40)},
+				{"action": "wait", "seconds": 0.9},
+				{"action": "toast", "text": "u = f = 10 cm：v = −5.0 cm，m = 0.50，仍是正立、缩小的虚像"},
+				{"action": "wait", "seconds": 0.9},
+				{"action": "move", "def": "light_source", "pos": Vector2(-160, 40)},
+				{"action": "wait", "seconds": 0.9},
+				{"action": "toast", "text": "u = 20 cm：像距增大到 6.7 cm，但始终小于焦距 f"},
+				{"action": "tab", "tab": "records"},
+				{"action": "wait", "seconds": 1.3},
+				{"action": "pause"},
+				{"action": "tab", "tab": "steps"},
+				{"action": "toast", "text": "演示完成：记录页已累积多组 u、v、m 数据与 u–v 图像"},
+			]
+		"plane_mirror_imaging":
+			return [
+				{"action": "tab", "tab": "steps"},
+				{"action": "toast", "text": "演示：平面镜成像——光源（物）在镜前 20 cm 处"},
+				{"action": "wait", "seconds": 1.0},
+				{"action": "run"},
+				{"action": "wait", "seconds": 0.9},
+				{"action": "toast", "text": "像在镜后 20 cm 处：正立、等大的虚像，像距 = 物距，光屏承接不到"},
+				{"action": "wait", "seconds": 0.9},
+				{"action": "move", "def": "light_source", "pos": Vector2(-80, 40)},
+				{"action": "wait", "seconds": 0.9},
+				{"action": "toast", "text": "物距 10 cm → 像距 10 cm，像与物仍然等大（m = 1.00）"},
+				{"action": "wait", "seconds": 0.9},
+				{"action": "move", "def": "light_source", "pos": Vector2(-240, 40)},
+				{"action": "wait", "seconds": 0.9},
+				{"action": "toast", "text": "物距 30 cm → 像距 30 cm：像与物始终关于镜面对称"},
+				{"action": "tab", "tab": "records"},
+				{"action": "wait", "seconds": 1.3},
+				{"action": "pause"},
+				{"action": "tab", "tab": "steps"},
+				{"action": "toast", "text": "演示完成：记录页已累积多组 u、v、m 数据与 u–v 图像"},
 			]
 	return []

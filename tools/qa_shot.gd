@@ -61,6 +61,10 @@ func RunIt() -> void:
 			Router.navigate("lab", {"module": "optics", "experiment": "convex_lens_imaging"})
 		"lab_optics_measure":
 			Router.navigate("lab", {"module": "optics", "experiment": "measure_focal"})
+		"lab_optics_concave":
+			Router.navigate("lab", {"module": "optics", "experiment": "concave_lens_imaging"})
+		"lab_optics_mirror":
+			Router.navigate("lab", {"module": "optics", "experiment": "plane_mirror_imaging"})
 		"lab_steps":
 			Router.navigate("lab", {"module": "optics", "experiment": "convex_lens_imaging"})
 		"lab_steps_chem":
@@ -223,14 +227,34 @@ func RunIt() -> void:
 			var osrc: ApparatusNode = null
 			var olens: ApparatusNode = null
 			var oscr: ApparatusNode = null
+			var omirror: ApparatusNode = null
 			for n in occ.get_nodes():
 				if n.def_id == "light_source":
 					osrc = n
-				elif n.def_id == "convex_lens":
+				elif n.def_id == "convex_lens" or n.def_id == "concave_lens":
 					olens = n
 				elif n.def_id == "screen":
 					oscr = n
-			if shot == "lab_optics_records":
+				elif n.def_id == "plane_mirror":
+					omirror = n
+			if shot == "lab_optics_concave":
+				# v0.14.0：凹透镜发散作图——f = 15 cm、u = 30 cm 时成正立缩小虚像（v = −10.0 cm）
+				if olens != null:
+					op_page.call("_apply_prop", olens, "focal", 15.0)
+				op_page.call("_preview_overlay")
+				op_page.call("_toggle_run")
+				await get_tree().create_timer(0.7).timeout
+				if olens != null:
+					occ.select_node(olens)
+				await _frames(10)
+			elif shot == "lab_optics_mirror":
+				# v0.14.0：平面镜成像——u = 20 cm，镜后成正立等大虚像，光屏承接不到
+				op_page.call("_toggle_run")
+				await get_tree().create_timer(0.7).timeout
+				if omirror != null:
+					occ.select_node(omirror)
+				await _frames(10)
+			elif shot == "lab_optics_records":
 				op_page.call("_toggle_run")
 				await get_tree().create_timer(0.65).timeout
 				if osrc != null:

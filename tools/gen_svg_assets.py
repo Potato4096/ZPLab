@@ -598,6 +598,46 @@ APPARATUS["convex_lens"] = svg_art(
     '<stop offset="0" stop-color="#DBEAFE"/><stop offset="0.5" stop-color="#93C5FD"/><stop offset="1" stop-color="#BFDBFE"/></linearGradient>',
 )
 
+# 凹透镜（v0.14.0）：中间薄、边缘厚，光学中心位于 (80, 80)。
+APPARATUS["concave_lens"] = svg_art(
+    """
+  <ellipse cx="80" cy="152" rx="38" ry="4.5" fill="#0F1B2D" fill-opacity="0.12"/>
+  <rect x="75" y="112" width="10" height="34" rx="3" fill="url(#cavSteel)"/>
+  <rect x="44" y="142" width="72" height="13" rx="6.5" fill="#1E293B" stroke="#0F172A" stroke-width="2.2"/>
+  <rect x="50" y="144.5" width="60" height="3" rx="1.5" fill="#FFFFFF" fill-opacity="0.16"/>
+  <path d="M62 34 L98 34 C83 54 83 106 98 126 L62 126 C77 106 77 54 62 34 Z" fill="url(#cavGlass)" stroke="#2563EB" stroke-width="2.6" stroke-linejoin="round"/>
+  <path d="M69 48 C76 62 76 98 69 112" fill="none" stroke="#FFFFFF" stroke-opacity="0.82" stroke-width="2.4" stroke-linecap="round"/>
+  <path d="M92 50 C86 62 86 98 92 110" fill="none" stroke="#93C5FD" stroke-opacity="0.85" stroke-width="1.9" stroke-linecap="round"/>
+  <circle cx="80" cy="80" r="2.4" fill="#1D4ED8"/>
+  <path d="M40 132h80" stroke="#475569" stroke-width="3.2" stroke-linecap="round" stroke-opacity="0.55"/>
+""",
+    '<linearGradient id="cavSteel" x1="0" y1="0" x2="1" y2="0">'
+    '<stop offset="0" stop-color="#94A3B8"/><stop offset="1" stop-color="#475569"/></linearGradient>'
+    '<linearGradient id="cavGlass" x1="0" y1="0" x2="1" y2="1">'
+    '<stop offset="0" stop-color="#E0F2FE"/><stop offset="0.5" stop-color="#BAE6FD"/><stop offset="1" stop-color="#7DD3FC"/></linearGradient>',
+)
+
+# 平面镜（v0.14.0）：竖直镜面位于 x = 80（节点局部 x = 0），镜面后方（右）成虚像。
+APPARATUS["plane_mirror"] = svg_art(
+    """
+  <ellipse cx="80" cy="154" rx="40" ry="4.5" fill="#0F1B2D" fill-opacity="0.12"/>
+  <rect x="76" y="124" width="8" height="22" rx="2.5" fill="url(#pmSteel)"/>
+  <rect x="40" y="142" width="80" height="13" rx="6.5" fill="#1E293B" stroke="#0F172A" stroke-width="2.2"/>
+  <rect x="46" y="144.5" width="68" height="3" rx="1.5" fill="#FFFFFF" fill-opacity="0.16"/>
+  <rect x="66" y="12" width="28" height="122" rx="7" fill="#334155" stroke="#0F172A" stroke-width="2.4"/>
+  <rect x="71" y="18" width="18" height="110" rx="3" fill="url(#pmGlass)" stroke="#94A3B8" stroke-width="1.2"/>
+  <path d="M74 26h12L74 60Z" fill="#FFFFFF" fill-opacity="0.55"/>
+  <path d="M74 72h12L74 106Z" fill="#FFFFFF" fill-opacity="0.28"/>
+  <path d="M86 118H74l12-32Z" fill="#BFDBFE" fill-opacity="0.35"/>
+  <rect x="71" y="18" width="18" height="110" rx="3" fill="none" stroke="#E2E8F0" stroke-opacity="0.55" stroke-width="1"/>
+""",
+    '<linearGradient id="pmSteel" x1="0" y1="0" x2="1" y2="0">'
+    '<stop offset="0" stop-color="#94A3B8"/><stop offset="1" stop-color="#475569"/></linearGradient>'
+    '<linearGradient id="pmGlass" x1="0" y1="0" x2="0" y2="1">'
+    '<stop offset="0" stop-color="#F8FAFC"/><stop offset="0.5" stop-color="#CBD5E1"/><stop offset="1" stop-color="#94A3B8"/></linearGradient>',
+)
+
+
 APPARATUS["screen"] = svg_art(
     """
   <ellipse cx="80" cy="154" rx="46" ry="4.5" fill="#0F1B2D" fill-opacity="0.12"/>
