@@ -1,0 +1,55 @@
+extends Node
+## 核心层自检（T03）：验证 Autoload、模块注册表、路由、撤销栈与存档设置。
+
+class Box:
+	var x: int = 0
+
+func _ready() -> void:
+	var ok := true
+	var mods: Array = AppState.get_modules()
+	print("CORE modules=", mods.size(), " order=", AppState.module_order)
+	var physics: LabModule = AppState.get_module("physics")
+	var chemistry: LabModule = AppState.get_module("chemistry")
+	ok = ok and physics != null and chemistry != null
+	if physics != null:
+		print("CORE physics apparatus=", physics.apparatus.size(), " experiments=", physics.experiments.size(), " available=", physics.is_available())
+		ok = ok and physics.apparatus.size() == 6 and physics.experiments.size() >= 3
+		var def: Dictionary = physics.find_apparatus("inclined_plane")
+		ok = ok and not def.is_empty()
+		var props: Dictionary = physics.default_props(def)
+		ok = ok and props.has("angle") and props.has("friction")
+		print("CORE apparatus_in 力学=", physics.apparatus_in("力学").size())
+	if chemistry != null:
+		print("CORE chemistry apparatus=", chemistry.apparatus.size(), " experiments=", chemistry.experiments.size(), " available=", chemistry.is_available())
+		ok = ok and chemistry.status == "coming_soon" and chemistry.apparatus.size() == 6
+
+	var h := ZPHistory.new()
+	# 注意：GDScript lambda 按值捕获局部变量（含字典/数组的副本），
+	# 撤销/重做命令必须操作对象引用（Node/RefCounted 实例）而不是靠捕获的原始变量。
+	var box := Box.new()
+	h.record("加一", func() -> void: box.x += 1, func() -> void: box.x -= 1)
+	(box) # 保持引用
+	h.undo()
+	h.redo()
+	h.undo()
+	ok = ok and box.x == 0 and h.can_redo()
+	h.redo()
+	ok = ok and box.x == 1
+	print("CORE history x=", box.x, " undo=", h.undo_label())
+
+	var got: Array = []
+	Router.route_changed.connect(func(route: String, params: Dictionary) -> void: got.append([route, params]))
+	Router.navigate("library", {"q": "力学"})
+	ok = ok and Router.current_route == "library" and got.size() == 1
+	print("CORE route=", Router.current_route)
+
+	var before: Variant = AppState.get_setting("show_grid")
+	AppState.set_setting("show_grid", not bool(before))
+	var after: Variant = AppState.get_setting("show_grid")
+	ok = ok and after == (not bool(before))
+	AppState.set_setting("show_grid", before)
+	ok = ok and AppState.get_setting("show_grid") == before
+	print("CORE settings persisted=", FileAccess.file_exists("user://settings.cfg"))
+
+	print("CORE_RESULT ", "OK" if ok else "FAIL")
+	get_tree().quit(0 if ok else 1)

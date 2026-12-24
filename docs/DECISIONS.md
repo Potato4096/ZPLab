@@ -31,3 +31,15 @@
 - **决定**：运行按钮切换运行 / 暂停外观与状态栏文本，首次点击提示「模拟内核将在后续任务中接入」；`LabModule.create_solver()` 预留接口，P1 实现。
 - **理由**：先把壳层做稳，P1 只需在 `LabPage` 的 `_process` 里驱动 `solver.step(delta)` 并读取 `solver.readings`。
 - **影响**：P1 替换运行逻辑时不需改动布局与状态栏结构。
+
+## D-006 撤销/重做命令必须操作对象引用，不依赖捕获的局部变量
+- **背景**：实测 Godot 4.8 的 lambda 按值捕获局部变量（Dictionary/Array 也得到副本），若命令闭包直接修改外层数字或容器，外部看不到变化。
+- **决定**：`ZPHistory.record(label, redo, undo)` 入栈时先执行 `redo`（带 `_applying` 守卫）；所有命令闭包只调用 `ApparatusNode` / `LabCanvas` / `LabPage` 等对象上的方法或修改其属性，不捕获并改写外层原始变量。
+- **理由**：对象引用天然共享，撤销/重做与直接操作走同一条代码路径，避免状态不同步。
+- **影响**：`LabPage` 中「添加 / 删除 / 复制 / 移动 / 改参数 / 重置」统一写成 `history.record(label, func(): do_xxx(), func(): undo_xxx())`。
+
+## D-007 化学模块以 coming_soon 状态注册并保留完整数据结构
+- **背景**：P4 才实现化学反应引擎，但主页与实验库需要展示化学板块入口且通用层不能写死学科。
+- **决定**：`ChemistryModule` 与物理模块同样继承 `LabModule`，`status="coming_soon"`，先填 6 件规划器材与 2 个预告实验；界面按 `is_available()` 显示「即将上线」禁用样式，点击只弹 Toast 提示。
+- **理由**：数据驱动让主页 / 实验库 / 工作台无需改代码即可在 P4 升级为可用。
+- **影响**：后续升级只需改 `status` 与实现器材交互、反应规则。

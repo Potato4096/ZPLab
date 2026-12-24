@@ -16,6 +16,10 @@ config/icon="res://icon.svg"
 
 [autoload]
 
+EventBus="*res://app/core/event_bus.gd"
+AppState="*res://app/core/app_state.gd"
+Router="*res://app/core/router.gd"
+Modal="*res://app/core/modal.gd"
 _mcp_game_helper="*res://addons/godot_ai/runtime/game_helper.gd"
 
 [display]
