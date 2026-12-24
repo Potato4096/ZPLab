@@ -9,10 +9,17 @@ var category := ""
 var size := Vector2(120, 120)
 var props: Dictionary = {}
 var selected := false
+const TerminalLayerScript = preload("res://lab/terminal_layer.gd")
+
 var icon_path := ""
 var solver_overlay: Dictionary = {}
+var terminals: Array = []
 
 var _sprite: Sprite2D
+var _term_layer: Node2D
+var _glow := 0.0
+var _highlight_terminal := ""
+var _highlighted := false
 
 
 func setup(def_data: Dictionary, initial_props: Dictionary = {}) -> void:
@@ -31,11 +38,81 @@ func setup(def_data: Dictionary, initial_props: Dictionary = {}) -> void:
 		else:
 			props[k] = initial_props[k]
 
+	terminals = []
+	for t in def.get("terminals", []):
+		var item: Dictionary = (t as Dictionary).duplicate()
+		item["id"] = str(item.get("id", ""))
+		item["pos"] = item.get("pos", Vector2.ZERO)
+		terminals.append(item)
+
 	if _sprite == null:
 		_sprite = Sprite2D.new()
 		add_child(_sprite)
+	if _term_layer == null:
+		_term_layer = TerminalLayerScript.new()
+		add_child(_term_layer)
+	_term_layer.call("set_dots", terminals)
 	_apply_texture()
+	_refresh_state_badge()
 	queue_redraw()
+
+
+func _refresh_state_badge() -> void:
+	if _term_layer == null:
+		return
+	var has_closed := false
+	for p in def.get("props", []):
+		if str(p.get("key", "")) == "closed":
+			has_closed = true
+	if has_closed:
+		var on := bool(props.get("closed", false))
+		_term_layer.call("set_state_info", "闭合" if on else "断开", on, size)
+		if _glow <= 0.001 and _sprite != null:
+			_sprite.modulate = Color(0.9, 1.0, 0.92) if on else Color.WHITE
+	else:
+		_term_layer.call("set_state_info", "", false, size)
+
+
+## 接线柱局部坐标；不存在返回 Vector2.ZERO。
+func terminal_local(terminal_id: String) -> Vector2:
+	for t in terminals:
+		if str(t.get("id", "")) == terminal_id:
+			return t.get("pos", Vector2.ZERO)
+	return Vector2.ZERO
+
+
+func terminal_has(terminal_id: String) -> bool:
+	for t in terminals:
+		if str(t.get("id", "")) == terminal_id:
+			return true
+	return false
+
+
+## 接线柱在画布世界坐标中的位置（跟随器材移动与弹入缩放）。
+func terminal_world(terminal_id: String) -> Vector2:
+	return position + terminal_local(terminal_id) * scale
+
+
+## 返回距世界坐标 point 最近且在半径内的接线柱 id，找不到返回空串。
+func hit_terminal(world_point: Vector2, radius: float = 14.0) -> String:
+	var best := ""
+	var best_d := radius
+	for t in terminals:
+		var id := str(t.get("id", ""))
+		var p := terminal_world(id)
+		var d := p.distance_to(world_point)
+		if d <= best_d:
+			best_d = d
+			best = id
+	return best
+
+
+func set_terminal_highlight(terminal_id: String) -> void:
+	if _highlight_terminal == terminal_id:
+		return
+	_highlight_terminal = terminal_id
+	if _term_layer != null:
+		_term_layer.call("set_state", _highlight_terminal, _highlighted)
 
 
 func _apply_texture() -> void:
@@ -56,6 +133,8 @@ func prop_defs() -> Array:
 
 func set_prop(key: String, value: Variant) -> void:
 	props[key] = value
+	if key == "closed":
+		_refresh_state_badge()
 
 
 func get_prop(key: String, fallback: Variant = null) -> Variant:
@@ -66,6 +145,9 @@ func set_selected(v: bool) -> void:
 	if selected == v:
 		return
 	selected = v
+	_highlighted = v
+	if _term_layer != null:
+		_term_layer.call("set_state", _highlight_terminal, _highlighted)
 	queue_redraw()
 
 
@@ -73,6 +155,18 @@ func set_solver_overlay(data: Dictionary) -> void:
 	if solver_overlay == data:
 		return
 	solver_overlay = data
+	set_glow(float(data.get("glow", 0.0)))
+	queue_redraw()
+
+
+## 自发光强度（0 = 不发光；1 约为额定功率时的亮度）。
+func set_glow(value: float) -> void:
+	var g := clampf(value, 0.0, 1.4)
+	if absf(g - _glow) < 0.005:
+		return
+	_glow = g
+	if _sprite != null:
+		_sprite.modulate = Color(1.0 + 0.3 * g, 1.0 + 0.24 * g, 1.0 - 0.12 * g)
 	queue_redraw()
 
 
@@ -101,6 +195,8 @@ func play_pop_in() -> void:
 
 func _draw() -> void:
 	var half := size * 0.5
+	if _glow > 0.02:
+		_draw_glow()
 	if selected:
 		var rect := Rect2(-half - Vector2(8, 8), size + Vector2(16, 16))
 		var sb := StyleBoxFlat.new()
@@ -136,6 +232,16 @@ func _draw() -> void:
 
 	if not solver_overlay.is_empty():
 		_draw_solver_overlay()
+
+
+func _draw_glow() -> void:
+	var g := clampf(_glow, 0.0, 1.3)
+	var c := Vector2(0, -size.y * 0.1)
+	var base := maxf(size.x, size.y)
+	for i in 5:
+		var r := base * (0.44 + 0.13 * i + 0.1 * g)
+		var a := g * (0.15 - 0.026 * i)
+		draw_circle(c, r, Color(1.0, 0.82, 0.32, a))
 
 
 func _draw_solver_overlay() -> void:

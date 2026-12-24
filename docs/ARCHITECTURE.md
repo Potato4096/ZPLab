@@ -1,6 +1,6 @@
 # 扎啤实验室 ZPLab · 架构设计
 
-> 版本：v0.1.0（基础框架）  
+> 版本：v0.3.0（基础框架 + 力学 / 电学模拟内核）  
 > 引擎：Godot 4.8 · GL Compatibility · 2D 写实插画风工作台
 
 ## 1. 产品定位
@@ -80,17 +80,21 @@ ZPLab/
 │     ├─ library_page.gd         # 实验库
 │     └─ lab_page.gd             # 实验工作台（壳层）
 ├─ lab/
-│  ├─ lab_canvas.gd              # class_name LabCanvas：实验台画布
-│  └─ apparatus_node.gd          # class_name ApparatusNode：器材实例
+│  ├─ lab_canvas.gd              # class_name LabCanvas：实验台画布（含导线层）
+│  ├─ apparatus_node.gd          # class_name ApparatusNode：器材实例（插画、接线柱、发光）
+│  └─ terminal_layer.gd          # 接线柱与开关状态徽标的顶层绘制
 ├─ modules/
-│  ├─ physics/physics_module.gd  # 物理板块（器材、预设实验）
+│  ├─ physics/physics_module.gd  # 物理板块（器材、预设实验、求解器工厂）
+│  ├─ physics/mechanics_solver.gd# 力学求解器
+│  ├─ physics/circuit_solver.gd  # 电学求解器（MNA）
 │  └─ chemistry/chemistry_module.gd
 ├─ assets/
 │  ├─ brand/                     # logo.svg、hero.svg
 │  ├─ icons/                     # 线性 UI 图标（白色描边，运行时着色）
 │  └─ apparatus/                 # 器材矢量插画
 ├─ tools/
-│  └─ qa_shot.gd                 # 开发用：启动后自动截图各页面做视觉回归
+│  ├─ qa_shot.gd                 # 开发用：启动后自动截图各页面做视觉回归
+│  └─ smoke_*.gd/.tscn           # 开发用：核心 / 界面 / 力学 / 电学自检
 └─ .workbuddy/                   # 本地工作记忆（已 gitignore）
 ```
 
@@ -122,6 +126,7 @@ var experiments: Array[Dictionary]
 | `size` | 在画布上的显示尺寸（世界坐标） |
 | `desc` | 说明文字 |
 | `props` | 参数定义数组，每项 `{key, label, type, value, min, max, step, unit}`，`type` 目前支持 `float`、`bool`，后续可扩展 `select`、`vector2` |
+| `terminals` | 可选，接线柱数组 `[{id, label, pos: Vector2（器材局部坐标）, color}]`；有接线柱的器材可在电学实验中被导线连接（v0.3.0） |
 
 **实验预设（experiments）**
 
@@ -131,11 +136,13 @@ var experiments: Array[Dictionary]
 | `difficulty` / `minutes` / `tags` | 难度、预计时长、标签 |
 | `summary` / `steps` | 实验简介、步骤引导文本数组 |
 | `layout` | 初始器材布局 `[{def, pos: Vector2, props: {}}]` |
+| `wires` | 可选，初始导线 `[{from: 器材下标, from_terminal, to: 器材下标, to_terminal}]`（下标对应 `layout`，v0.3.0） |
 
 模块在 `_init()` 中组装上述数据；页面通过 `AppState.get_module(id)` 读取。
 模拟内核通过 `LabModule.create_solver(experiment, apparatus_nodes)` 返回 `LabSolver` 子类（`core/simulation/solver.gd`）。
 `LabPage` 运行态在 `_process` 调用 `solver.step(delta)`，单步调用 `step_once(0.05)`，数据记录面板读取 `solver.readings()` 与 `solver.series()`，
-画布每帧把 `solver.overlay_for(node)` 写入 `ApparatusNode.solver_overlay` 自绘受力矢量与读数。通用层不出现学科公式，详见 D-011 ~ D-013。
+画布每帧把 `solver.overlay_for(node)` 写入 `ApparatusNode.solver_overlay` 自绘受力矢量、读数与发光。求解器若实现 `set_wires(wires)`，
+`LabPage` 会在 `setup()` 前传入画布实时导线表（电学求解器用它建立电路拓扑）。通用层不出现学科公式，详见 D-011 ~ D-016。
 
 ### 4.2 实验台通用层
 
@@ -153,8 +160,9 @@ var experiments: Array[Dictionary]
 - **实现备忘（v0.1.0）**：撤销时节点只 `detach_node`、重做时 `attach_node` 复用同一
   `ApparatusNode` 实例，保证历史命令持有的节点引用始终有效；重置 / 打开存档会清空历史并以
   「快照 ↔ 目标布局」为单步可撤销命令入栈。`Modal` 与 Toast 层位于 CanvasLayer，需显式注入 Theme。
-  端到端冒烟见 `tools/smoke_core.tscn`、`tools/smoke_ui.tscn`、`tools/smoke_sim.tscn`，截图见 `tools/qa_shot.gd`（`-- --zp-shot=home|library|lab|lab_select|lab_settings|lab_run|lab_records`）。
+  端到端冒烟见 `tools/smoke_core.tscn`、`tools/smoke_ui.tscn`、`tools/smoke_sim.tscn`、`tools/smoke_circuit.tscn`，截图见 `tools/qa_shot.gd`（`-- --zp-shot=home|library|lab|lab_select|lab_settings|lab_run|lab_records|lab_circuit|lab_open|lab_parallel`）。
 - **模拟内核接入（v0.2.0）**：`LabPage` 持有 `solver`，运行/暂停/单步按钮驱动；记录页有数据时显示 `LineChart` 折线图与最近 30 条表格，并可导出 CSV 到 `user://exports/`（UTF-8 BOM）。改参数、撤销重做、器材数量变化、重置、打开存档都会 `_stop_sim()` 释放求解器并清除叠加层（D-013）。
+- **电学与端子连线（v0.3.0）**：`LabCanvas` 新增 `wire` 工具与导线层（`wires: [{from_node, from_terminal, to_node, to_terminal}]`，实时读取端点位置绘制、随节点移动自动跟随）；点击一个接线柱再点击另一个发出 `wire_requested`，右键导线发出 `wire_remove_requested`，由 `LabPage` 转为 `ZPHistory` 命令（撤销删除导线时用 `insert_wire` 放回同一字典对象）；未完成连线时 `Esc` 取消。`ApparatusNode` 持有 `terminals`（`terminal_world / hit_terminal / set_terminal_highlight`），子节点 `terminal_layer.gd` 在插画之上绘制接线柱、高亮环与开关「闭合 / 断开」徽标；发光强度来自 overlay 的 `glow` 字段（`set_glow` 绘制径向光晕并提亮插画）。`CircuitSolver` 用改进节点电压法求解，导线/闭合开关/电流表取 0.0001 Ω、电压表取 1 MΩ，`status_text` 为 通路/断路/短路，各器材在 overlay 中输出 readout / warning / glow（D-014 ~ D-016）。
 
 ### 4.3 存档格式（`.zplab`，JSON）
 
@@ -168,9 +176,14 @@ var experiments: Array[Dictionary]
   "saved_at": "2026-12-23 22:10:00",
   "apparatus": [
     {"def": "inclined_plane", "pos": [-120, 60], "props": {"angle": 30.0}}
+  ],
+  "wires": [
+    {"from": 0, "from_terminal": "+", "to": 1, "to_terminal": "b"}
   ]
 }
 ```
+
+`wires` 自 v0.3.0 起写入，`from` / `to` 为 `apparatus` 数组下标；旧存档缺少该字段时按无导线加载，兼容。
 
 存放于 `user://experiments/`（Windows：`%APPDATA%\Godot\app_userdata\ZPLab\experiments`）。
 
@@ -190,9 +203,9 @@ var experiments: Array[Dictionary]
 | --- | --- | --- |
 | **P0 基础框架** | 主题 / 主页 / 实验库 / 工作台壳层 / 画布交互 / 属性面板 / 撤销重做 / 存档 / 模块注册 / 示例器材 | ✅ 已完成（v0.1.0，2026-12-24） |
 | **P1 物理 · 力学** | 模拟内核（斜面小车、弹簧测力计）、受力分析叠加、实时数据记录与图表 | ✅ 已完成（v0.2.0，2026-12-24） |
-| **P2 物理 · 电学** | 电路求解器、端子连线、灯泡亮度、电表读数、故障模拟、数据导出 | 🚧 进行中 |
+| **P2 物理 · 电学** | 电路求解器、端子连线、灯泡亮度、电表读数、故障模拟、数据导出 | ✅ 已完成（v0.3.0，2026-12-24） |
 | **P3 物理 · 光学 / 热学 / 声学** | 光路追踪、热传递、声波实验 | 规划中 |
-| **P4 化学板块** | 器材（试管、烧杯、酒精灯、铁架台…）、反应规则引擎、现象动画（变色、沉淀、气泡）、药品库 | 规划中 |
+| **P4 化学板块** | 器材（试管、烧杯、酒精灯、铁架台…）、反应规则引擎、现象动画（变色、沉淀、气泡）、药品库 | ⏳ 下一步 |
 | **P5 教学能力** | 教材同步目录、步骤评分、实验报告导出、账号与云同步 | 规划中 |
 
 ## 7. 工程约定

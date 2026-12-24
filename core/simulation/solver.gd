@@ -79,6 +79,11 @@ func overlay_for(_node) -> Dictionary:
 	return {}
 
 
+## 运行时提示文案（通用层不区分学科，由求解器按自身语义给出）。
+func start_message() -> String:
+	return "开始模拟：每 %.2f s 采样一次" % sample_interval
+
+
 func _advance(dt: float) -> void:
 	time += dt
 	_step(dt)

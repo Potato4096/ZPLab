@@ -47,7 +47,7 @@ func _ready() -> void:
 	var canvas: LabCanvas = lab.get("canvas")
 	_check(canvas != null and canvas.get_nodes().size() == 3, "初始布局 3 件器材")
 	var cards := _count_type(lab, "ApparatusCard")
-	_check(cards == 6, "器材库卡片数=%d" % cards)
+	_check(cards == 8, "器材库卡片数=%d" % cards)
 
 	# 添加 → 撤销 → 重做
 	lab.call("_add_apparatus", "bulb", Vector2(10, 10), false)

@@ -13,7 +13,7 @@ func _ready() -> void:
 	ok = ok and physics != null and chemistry != null
 	if physics != null:
 		print("CORE physics apparatus=", physics.apparatus.size(), " experiments=", physics.experiments.size(), " available=", physics.is_available())
-		ok = ok and physics.apparatus.size() == 6 and physics.experiments.size() >= 3
+		ok = ok and physics.apparatus.size() == 8 and physics.experiments.size() >= 3
 		var def: Dictionary = physics.find_apparatus("inclined_plane")
 		ok = ok and not def.is_empty()
 		var props: Dictionary = physics.default_props(def)

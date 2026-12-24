@@ -4,6 +4,7 @@ extends Control
 class Holder:
 	var node: ApparatusNode
 	var created := false
+	var wire: Dictionary = {}
 
 const EXPERIMENT_DIR := "user://experiments"
 const EXPORT_DIR := "user://exports"
@@ -43,8 +44,10 @@ var _status_label: Label
 var _status_exp: Label
 var _snap_label: Label
 var _zoom_label: Label
+var _wires_label: Label
 var _count_label: Label
 var _grid_toggle: Button
+var _wire_tool_btn: Button
 
 
 func _ready() -> void:
@@ -92,7 +95,12 @@ func _apply_experiment() -> void:
 
 	history.clear()
 	var layout: Array = experiment.get("layout", [])
-	canvas.restore(layout)
+	var exp_wires: Array = experiment.get("wires", [])
+	if canvas.tool == "wire":
+		canvas.set_tool("select")
+		if _wire_tool_btn != null:
+			_wire_tool_btn.set_pressed_no_signal(false)
+	canvas.restore(layout, exp_wires)
 	_on_selection_changed(null)
 	_update_history_buttons()
 
@@ -287,6 +295,9 @@ func _build_canvas_host() -> Control:
 	canvas.zoom_changed.connect(_on_zoom_changed)
 	canvas.drag_finished.connect(_on_drag_finished)
 	canvas.apparatus_dropped.connect(_on_apparatus_dropped)
+	canvas.wire_requested.connect(_on_wire_requested)
+	canvas.wire_remove_requested.connect(_on_wire_remove_requested)
+	canvas.wires_changed.connect(func(_n: int) -> void: _refresh_wire_count())
 
 	# 画布左上浮动工具条
 	var bar := PanelContainer.new()
@@ -311,6 +322,13 @@ func _build_canvas_host() -> Control:
 			canvas.set_tool("pan")
 	)
 	row.add_child(pan_btn)
+	_wire_tool_btn = _tool_btn("wire", "连线工具：依次点击两个接线柱连线；右键点击导线可删除", false)
+	_wire_tool_btn.button_group = tool_group
+	_wire_tool_btn.toggled.connect(func(on: bool) -> void:
+		if on:
+			canvas.set_tool("wire")
+	)
+	row.add_child(_wire_tool_btn)
 
 	row.add_child(UiKit.divider(true))
 
@@ -410,6 +428,9 @@ func _build_statusbar() -> Control:
 	_zoom_label = UiKit.label("缩放 100%", "Caption")
 	row.add_child(_zoom_label)
 	row.add_child(UiKit.divider(true))
+	_wires_label = UiKit.label("导线 0", "Caption")
+	row.add_child(_wires_label)
+	row.add_child(UiKit.divider(true))
 	_count_label = UiKit.label("器材 0", "Caption")
 	row.add_child(_count_label)
 	return bar
@@ -455,6 +476,7 @@ func _refresh_status() -> void:
 	if module != null:
 		_status_exp.text = "%s · %s" % [module.name, str(experiment.get("title", ""))]
 	_zoom_label.text = "缩放 %d%%" % int(round(canvas.get_zoom() * 100.0))
+	_refresh_wire_count()
 
 
 func _update_history_buttons() -> void:
@@ -525,6 +547,46 @@ func _on_apparatus_card_clicked(def_id: String) -> void:
 
 func _on_apparatus_dropped(def_id: String, world_pos: Vector2) -> void:
 	_add_apparatus(def_id, world_pos, true)
+
+
+func _refresh_wire_count() -> void:
+	if _wires_label != null and canvas != null:
+		_wires_label.text = "导线 %d" % canvas.wire_count()
+
+
+func _on_wire_requested(from_node, from_terminal: String, to_node, to_terminal: String) -> void:
+	var a := from_node as ApparatusNode
+	var b := to_node as ApparatusNode
+	if a == null or b == null or not is_instance_valid(a) or not is_instance_valid(b):
+		return
+	if canvas.has_wire(a, from_terminal, b, to_terminal):
+		EventBus.toast("这两个接线柱已经连接")
+		return
+	var holder := Holder.new()
+	var redo := func() -> void:
+		holder.wire = canvas.add_wire(a, from_terminal, b, to_terminal)
+	var undo := func() -> void:
+		if not holder.wire.is_empty():
+			canvas.remove_wire(holder.wire)
+	history.record("连接导线", redo, undo)
+	_stop_sim(false)
+	_refresh_wire_count()
+	EventBus.toast("已连接导线：%s — %s" % [a.title, b.title])
+
+
+func _on_wire_remove_requested(wire: Dictionary) -> void:
+	if wire.is_empty():
+		return
+	var holder := Holder.new()
+	holder.wire = wire
+	var redo := func() -> void:
+		canvas.remove_wire(wire)
+	var undo := func() -> void:
+		canvas.insert_wire(wire)
+	history.record("删除导线", redo, undo)
+	_stop_sim(false)
+	_refresh_wire_count()
+	EventBus.toast("已删除导线")
 
 
 func _add_apparatus(def_id: String, world_pos: Vector2, toast: bool) -> void:
@@ -808,7 +870,7 @@ func _build_overview_panel() -> void:
 	for tip in [
 		"点击或拖拽左侧器材到画布中",
 		"单击画布中的器材，可在此调节参数",
-		"拖动器材可移动，开启吸附时自动对齐",
+		"电学实验：切换到「连线」工具，依次点击两个接线柱即可连线，右键点击导线可删除",
 		"Ctrl+Z 撤销，Ctrl+Y 重做，Delete 删除",
 	]:
 		var l := UiKit.label("· " + tip, "Caption")
@@ -918,7 +980,7 @@ func _build_records_panel() -> void:
 		e1.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		e1.add_theme_color_override("font_color", ZPPalette.TEXT_2)
 		empty.add_child(e1)
-		var e2 := UiKit.label("放置力学器材后点击「运行」即可采集", "Caption")
+		var e2 := UiKit.label("放置器材并点击「运行」后即可采集数据", "Caption")
 		e2.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		empty.add_child(e2)
 	else:
@@ -1027,6 +1089,8 @@ func _create_solver() -> LabSolver:
 	if s == null or not (s is LabSolver):
 		return null
 	solver = s as LabSolver
+	if solver.has_method("set_wires"):
+		solver.call("set_wires", canvas.get_live_wires())
 	solver.setup(module, experiment, canvas.get_nodes())
 	solver.readings_changed.connect(_on_readings_changed)
 	return solver
@@ -1053,7 +1117,7 @@ func _toggle_run() -> void:
 	_apply_overlay()
 	_refresh_status()
 	_refresh_records_soon()
-	EventBus.toast("开始模拟：每 %.2f s 采样一次" % solver.sample_interval)
+	EventBus.toast(solver.start_message())
 
 
 func _step_once() -> void:
@@ -1174,13 +1238,15 @@ func _reset_to_initial() -> void:
 	solver = null
 	_records_pending = false
 	var layout: Array = experiment.get("layout", [])
+	var exp_wires: Array = experiment.get("wires", [])
 	var snapshot: Array = canvas.serialize()
+	var snapshot_wires: Array = canvas.serialize_wires()
 	history.clear()
 	var redo := func() -> void:
-		canvas.restore(layout)
+		canvas.restore(layout, exp_wires)
 		_after_history()
 	var undo := func() -> void:
-		canvas.restore(snapshot)
+		canvas.restore(snapshot, snapshot_wires)
 		_after_history()
 	history.record("重置实验", redo, undo)
 	EventBus.toast("已恢复到初始布局")
@@ -1209,6 +1275,7 @@ func _save_experiment() -> void:
 		"title": title,
 		"saved_at": Time.get_datetime_string_from_system(false, true),
 		"apparatus": canvas.serialize(),
+		"wires": canvas.serialize_wires(),
 	}
 	var f := FileAccess.open(path, FileAccess.WRITE)
 	if f == null:
@@ -1293,16 +1360,18 @@ func _load_save(path: String) -> void:
 		return
 	var pd := parsed as Dictionary
 	var target: Array = pd.get("apparatus", [])
+	var target_wires: Array = pd.get("wires", [])
 	var snapshot: Array = canvas.serialize()
+	var snapshot_wires: Array = canvas.serialize_wires()
 	_running = false
 	solver = null
 	_records_pending = false
 	history.clear()
 	var redo := func() -> void:
-		canvas.restore(target)
+		canvas.restore(target, target_wires)
 		_after_history()
 	var undo := func() -> void:
-		canvas.restore(snapshot)
+		canvas.restore(snapshot, snapshot_wires)
 		_after_history()
 	history.record("打开存档", redo, undo)
 	Modal.close()
@@ -1340,4 +1409,7 @@ func _unhandled_key_input(event: InputEvent) -> void:
 	elif k.keycode == KEY_ESCAPE:
 		if canvas.get_selected() != null:
 			canvas.select_node(null)
+			get_viewport().set_input_as_handled()
+		elif canvas.tool == "wire":
+			canvas.cancel_pending_wire()
 			get_viewport().set_input_as_handled()

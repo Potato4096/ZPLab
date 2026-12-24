@@ -146,6 +146,10 @@ ICONS = {
         '<circle cx="9" cy="10" r="1.6"/>'
         '<path d="M4 17l5-5 4 4 3-3 4.5 4.5"/>'
     ),
+    "wire": (
+        '<circle cx="5" cy="17" r="2.2"/><circle cx="19" cy="7" r="2.2"/>'
+        '<path d="M6.6 15.4c3.2-1.2 3.4-6.8 6.4-6.8 2.6 0 2.6 4.4 4.6 4.4"/>'
+    ),
 }
 
 ICON_TPL = (
@@ -530,6 +534,34 @@ APPARATUS["balance"] = svg_art(
     '<linearGradient id="beam" x1="0" y1="0" x2="0" y2="1">'
     '<stop offset="0" stop-color="#F1F5F9"/><stop offset="1" stop-color="#94A3B8"/></linearGradient>',
 )
+
+
+def _meter_art(badge: str, letter: str) -> str:
+    return svg_art(
+        f"""
+  {SHADOW}
+  <rect x="26" y="16" width="108" height="100" rx="16" fill="url(#meterBody)" stroke="#64748B" stroke-width="2.8"/>
+  <rect x="34" y="24" width="92" height="62" rx="10" fill="#F8FAFC" stroke="#CBD5E1" stroke-width="2"/>
+  <path d="M46 72 A 36 36 0 0 1 114 72" fill="none" stroke="#94A3B8" stroke-width="3" stroke-linecap="round"/>
+  <path d="M56 62l4 3M80 50v5M104 62l-4 3" stroke="#64748B" stroke-width="2.4" stroke-linecap="round"/>
+  <path d="M80 78 L98 48" stroke="#DC2626" stroke-width="3.4" stroke-linecap="round"/>
+  <circle cx="80" cy="78" r="5" fill="#475569"/>
+  <rect x="62" y="90" width="36" height="20" rx="6" fill="{badge}"/>
+  <path d="{letter}" fill="none" stroke="#FFFFFF" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"/>
+  <circle cx="56" cy="122" r="8" fill="#1E293B" stroke="#475569" stroke-width="2"/>
+  <circle cx="56" cy="122" r="3" fill="#94A3B8"/>
+  <circle cx="104" cy="122" r="8" fill="#DC2626" stroke="#991B1B" stroke-width="2"/>
+  <circle cx="104" cy="122" r="3" fill="#FECACA"/>
+  <path d="M36 28v20" stroke="#FFFFFF" stroke-opacity="0.8" stroke-width="2.6" stroke-linecap="round"/>
+""",
+        '<linearGradient id="meterBody" x1="0" y1="0" x2="0" y2="1">'
+        '<stop offset="0" stop-color="#F1F5F9"/><stop offset="1" stop-color="#CBD5E1"/></linearGradient>',
+    )
+
+
+# 电流表：蓝色 A 徽标；电压表：紫色 V 徽标
+APPARATUS["ammeter"] = _meter_art("#2563EB", "M73 103l7-10 7 10M75.5 99.5h9")
+APPARATUS["voltmeter"] = _meter_art("#7C3AED", "M73 93l7 10 7-10")
 
 
 def gen_apparatus() -> None:

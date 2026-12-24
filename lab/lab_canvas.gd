@@ -7,6 +7,12 @@ signal apparatus_count_changed(count: int)
 signal zoom_changed(zoom: float)
 signal drag_finished(node, from_pos: Vector2, to_pos: Vector2)
 signal apparatus_dropped(def_id: String, world_pos: Vector2)
+signal wire_requested(from_node, from_terminal: String, to_node, to_terminal: String)
+signal wire_remove_requested(wire: Dictionary)
+signal wires_changed(count: int)
+
+const WIRE_COLOR := Color("#334155")
+const WIRE_SELECT_RADIUS := 10.0
 
 const MIN_ZOOM := 0.4
 const MAX_ZOOM := 2.2
@@ -16,9 +22,13 @@ const SNAP_STEP := 8.0
 
 var module: LabModule
 var world: Node2D
-var tool := "select" # select | pan
+var tool := "select" # select | pan | wire
 var grid_visible := true
 var snap_enabled := true
+
+var wires: Array = [] # [{from_node, from_terminal, to_node, to_terminal}]
+var _pending_terminal: Dictionary = {}
+var _wire_preview := Vector2.ZERO
 
 var _zoom := 1.0
 var _pan := Vector2.ZERO
@@ -90,6 +100,15 @@ func _handle_mouse_button(event: InputEventMouseButton) -> void:
 		return
 	if event.button_index == MOUSE_BUTTON_LEFT:
 		if event.pressed:
+			if tool == "wire":
+				if event.button_index == MOUSE_BUTTON_LEFT:
+					_handle_wire_click(p)
+				elif event.button_index == MOUSE_BUTTON_RIGHT:
+					var hit_wire := _wire_at_screen(p)
+					if not hit_wire.is_empty():
+						wire_remove_requested.emit(hit_wire)
+				accept_event()
+				return
 			if tool == "pan":
 				_panning = true
 				_pan_last = p
@@ -129,11 +148,17 @@ func _handle_mouse_motion(event: InputEventMouseMotion) -> void:
 		_update_transform()
 		queue_redraw()
 		return
+	if tool == "wire":
+		_wire_preview = screen_to_world(event.position)
+		if not _pending_terminal.is_empty():
+			queue_redraw()
+		return
 	if _dragging_node != null and is_instance_valid(_dragging_node):
 		var wp := screen_to_world(event.position)
 		var target := snap(wp - _drag_offset)
 		if target != _dragging_node.position:
 			_dragging_node.position = target
+			queue_redraw()
 			if not _drag_moved and target != _drag_start:
 				_drag_moved = true
 
@@ -202,7 +227,170 @@ func set_snap_enabled(v: bool) -> void:
 
 func set_tool(t: String) -> void:
 	tool = t
-	mouse_default_cursor_shape = Control.CURSOR_DRAG if t == "pan" else Control.CURSOR_ARROW
+	if t != "wire":
+		_cancel_pending_wire()
+	else:
+		_select(null)
+	mouse_default_cursor_shape = Control.CURSOR_DRAG if t == "pan" else (Control.CURSOR_CROSS if t == "wire" else Control.CURSOR_ARROW)
+	queue_redraw()
+
+
+# --------------------------------------------------------------------------
+# 端子连线（简化插槽模型）：点击一个接线柱，再点击另一个接线柱建立导线
+# --------------------------------------------------------------------------
+func _cancel_pending_wire() -> void:
+	if not _pending_terminal.is_empty():
+		var n = _pending_terminal.get("node")
+		if n != null and is_instance_valid(n):
+			n.set_terminal_highlight("")
+	_pending_terminal = {}
+	queue_redraw()
+
+
+func _handle_wire_click(p: Vector2) -> void:
+	var wp := screen_to_world(p)
+	var hit_node: ApparatusNode = null
+	var hit_term := ""
+	for n in get_nodes():
+		var t := n.hit_terminal(wp, 16.0 / maxf(_zoom, 0.01))
+		if t != "":
+			hit_node = n
+			hit_term = t
+			break
+	if hit_node == null:
+		_cancel_pending_wire()
+		return
+	if _pending_terminal.is_empty():
+		_pending_terminal = {"node": hit_node, "terminal": hit_term}
+		hit_node.set_terminal_highlight(hit_term)
+		queue_redraw()
+		return
+	var from_node = _pending_terminal.get("node")
+	var from_term := str(_pending_terminal.get("terminal", ""))
+	_cancel_pending_wire()
+	if from_node != null and is_instance_valid(from_node) and not (from_node == hit_node and from_term == hit_term):
+		wire_requested.emit(from_node, from_term, hit_node, hit_term)
+
+
+func _live_wire(w: Dictionary) -> bool:
+	var a = w.get("from_node")
+	var b = w.get("to_node")
+	if a == null or b == null or not is_instance_valid(a) or not is_instance_valid(b):
+		return false
+	return a.get_parent() == world and b.get_parent() == world
+
+
+func get_live_wires() -> Array:
+	var out: Array = []
+	for w in wires:
+		if _live_wire(w):
+			out.append(w)
+	return out
+
+
+func has_wire(from_node: ApparatusNode, from_terminal: String, to_node: ApparatusNode, to_terminal: String) -> bool:
+	for w in wires:
+		var same: bool = (w["from_node"] == from_node and w["from_terminal"] == from_terminal and w["to_node"] == to_node and w["to_terminal"] == to_terminal) \
+			or (w["from_node"] == to_node and w["from_terminal"] == to_terminal and w["to_node"] == from_node and w["to_terminal"] == from_terminal)
+		if same:
+			return true
+	return false
+
+
+func insert_wire(wire: Dictionary) -> bool:
+	if wire.is_empty():
+		return false
+	for w in wires:
+		if is_same(w, wire) or w == wire:
+			return false
+	wires.append(wire)
+	queue_redraw()
+	wires_changed.emit(get_live_wires().size())
+	return true
+
+
+func cancel_pending_wire() -> void:
+	_cancel_pending_wire()
+
+
+func add_wire(from_node: ApparatusNode, from_terminal: String, to_node: ApparatusNode, to_terminal: String) -> Dictionary:
+	if from_node == null or to_node == null or not is_instance_valid(from_node) or not is_instance_valid(to_node):
+		return {}
+	if from_node == to_node and from_terminal == to_terminal:
+		return {}
+	if has_wire(from_node, from_terminal, to_node, to_terminal):
+		return {}
+	var wire := {
+		"from_node": from_node, "from_terminal": from_terminal,
+		"to_node": to_node, "to_terminal": to_terminal,
+	}
+	wires.append(wire)
+	queue_redraw()
+	wires_changed.emit(get_live_wires().size())
+	return wire
+
+
+func remove_wire(wire: Dictionary) -> bool:
+	var idx := -1
+	for i in wires.size():
+		if is_same(wires[i], wire) or wires[i] == wire:
+			idx = i
+			break
+	if idx == -1:
+		return false
+	wires.remove_at(idx)
+	queue_redraw()
+	wires_changed.emit(get_live_wires().size())
+	return true
+
+
+func wire_count() -> int:
+	return get_live_wires().size()
+
+
+func clear_wires() -> void:
+	_cancel_pending_wire()
+	if wires.is_empty():
+		return
+	wires.clear()
+	queue_redraw()
+	wires_changed.emit(0)
+
+
+func serialize_wires() -> Array:
+	var nodes := get_nodes()
+	var out: Array = []
+	for w in get_live_wires():
+		var i := nodes.find(w["from_node"])
+		var j := nodes.find(w["to_node"])
+		if i < 0 or j < 0:
+			continue
+		out.append({
+			"from": i, "from_terminal": str(w["from_terminal"]),
+			"to": j, "to_terminal": str(w["to_terminal"]),
+		})
+	return out
+
+
+func _wire_at_screen(p: Vector2) -> Dictionary:
+	for i in range(wires.size() - 1, -1, -1):
+		var w: Dictionary = wires[i]
+		if not _live_wire(w):
+			continue
+		var a := world_to_screen(w["from_node"].terminal_world(str(w["from_terminal"])))
+		var b := world_to_screen(w["to_node"].terminal_world(str(w["to_terminal"])))
+		if _dist_point_segment(p, a, b) <= WIRE_SELECT_RADIUS:
+			return w
+	return {}
+
+
+func _dist_point_segment(p: Vector2, a: Vector2, b: Vector2) -> float:
+	var ab := b - a
+	var len2 := ab.length_squared()
+	if len2 < 0.0001:
+		return p.distance_to(a)
+	var t := clampf((p - a).dot(ab) / len2, 0.0, 1.0)
+	return p.distance_to(a + ab * t)
 
 
 # --------------------------------------------------------------------------
@@ -247,12 +435,17 @@ func attach_node(node: ApparatusNode) -> void:
 func detach_node(node: ApparatusNode) -> void:
 	if node == null or not is_instance_valid(node):
 		return
+	if not _pending_terminal.is_empty() and _pending_terminal.get("node") == node:
+		_cancel_pending_wire()
+	else:
+		node.set_terminal_highlight("")
 	if node.get_parent() == world:
 		world.remove_child(node)
 	if _selected == node:
 		_select(null)
 	queue_redraw()
 	apparatus_count_changed.emit(get_nodes().size())
+	wires_changed.emit(get_live_wires().size())
 
 
 func add_apparatus(def_id: String, pos: Vector2, props: Dictionary = {}) -> ApparatusNode:
@@ -328,17 +521,23 @@ func serialize() -> Array:
 
 func clear() -> void:
 	_select(null)
+	_cancel_pending_wire()
+	var had_wires := not wires.is_empty()
+	wires.clear()
 	for n in get_nodes():
 		world.remove_child(n)
 		n.queue_free()
 	queue_redraw()
 	apparatus_count_changed.emit(0)
+	if had_wires:
+		wires_changed.emit(0)
 
 
-func restore(snapshot: Array) -> void:
+func restore(snapshot: Array, wire_snapshot: Array = []) -> void:
 	clear()
 	if module == null:
 		return
+	var added: Array = []
 	for item in snapshot:
 		if not (item is Dictionary):
 			continue
@@ -350,9 +549,26 @@ func restore(snapshot: Array) -> void:
 			var pos_arr: Array = raw_pos
 			pos = Vector2(float(pos_arr[0]), float(pos_arr[1]))
 		var props: Dictionary = item.get("props", {})
-		add_apparatus(str(item.get("def", "")), pos, props)
+		var node := add_apparatus(str(item.get("def", "")), pos, props)
+		if node != null:
+			added.append(node)
+	for w in wire_snapshot:
+		if not (w is Dictionary):
+			continue
+		var wd := w as Dictionary
+		var i := int(wd.get("from", -1))
+		var j := int(wd.get("to", -1))
+		if i < 0 or j < 0 or i >= added.size() or j >= added.size():
+			continue
+		var a: ApparatusNode = added[i]
+		var b: ApparatusNode = added[j]
+		var ft := str(wd.get("from_terminal", ""))
+		var tt := str(wd.get("to_terminal", ""))
+		if a.terminal_has(ft) and b.terminal_has(tt):
+			add_wire(a, ft, b, tt)
 	_select(null)
 	apparatus_count_changed.emit(get_nodes().size())
+	wires_changed.emit(get_live_wires().size())
 
 
 # --------------------------------------------------------------------------
@@ -383,8 +599,31 @@ func _draw() -> void:
 	if grid_visible:
 		_draw_grid()
 
+	_draw_wires()
+
 	if world != null and get_nodes().is_empty() and not _is_dragging_type():
 		_draw_empty_state()
+
+
+func _draw_wires() -> void:
+	if world == null:
+		return
+	for w in get_live_wires():
+		var a: Vector2 = w["from_node"].terminal_world(str(w["from_terminal"]))
+		var b: Vector2 = w["to_node"].terminal_world(str(w["to_terminal"]))
+		var pa := world_to_screen(a)
+		var pb := world_to_screen(b)
+		draw_line(pa + Vector2(0, 2.0), pb + Vector2(0, 2.0), Color(0.06, 0.1, 0.17, 0.14), 5.6, true)
+		draw_line(pa, pb, WIRE_COLOR, 3.2, true)
+		draw_line(pa - Vector2(0, 0.8), pb - Vector2(0, 0.8), Color(1, 1, 1, 0.22), 1.0, true)
+	if not _pending_terminal.is_empty():
+		var pn = _pending_terminal.get("node")
+		if pn != null and is_instance_valid(pn):
+			var from_s := world_to_screen(pn.terminal_world(str(_pending_terminal.get("terminal", ""))))
+			var to_s := world_to_screen(_wire_preview)
+			draw_dashed_line(from_s, to_s, ZPPalette.AMBER, 2.4, 7.0, true)
+			draw_circle(to_s, 4.0, ZPPalette.AMBER_SOFT)
+			draw_arc(to_s, 4.0, 0.0, TAU, 16, ZPPalette.AMBER_DARK, 1.8, true)
 
 
 func _is_dragging_type() -> bool:
