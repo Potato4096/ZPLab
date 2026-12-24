@@ -9,9 +9,10 @@
 | 类别 | 路径 | 数量 | 说明 |
 | --- | --- | --- | --- |
 | 品牌 | `assets/brand/` | 2 | `logo.svg`（128×128 墨蓝琥珀烧瓶徽标）、`hero.svg`（1040×600 主页横幅插画） |
-| 图标 | `assets/icons/` | 47 | 45 个 24 网格线性图标（白描边 2px，含 v0.3.0 `wire.svg` 波浪导线、v0.5.0 `optics.svg` 凸透镜与光线、v0.7.0 `heat.svg` 火焰热学）+ `slider_grabber*.svg` 滑块手柄 |
+| 图标 | `assets/icons/` | 48 | 46 个 24 网格线性图标（白描边 2px，含 v0.3.0 `wire.svg` 波浪导线、v0.5.0 `optics.svg` 凸透镜与光线、v0.7.0 `heat.svg` 火焰热学、v0.10.0 `wave.svg` 声音波形）+ `slider_grabber*.svg` 滑块手柄 |
 | 物理器材 | `assets/apparatus/` | 8 | `inclined_plane` 斜面、`cart` 小车、`spring_scale` 弹簧测力计、`battery` 电池组、`bulb` 小灯泡、`switch` 开关；v0.3.0 新增 `ammeter` 电流表（蓝色 A 徽标 + 黑 − / 红 + 接线柱）、`voltmeter` 电压表（紫色 V 徽标 + 黑 − / 红 + 接线柱） |
 | 光学器材 | `assets/apparatus/` | 4 | v0.5.0 新增：`light_source` 光源（发光箭头物体，底边对齐器材中心）、`convex_lens` 凸透镜（玻璃渐变 + 镜圈 + 支架）、`screen` 光屏（白色屏面 + 底座）、`optical_bench` 光具座（宽幅 160×32 / 640×128 输出，刻度 1 小格 = 1 cm，每 5 cm 琥珀色圆点） |
+| 声学器材 | `assets/apparatus/` | 4 | v0.10.0 新增：`tuning_fork` 音叉（钢制 U 形叉 + 木质底座 + 振动弧线）、`oscilloscope` 示波器（深色荧光屏 + 网格 + 旋钮与指示灯，屏幕区域用于 `wave` 叠加绘制）、`bell_jar` 真空罩（玻璃罩 + 底座 + 内置闹钟）、`air_pump` 抽气机（泵体 + 压力表 + 导气管） |
 | 化学器材 | `assets/apparatus/` | 5 | `beaker` 烧杯、`test_tube` 试管、`alcohol_lamp` 酒精灯、`iron_stand` 铁架台、`thermometer` 温度计（v0.4.0 起烧杯 / 试管 / 酒精灯为空器材底图，不预置液体与火焰，由 `ApparatusNode.ChemLayer` 按容器状态自绘） |
 | 热学器材 | `assets/apparatus/` | 1 | v0.7.0 新增 `heater` 电加热器（浸入式加热棒：钢制手柄 + 指示灯 + 发热管橙色线圈）；烧杯（水）/ 烧杯（煤油）/ 试管（海波）复用空底图 `beaker` / `test_tube`，温度计 / 酒精灯 / 铁架台复用既有插画，液面 / 固态 / 气泡 / 火焰由 `ThermalSolver` 状态驱动 `ChemLayer` 自绘 |
 | 通用器材 | `assets/apparatus/` | 1 | `balance` 托盘天平（化学 / 通用） |
@@ -41,3 +42,4 @@
 
 - v0.8.0（2026-12-24）：报告 2.0 未引入新的外部素材或字体，全部沿用自绘 SVG 与系统字体栈。
 - v0.9.0（2026-12-24）：教材同步目录视图复用现有模块图标（atom / flask / optics / heat）与自绘图标（clock / chevron_right），未新增素材。
+- v0.10.0（2026-12-24）：声学板块自绘新增 1 个图标 `assets/icons/wave.svg`（46 个线性图标 + 2 个滑块手柄 = 48）与 4 件器材插画 `tuning_fork / oscilloscope / bell_jar / air_pump.svg`（共 23 件器材），均由 `tools/gen_svg_assets.py` 生成并 `--import`；示波器波形由 `ChemLayer._draw_wave` 运行时矢量自绘，无新增位图或字体。

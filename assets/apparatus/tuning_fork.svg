@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="320" height="320" viewBox="0 0 160 160">
+  <defs><linearGradient id="tfBase" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#D9A066"/><stop offset="1" stop-color="#A9713B"/></linearGradient></defs>
+
+  <ellipse cx="80" cy="146" rx="40" ry="5" fill="#0F1B2D" fill-opacity="0.10"/>
+  <path d="M63 38V92c0 12 7 20 17 20s17-8 17-20V38" fill="none" stroke="#64748B" stroke-width="19" stroke-linecap="round"/>
+  <path d="M63 38V92c0 12 7 20 17 20s17-8 17-20V38" fill="none" stroke="#CBD5E1" stroke-width="14" stroke-linecap="round"/>
+  <path d="M59 40V90" stroke="#FFFFFF" stroke-opacity="0.6" stroke-width="2.6" stroke-linecap="round"/>
+  <path d="M101 40V90" stroke="#FFFFFF" stroke-opacity="0.35" stroke-width="2.2" stroke-linecap="round"/>
+  <rect x="72" y="110" width="16" height="22" rx="6" fill="#94A3B8" stroke="#475569" stroke-width="2.2"/>
+  <rect x="60" y="130" width="40" height="12" rx="4" fill="url(#tfBase)" stroke="#7C4A1E" stroke-width="2"/>
+  <path d="M64 133h32" stroke="#FFFFFF" stroke-opacity="0.35" stroke-width="2" stroke-linecap="round"/>
+  <path d="M47 20c-5 7-5 13 0 20M113 20c5 7 5 13 0 20" fill="none" stroke="#0891B2" stroke-opacity="0.55" stroke-width="2.4" stroke-linecap="round"/>
+
+</svg>

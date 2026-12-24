@@ -62,6 +62,12 @@ func RunIt() -> void:
 			Router.navigate("lab", {"module": "thermal", "experiment": "melt_hypo"})
 		"lab_thermal_compare":
 			Router.navigate("lab", {"module": "thermal", "experiment": "compare_heat"})
+		"lab_acoustics":
+			Router.navigate("lab", {"module": "acoustics", "experiment": "pitch_loudness"})
+		"lab_acoustics_vacuum":
+			Router.navigate("lab", {"module": "acoustics", "experiment": "sound_needs_medium"})
+		"lab_acoustics_records":
+			Router.navigate("lab", {"module": "acoustics", "experiment": "pitch_loudness"})
 		_:
 			Router.navigate("home")
 	await _frames(4)
@@ -283,6 +289,51 @@ func RunIt() -> void:
 				tp.call("_toggle_run")
 				tp.set("_right_tab", "records")
 				tp.call("_refresh_panel")
+				await _frames(15)
+	if shot.begins_with("lab_acoustics") and host != null and host.get_child_count() > 0:
+		var ap: Node = host.get_child(0)
+		var ac: LabCanvas = ap.get("canvas")
+		if ac != null:
+			var afork: ApparatusNode = null
+			var abell: ApparatusNode = null
+			var apump: ApparatusNode = null
+			for n in ac.get_nodes():
+				if n.def_id == "tuning_fork":
+					afork = n
+				elif n.def_id == "bell_jar":
+					abell = n
+				elif n.def_id == "air_pump":
+					apump = n
+			if shot == "lab_acoustics_vacuum":
+				ap.call("_toggle_run")
+				await get_tree().create_timer(0.6).timeout
+				if apump != null:
+					ap.call("_apply_prop", apump, "running", true)
+				await get_tree().create_timer(4.05).timeout
+				if abell != null:
+					ac.select_node(abell)
+				await _frames(15)
+			elif shot == "lab_acoustics_records":
+				if afork != null:
+					ap.call("_apply_prop", afork, "striking", true)
+				ap.call("_toggle_run")
+				await get_tree().create_timer(0.8).timeout
+				if afork != null:
+					ap.call("_apply_prop", afork, "freq", 660.0)
+				await get_tree().create_timer(0.8).timeout
+				if afork != null:
+					ap.call("_apply_prop", afork, "amp", 90.0)
+				await get_tree().create_timer(0.8).timeout
+				ap.set("_right_tab", "records")
+				ap.call("_refresh_panel")
+				await _frames(15)
+			else:
+				if afork != null:
+					ap.call("_apply_prop", afork, "striking", true)
+				ap.call("_toggle_run")
+				await get_tree().create_timer(1.0).timeout
+				if afork != null:
+					ac.select_node(afork)
 				await _frames(15)
 	if shot == "library_textbook" and host != null and host.get_child_count() > 0:
 		var libp: Node = host.get_child(0)

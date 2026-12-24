@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="320" height="320" viewBox="0 0 160 160">
+  <defs><linearGradient id="pumpBody" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#94A3B8"/><stop offset="1" stop-color="#475569"/></linearGradient></defs>
+
+  <ellipse cx="80" cy="140" rx="50" ry="6" fill="#0F1B2D" fill-opacity="0.10"/>
+  <path d="M30 76C16 62 16 44 28 32" fill="none" stroke="#334155" stroke-width="7" stroke-linecap="round"/>
+  <path d="M30 76C16 62 16 44 28 32" fill="none" stroke="#64748B" stroke-width="3" stroke-linecap="round"/>
+  <rect x="26" y="30" width="12" height="8" rx="3" fill="#475569"/>
+  <path d="M54 68V50h44v18" fill="none" stroke="#475569" stroke-width="6" stroke-linecap="round"/>
+  <rect x="22" y="64" width="116" height="56" rx="12" fill="url(#pumpBody)" stroke="#334155" stroke-width="2.6"/>
+  <path d="M32 70h70" stroke="#FFFFFF" stroke-opacity="0.4" stroke-width="2.4" stroke-linecap="round"/>
+  <path d="M32 98h22M32 106h22M32 114h16" stroke="#334155" stroke-opacity="0.45" stroke-width="2.4" stroke-linecap="round"/>
+  <circle cx="96" cy="92" r="15" fill="#FFFFFF" stroke="#334155" stroke-width="2.4"/>
+  <path d="M96 92l8-8" stroke="#DC2626" stroke-width="2.6" stroke-linecap="round"/>
+  <circle cx="96" cy="92" r="2.6" fill="#334155"/>
+  <circle cx="122" cy="114" r="4.4" fill="#F59E0B" stroke="#B45309" stroke-width="1.6"/>
+  <rect x="32" y="118" width="18" height="6" rx="3" fill="#1E293B"/>
+  <rect x="110" y="118" width="18" height="6" rx="3" fill="#1E293B"/>
+
+</svg>

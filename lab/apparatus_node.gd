@@ -16,6 +16,9 @@ class ChemLayer extends Node2D:
 		var marks: Array = overlay.get("optics_marks", [])
 		for m in marks:
 			_draw_optics_mark(m)
+		var wave: Dictionary = overlay.get("wave", {})
+		if not wave.is_empty():
+			_draw_wave(wave)
 		var chem: Dictionary = overlay.get("chem", {})
 		if chem.is_empty():
 			return
@@ -112,6 +115,36 @@ class ChemLayer extends Node2D:
 			var ly := tip.y + (4.0 if h >= 0.0 else 11.0)
 			draw_string_outline(font2, Vector2(lx, ly), label2, HORIZONTAL_ALIGNMENT_LEFT, -1, 11, 3, Color(1, 1, 1, 0.92))
 			draw_string(font2, Vector2(lx, ly), label2, HORIZONTAL_ALIGNMENT_LEFT, -1, 11, col)
+
+	## 声学示波器波形：在屏幕区域绘制正弦曲线（波形的疏密 = 频率，高低 = 振幅）。
+	## 屏幕区域对齐 oscilloscope.svg 的 160 网格（x 28–132，中心 y 59，半高 21）。
+	func _draw_wave(w: Dictionary) -> void:
+		var u: float = minf(box.x, box.y) / 160.0
+		if u <= 0.0:
+			return
+		var active := bool(w.get("active", false))
+		var amp := clampf(float(w.get("amp", 0.0)), 0.0, 1.0)
+		var freq := float(w.get("freq", 440.0))
+		var color: Color = w.get("color", Color("#34D399"))
+		var cycles := clampf(freq * 0.01, 1.0, 12.0)
+		var x0 := (28.0 - 80.0) * u
+		var x1 := (132.0 - 80.0) * u
+		var cy := (59.0 - 80.0) * u
+		var hh := 21.0 * u
+		var pts := PackedVector2Array()
+		var n := 72
+		for i in n + 1:
+			var t := float(i) / float(n)
+			var x := lerpf(x0, x1, t)
+			var y := cy
+			if active and amp > 0.001:
+				y = cy - sin(cycles * t * TAU + phase * TAU * 2.0) * hh * amp
+			pts.append(Vector2(x, y))
+		if active and amp > 0.001:
+			draw_polyline(pts, Color(color.r, color.g, color.b, 0.22), 6.0, true)
+			draw_polyline(pts, Color(color.r, color.g, color.b, 0.95), 2.4, true)
+		else:
+			draw_polyline(pts, Color(0.42, 0.75, 0.6, 0.62), 1.8, true)
 
 	func _draw_vessel(u: float, x0: float, x1: float, top_v: float, bot_v: float, rad_v: float, chem: Dictionary) -> void:
 		var l := x0 * u
@@ -396,7 +429,7 @@ func _sync_fx() -> void:
 func _process(delta: float) -> void:
 	if solver_overlay.is_empty():
 		return
-	if solver_overlay.has("chem"):
+	if solver_overlay.has("chem") or solver_overlay.has("wave"):
 		_fx_phase += delta
 		_apply_fx_phase()
 

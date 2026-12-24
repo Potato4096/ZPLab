@@ -12,7 +12,14 @@ func _ready() -> void:
 	var chemistry: LabModule = AppState.get_module("chemistry")
 	var optics: LabModule = AppState.get_module("optics")
 	var thermal: LabModule = AppState.get_module("thermal")
-	ok = ok and physics != null and chemistry != null and optics != null and thermal != null and mods.size() == 4
+	var acoustics: LabModule = AppState.get_module("acoustics")
+	ok = ok and physics != null and chemistry != null and optics != null and thermal != null and acoustics != null and mods.size() == 5
+	if acoustics != null:
+		print("CORE acoustics apparatus=", acoustics.apparatus.size(), " experiments=", acoustics.experiments.size(), " accent=", acoustics.accent.to_html(false), " available=", acoustics.is_available())
+		ok = ok and acoustics.is_available() and acoustics.apparatus.size() == 4 and acoustics.experiments.size() >= 3
+		ok = ok and acoustics.default_props(acoustics.find_apparatus("bell_jar")).has("air")
+		ok = ok and acoustics.find_experiment("sound_needs_medium").get("title", "") == "探究声音的传播需要介质"
+		ok = ok and ResourceLoader.exists(acoustics.icon) and ResourceLoader.exists("res://assets/apparatus/oscilloscope.svg")
 	if thermal != null:
 		print("CORE thermal apparatus=", thermal.apparatus.size(), " experiments=", thermal.experiments.size(), " accent=", thermal.accent.to_html(false), " available=", thermal.is_available())
 		ok = ok and thermal.is_available() and thermal.apparatus.size() == 7 and thermal.experiments.size() >= 4

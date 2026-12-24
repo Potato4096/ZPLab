@@ -154,6 +154,7 @@ ICONS = {
         '<ellipse cx="12" cy="12" rx="3.1" ry="8.6"/>'
         '<path d="M2 7.5h6.9M15.1 7.5L20 12M2 16.5h6.9M15.1 16.5L20 12"/>'
     ),
+    "wave": '<path d="M2 12h2.2l2.3-7 3 14 3-11 2.2 7 1.4-3H22"/>',
     "heat": (
         '<path d="M12 3c.8 3 3.4 4.4 4.7 6.8.9-1 .9-2.2.7-3.2 1.9 1.9 2.9 4.1 2.9 6.4'
         'A8.3 8.3 0 0 1 12 21.3a8.3 8.3 0 0 1-8.3-8.3c0-3.3 2-5.9 4.6-8-.1 1.9.5 3.2 1.5 4.1'
@@ -671,6 +672,97 @@ APPARATUS["heater"] = svg_art(
     '<linearGradient id="htTube" x1="0" y1="0" x2="1" y2="0">'
     '<stop offset="0" stop-color="#E2E8F0"/><stop offset="0.5" stop-color="#CBD5E1"/>'
     '<stop offset="1" stop-color="#64748B"/></linearGradient>',
+)
+
+
+# --------------------------------------------------------------------------
+# 声学器材（v0.10.0）：音叉（柱形共鸣箱）、示波器（波形屏幕）、真空罩（内置闹钟）、抽气机
+# --------------------------------------------------------------------------
+APPARATUS["tuning_fork"] = svg_art(
+    """
+  <ellipse cx="80" cy="146" rx="40" ry="5" fill="#0F1B2D" fill-opacity="0.10"/>
+  <path d="M63 38V92c0 12 7 20 17 20s17-8 17-20V38" fill="none" stroke="#64748B" stroke-width="19" stroke-linecap="round"/>
+  <path d="M63 38V92c0 12 7 20 17 20s17-8 17-20V38" fill="none" stroke="#CBD5E1" stroke-width="14" stroke-linecap="round"/>
+  <path d="M59 40V90" stroke="#FFFFFF" stroke-opacity="0.6" stroke-width="2.6" stroke-linecap="round"/>
+  <path d="M101 40V90" stroke="#FFFFFF" stroke-opacity="0.35" stroke-width="2.2" stroke-linecap="round"/>
+  <rect x="72" y="110" width="16" height="22" rx="6" fill="#94A3B8" stroke="#475569" stroke-width="2.2"/>
+  <rect x="60" y="130" width="40" height="12" rx="4" fill="url(#tfBase)" stroke="#7C4A1E" stroke-width="2"/>
+  <path d="M64 133h32" stroke="#FFFFFF" stroke-opacity="0.35" stroke-width="2" stroke-linecap="round"/>
+  <path d="M47 20c-5 7-5 13 0 20M113 20c5 7 5 13 0 20" fill="none" stroke="#0891B2" stroke-opacity="0.55" stroke-width="2.4" stroke-linecap="round"/>
+""",
+    '<linearGradient id="tfBase" x1="0" y1="0" x2="0" y2="1">'
+    '<stop offset="0" stop-color="#D9A066"/><stop offset="1" stop-color="#A9713B"/></linearGradient>',
+)
+
+APPARATUS["oscilloscope"] = svg_art(
+    """
+  <ellipse cx="80" cy="146" rx="54" ry="6" fill="#0F1B2D" fill-opacity="0.10"/>
+  <rect x="12" y="14" width="136" height="126" rx="16" fill="url(#oscBody)" stroke="#334155" stroke-width="2.8"/>
+  <path d="M24 20h112" stroke="#FFFFFF" stroke-opacity="0.55" stroke-width="2.4" stroke-linecap="round"/>
+  <rect x="24" y="26" width="112" height="66" rx="8" fill="#0B1B2B" stroke="#1E293B" stroke-width="2.6"/>
+  <path d="M38 28v62M52 28v62M66 28v62M80 28v62M94 28v62M108 28v62M122 28v62"
+        stroke="#1E3A5F" stroke-width="0.8" stroke-opacity="0.9"/>
+  <path d="M26 37h108M26 48h108M26 59h108M26 70h108M26 81h108"
+        stroke="#1E3A5F" stroke-width="0.8" stroke-opacity="0.9"/>
+  <path d="M26 59h108" stroke="#3B82F6" stroke-opacity="0.45" stroke-width="1"/>
+  <circle cx="42" cy="113" r="9.5" fill="url(#oscKnob)" stroke="#334155" stroke-width="2.2"/>
+  <path d="M42 113l4-5" stroke="#F59E0B" stroke-width="2.4" stroke-linecap="round"/>
+  <circle cx="72" cy="113" r="9.5" fill="url(#oscKnob)" stroke="#334155" stroke-width="2.2"/>
+  <path d="M72 113l-4-5" stroke="#F59E0B" stroke-width="2.4" stroke-linecap="round"/>
+  <circle cx="102" cy="108" r="4.2" fill="#22C55E" stroke="#15803D" stroke-width="1.6"/>
+  <rect x="94" y="116" width="32" height="6" rx="3" fill="#64748B"/>
+""",
+    '<linearGradient id="oscBody" x1="0" y1="0" x2="0" y2="1">'
+    '<stop offset="0" stop-color="#F1F5F9"/><stop offset="1" stop-color="#94A3B8"/></linearGradient>'
+    '<linearGradient id="oscKnob" x1="0" y1="0" x2="0" y2="1">'
+    '<stop offset="0" stop-color="#64748B"/><stop offset="1" stop-color="#1E293B"/></linearGradient>',
+)
+
+APPARATUS["bell_jar"] = svg_art(
+    """
+  <ellipse cx="80" cy="146" rx="58" ry="6" fill="#0F1B2D" fill-opacity="0.10"/>
+  <circle cx="80" cy="20" r="7" fill="#CBD5E1" stroke="#475569" stroke-width="2.2"/>
+  <path d="M80 27v10" stroke="#64748B" stroke-width="4" stroke-linecap="round"/>
+  <path d="M42 76v-8" stroke="#475569" stroke-width="3.4" stroke-linecap="round"/>
+  <path d="M118 76v-8" stroke="#475569" stroke-width="3.4" stroke-linecap="round"/>
+  <circle cx="65" cy="62" r="8" fill="#F59E0B" stroke="#B45309" stroke-width="2"/>
+  <circle cx="95" cy="62" r="8" fill="#F59E0B" stroke="#B45309" stroke-width="2"/>
+  <circle cx="80" cy="92" r="25" fill="#FDE68A" stroke="#B45309" stroke-width="2.6"/>
+  <circle cx="80" cy="92" r="19" fill="#FFFBEB" stroke="#F59E0B" stroke-width="1.8"/>
+  <path d="M80 92V79M80 92l9 5" stroke="#78350F" stroke-width="2.6" stroke-linecap="round"/>
+  <circle cx="80" cy="92" r="2.4" fill="#78350F"/>
+  <rect x="44" y="116" width="72" height="12" rx="4" fill="#94A3B8" stroke="#475569" stroke-width="2"/>
+  <path d="M36 130C36 68 52 34 80 34s44 34 44 96z" fill="url(#jarGlass)" stroke="#64748B" stroke-width="2.8" stroke-linejoin="round"/>
+  <path d="M48 118C46 78 56 48 72 40" fill="none" stroke="#FFFFFF" stroke-opacity="0.75" stroke-width="3.2" stroke-linecap="round"/>
+  <rect x="26" y="128" width="108" height="15" rx="5" fill="url(#jarBase)" stroke="#334155" stroke-width="2.4"/>
+  <path d="M34 132h92" stroke="#FFFFFF" stroke-opacity="0.3" stroke-width="2" stroke-linecap="round"/>
+""",
+    '<linearGradient id="jarGlass" x1="0" y1="0" x2="1" y2="1">'
+    '<stop offset="0" stop-color="#E0F2FE" stop-opacity="0.55"/><stop offset="0.5" stop-color="#BAE6FD" stop-opacity="0.25"/>'
+    '<stop offset="1" stop-color="#7DD3FC" stop-opacity="0.4"/></linearGradient>'
+    '<linearGradient id="jarBase" x1="0" y1="0" x2="0" y2="1">'
+    '<stop offset="0" stop-color="#64748B"/><stop offset="1" stop-color="#334155"/></linearGradient>',
+)
+
+APPARATUS["air_pump"] = svg_art(
+    """
+  <ellipse cx="80" cy="140" rx="50" ry="6" fill="#0F1B2D" fill-opacity="0.10"/>
+  <path d="M30 76C16 62 16 44 28 32" fill="none" stroke="#334155" stroke-width="7" stroke-linecap="round"/>
+  <path d="M30 76C16 62 16 44 28 32" fill="none" stroke="#64748B" stroke-width="3" stroke-linecap="round"/>
+  <rect x="26" y="30" width="12" height="8" rx="3" fill="#475569"/>
+  <path d="M54 68V50h44v18" fill="none" stroke="#475569" stroke-width="6" stroke-linecap="round"/>
+  <rect x="22" y="64" width="116" height="56" rx="12" fill="url(#pumpBody)" stroke="#334155" stroke-width="2.6"/>
+  <path d="M32 70h70" stroke="#FFFFFF" stroke-opacity="0.4" stroke-width="2.4" stroke-linecap="round"/>
+  <path d="M32 98h22M32 106h22M32 114h16" stroke="#334155" stroke-opacity="0.45" stroke-width="2.4" stroke-linecap="round"/>
+  <circle cx="96" cy="92" r="15" fill="#FFFFFF" stroke="#334155" stroke-width="2.4"/>
+  <path d="M96 92l8-8" stroke="#DC2626" stroke-width="2.6" stroke-linecap="round"/>
+  <circle cx="96" cy="92" r="2.6" fill="#334155"/>
+  <circle cx="122" cy="114" r="4.4" fill="#F59E0B" stroke="#B45309" stroke-width="1.6"/>
+  <rect x="32" y="118" width="18" height="6" rx="3" fill="#1E293B"/>
+  <rect x="110" y="118" width="18" height="6" rx="3" fill="#1E293B"/>
+""",
+    '<linearGradient id="pumpBody" x1="0" y1="0" x2="0" y2="1">'
+    '<stop offset="0" stop-color="#94A3B8"/><stop offset="1" stop-color="#475569"/></linearGradient>',
 )
 
 

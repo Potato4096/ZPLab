@@ -1,0 +1,20 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="320" height="320" viewBox="0 0 160 160">
+  <defs><linearGradient id="oscBody" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#F1F5F9"/><stop offset="1" stop-color="#94A3B8"/></linearGradient><linearGradient id="oscKnob" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#64748B"/><stop offset="1" stop-color="#1E293B"/></linearGradient></defs>
+
+  <ellipse cx="80" cy="146" rx="54" ry="6" fill="#0F1B2D" fill-opacity="0.10"/>
+  <rect x="12" y="14" width="136" height="126" rx="16" fill="url(#oscBody)" stroke="#334155" stroke-width="2.8"/>
+  <path d="M24 20h112" stroke="#FFFFFF" stroke-opacity="0.55" stroke-width="2.4" stroke-linecap="round"/>
+  <rect x="24" y="26" width="112" height="66" rx="8" fill="#0B1B2B" stroke="#1E293B" stroke-width="2.6"/>
+  <path d="M38 28v62M52 28v62M66 28v62M80 28v62M94 28v62M108 28v62M122 28v62"
+        stroke="#1E3A5F" stroke-width="0.8" stroke-opacity="0.9"/>
+  <path d="M26 37h108M26 48h108M26 59h108M26 70h108M26 81h108"
+        stroke="#1E3A5F" stroke-width="0.8" stroke-opacity="0.9"/>
+  <path d="M26 59h108" stroke="#3B82F6" stroke-opacity="0.45" stroke-width="1"/>
+  <circle cx="42" cy="113" r="9.5" fill="url(#oscKnob)" stroke="#334155" stroke-width="2.2"/>
+  <path d="M42 113l4-5" stroke="#F59E0B" stroke-width="2.4" stroke-linecap="round"/>
+  <circle cx="72" cy="113" r="9.5" fill="url(#oscKnob)" stroke="#334155" stroke-width="2.2"/>
+  <path d="M72 113l-4-5" stroke="#F59E0B" stroke-width="2.4" stroke-linecap="round"/>
+  <circle cx="102" cy="108" r="4.2" fill="#22C55E" stroke="#15803D" stroke-width="1.6"/>
+  <rect x="94" y="116" width="32" height="6" rx="3" fill="#64748B"/>
+
+</svg>

@@ -44,7 +44,7 @@ func _ready() -> void:
 	var rows := _count_type(lib, "TextbookRow")
 	_check(str(lib.get("_view")) == "textbook" and rows == lib_cards, "教材目录视图实验行数=%d 与卡片一致" % rows)
 	_check(tb != null and tb.visible and not (lib.get("_grid") as Control).visible, "教材目录视图隐藏卡片网格并显示分组列表")
-	_check(tb != null and tb.get_child_count() == 4, "教材目录按 4 个板块分组（实际 %d）" % (tb.get_child_count() if tb != null else -1))
+	_check(tb != null and tb.get_child_count() == 5, "教材目录按 5 个板块分组（实际 %d）" % (tb.get_child_count() if tb != null else -1))
 	var phys_ch := _find_label_text(tb, "力学 · 入门") >= 0 and _find_label_text(tb, "力学 · 弹力与胡克定律") >= 0
 	var order_ok := phys_ch and _find_label_text(tb, "力学 · 入门") < _find_label_text(tb, "力学 · 弹力与胡克定律")
 	_check(order_ok, "教材目录按章序排列（力学入门在弹力之前）")
