@@ -124,6 +124,8 @@ func _apply_experiment() -> void:
 	canvas.restore(layout, exp_wires)
 	_on_selection_changed(null)
 	_update_history_buttons()
+	if _supports_content_preview():
+		_preview_overlay()
 
 
 # --------------------------------------------------------------------------
@@ -718,6 +720,8 @@ func _add_apparatus(def_id: String, world_pos: Vector2, toast: bool) -> void:
 		if holder.node != null and holder.node.get_parent() == canvas.world:
 			canvas.detach_node(holder.node)
 	history.record("添加 %s" % str(def.get("name", "器材")), redo, undo)
+	if not _running and _supports_content_preview():
+		_preview_overlay()
 	if toast:
 		EventBus.toast("已添加 %s" % str(def.get("name", "器材")))
 
@@ -764,6 +768,8 @@ func _delete_selected() -> void:
 		canvas.raise_node(node)
 		canvas.select_node(node)
 	history.record("删除 %s" % node.title, redo, undo)
+	if not _running and _supports_content_preview():
+		_preview_overlay()
 	EventBus.toast("已删除 %s" % node.title)
 
 
@@ -787,6 +793,8 @@ func _duplicate_selected() -> void:
 		if holder.node != null and holder.node.get_parent() == canvas.world:
 			canvas.detach_node(holder.node)
 	history.record("复制 %s" % src.title, redo, undo)
+	if not _running and _supports_content_preview():
+		_preview_overlay()
 	EventBus.toast("已复制 %s" % src.title)
 
 
@@ -1044,6 +1052,7 @@ func _build_overview_panel() -> void:
 		"单击画布中的器材，可在此调节参数",
 		"电学实验：切换到「连线」工具，依次点击两个接线柱即可连线，右键点击导线可删除",
 		"化学实验：选中烧杯或试管后，切到左侧「药品」页签点击药品加入容器",
+		"热学实验：点燃酒精灯，或把电加热器放在容器附近即可加热；调节功率 / 质量可改变升温快慢",
 		"运行中也可拖动器材或调节参数，光路 / 现象叠加会实时跟随",
 		"Ctrl+Z 撤销，Ctrl+Y 重做，Delete 删除",
 	]:
@@ -1450,7 +1459,8 @@ func _build_records_panel() -> void:
 					var chart: Control = chart_script.new()
 					_panel_body.add_child(chart)
 					chart.call("setup", str(series.get("title", "图像")), str(series.get("unit", "")), pts, series.get("color", ZPPalette.PHYSICS),
-						str(series.get("x_label", "t")), str(series.get("x_unit", "s")), str(series.get("y_label", "v")))
+						str(series.get("x_label", "t")), str(series.get("x_unit", "s")), str(series.get("y_label", "v")),
+						series.get("more", []), series.get("legend", []))
 
 	var header := PanelContainer.new()
 	header.add_theme_stylebox_override("panel", ZpTheme.box(ZPPalette.PANEL_SOFT, 8, 10, 6))

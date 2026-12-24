@@ -54,6 +54,12 @@ func RunIt() -> void:
 			Router.navigate("lab", {"module": "optics", "experiment": "convex_lens_imaging"})
 		"lab_steps_chem":
 			Router.navigate("lab", {"module": "chemistry", "experiment": "ca_co3_hcl"})
+		"lab_thermal":
+			Router.navigate("lab", {"module": "thermal", "experiment": "boil_water"})
+		"lab_thermal_melt":
+			Router.navigate("lab", {"module": "thermal", "experiment": "melt_hypo"})
+		"lab_thermal_compare":
+			Router.navigate("lab", {"module": "thermal", "experiment": "compare_heat"})
 		_:
 			Router.navigate("home")
 	await _frames(4)
@@ -235,6 +241,47 @@ func RunIt() -> void:
 				if olens != null:
 					occ.select_node(olens)
 				await _frames(10)
+	if shot.begins_with("lab_thermal") and host != null and host.get_child_count() > 0:
+		var tp: Node = host.get_child(0)
+		var tc: LabCanvas = tp.get("canvas")
+		if tc != null:
+			var tlamp: ApparatusNode = null
+			var ttube: ApparatusNode = null
+			for n in tc.get_nodes():
+				if n.def_id == "alcohol_lamp":
+					tlamp = n
+				elif n.def_id == "hypo_tube":
+					ttube = n
+			if shot == "lab_thermal_compare":
+				tp.call("_toggle_run")
+				await get_tree().create_timer(5.4).timeout
+				var th: ApparatusNode = null
+				for n in tc.get_nodes():
+					if n.def_id == "heater" and th == null:
+						th = n
+				if th != null:
+					tc.select_node(th)
+				tp.set("_right_tab", "records")
+				tp.call("_refresh_panel")
+				await _frames(15)
+			elif shot == "lab_thermal_melt":
+				if tlamp != null:
+					tp.call("_apply_prop", tlamp, "lit", true)
+				tp.call("_toggle_run")
+				await get_tree().create_timer(4.2).timeout
+				tp.call("_toggle_run")
+				if ttube != null:
+					tc.select_node(ttube)
+				await _frames(15)
+			else:
+				if tlamp != null:
+					tp.call("_apply_prop", tlamp, "lit", true)
+				tp.call("_toggle_run")
+				await get_tree().create_timer(10.2).timeout
+				tp.call("_toggle_run")
+				tp.set("_right_tab", "records")
+				tp.call("_refresh_panel")
+				await _frames(15)
 	await _frames(40)
 	await RenderingServer.frame_post_draw
 	var img: Image = get_viewport().get_texture().get_image()

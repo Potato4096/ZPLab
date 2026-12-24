@@ -95,7 +95,7 @@ func _build_hero() -> Control:
 	title.add_theme_font_size_override("font_size", 34)
 	left.add_child(title)
 
-	var sub := UiKit.label("拖拽真实器材、调节参数、运行模拟、自动记录数据——从力学到电学，从物理到化学。", "Muted")
+	var sub := UiKit.label("拖拽真实器材、调节参数、运行模拟、自动记录数据——从力学、电学、光学、热学到化学。", "Muted")
 	sub.add_theme_color_override("font_color", ZPPalette.ON_DARK_2)
 	sub.add_theme_font_size_override("font_size", 14)
 	UiKit.text_wrap(sub, 480)
@@ -120,10 +120,18 @@ func _build_modules() -> Control:
 	var head := UiKit.hbox(8)
 	head.add_child(UiKit.label("学科板块", "H2"))
 	head.add_child(UiKit.spacer())
-	head.add_child(UiKit.label("更多板块将陆续上线", "Caption"))
+	var open_count := 0
+	for m in AppState.get_modules():
+		if m.is_available():
+			open_count += 1
+	head.add_child(UiKit.label("已开放 %d 个板块 · 更多将陆续上线" % open_count, "Caption"))
 	wrap.add_child(head)
 
-	var row := UiKit.hbox(16)
+	# 板块超过 3 个时自动两列排布，避免单行横向溢出
+	var row := GridContainer.new()
+	row.columns = 2 if AppState.get_modules().size() > 3 else maxi(AppState.get_modules().size(), 1)
+	row.add_theme_constant_override("h_separation", 16)
+	row.add_theme_constant_override("v_separation", 16)
 	wrap.add_child(row)
 	for m in AppState.get_modules():
 		row.add_child(_module_card(m))

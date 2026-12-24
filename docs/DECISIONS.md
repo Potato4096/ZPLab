@@ -169,3 +169,33 @@
 - **背景**：路线图 P5 包含「教材同步目录、步骤评分、实验报告导出、账号与云同步」。在无人值守单轮内先交付核心教学闭环（判定 + 报告 + 演示），其余项需要产品决策或云服务，留待后续。
 - **决定**：`AppState.APP_VERSION = "0.6.0"`；README / ARCHITECTURE / Wiki 同步标注 P5 首批已完成，路线图将 P5 拆为「首批已完成」与「P5 深化 · P3 延伸（规划中）」两行。不新增外部依赖与素材。
 - **影响**：`smoke_teach` 成为第 7 个自检入口；后续若实现步骤评分，可在 `step_checks` 的 `hint` 上扩展权重字段；教材同步目录需要新的数据源，建议单独阶段设计。
+
+## D-029 热学独立成板块 `ThermalModule`（第 4 个板块），验证「新增板块不改通用层」
+- **背景**：P3 延伸可选热学 / 声学，热学（加热、沸腾、熔化、比热容）实验现象直观、与课标「物态变化 / 内能」直接对应，且能复用现有的容器 / 加热 / 测量器材形态与 `ChemLayer` 叠加协议。
+- **决定**：新增 `modules/thermal/thermal_module.gd`（`ThermalModule extends LabModule`：id `thermal`、名称「热学实验室」、accent `#EA580C`、icon `res://assets/icons/heat.svg`、categories `["热学器材","加热器材","测量仪器"]`），`AppState._register_builtin()` 追加注册为第 4 个板块；7 件器材：`water_beaker`「烧杯（水）」、`oil_beaker`「烧杯（煤油）」、`hypo_tube`「试管（海波）」、`thermometer`「温度计」（量程 50–200 ℃）、`alcohol_lamp`「酒精灯」、`heater`「电加热器」（功率 50–900 W，步进 50）、`iron_stand`「铁架台」。4 个实验：认识热学实验器材、探究水沸腾时温度变化的特点、比较水与煤油的比热容、探究海波熔化时温度的变化规律；`supports_preview()` 返回 `true`；`step_checks()` 优先复用 `ctx.solver`（若为 `ThermalSolver` 且节点数一致），否则新建临时求解器并 `setup` 后转调。通用层不含热学常量 / 名词（`AppState` 仅多一行注册）。
+- **理由**：与光学、化学一致，新学科以独立模块目录接入；`LabPage` 的学科提示行由页面通用文案给出，主页板块卡片自动随注册表增长。
+- **影响**：`smoke_core` 断言模块数由 3 改为 4，并校验 `thermal` 的 7 器材 / ≥4 实验 / `water_beaker` 含 `mass` 且 `vessel == "beaker"` / `boil_water` 标题 / 图标与 `heater.svg` 存在；后续新增声学等板块照此模式。
+
+## D-030 `ThermalSolver` 教学模型：吸热升温、沸点 / 熔点平台与冷却回落
+- **背景**：热学实验的读数与现象（温度上升快慢、沸腾温度不变、熔化温度不变）需要定量可信但无需工业级精度的模型，且要支持「改质量 / 功率即时生效」。
+- **决定**：新增 `modules/thermal/thermal_solver.gd`（`ThermalSolver extends LabSolver`，`live_props() = true`）：`CONTAINERS` 定义三种容器——`water_beaker`（液体比热容 c = 4200 J/(kg·℃)，沸点 100 ℃，色 `#93C5FD`）、`oil_beaker`（c = 2100，沸点 150 ℃，色 `#FCD34D`）、`hypo_tube`（固态 c = 1700 / 液态 c = 2100，熔点 48 ℃，熔化热 1.0×10⁵ J/kg，色 `#C4B5FD`）；初温 25 ℃；`dT = P·dt/(c·m)`，dt = 0.25 s；热源：点燃的酒精灯对 240 px 内容器等效 1800 W，电加热器对 190 px 内容器按其 `power`（W）供热，多热源功率相加；液体达沸点后锁定温度只累计 `_boil_hold` 并标记 `boiling`；海波达 48 ℃ 后按 `P·dt/latent` 推进熔化比例 `melt`（0→1），期间温度不变，全部熔化后按液态比热容升温；停止加热后按 0.8 ℃/s 回落，熔化中停热则按 0.04/s 回退（重新凝固）。`overlay_for()` 输出：酒精灯火焰 / 加热中；电加热器「加热中 · N W」+ `glow`；温度计 280 px 内最近容器示数（超量程给 `warning`）；容器读数 `"%.1f ℃"` / `"%.1f ℃ · 沸腾"`（附提示「沸腾中 · 持续吸热温度不变」）/ `"%.1f ℃ · 熔化 N%"`，`chem.effect` 为 `bubbles`（沸腾）、`solid`（熔化中，附 `melt` 数值）或空。`readings` 记录 `"<容器名>温度"`，沸腾时附带沸腾读数；`step_checks()` 用会话标记 `_saw_heat / _saw_cooling / _saw_temp_gap / _boiled / _melt_started / _melt_done / _liquid_rose / _boil_hold` 判定 4 个实验（`boil_water` 第 4 步为手动思考题）。
+- **理由**：`c·m·ΔT` 与 `P·dt` 是初中物理的核心关系，取常见真实比热容与酒精灯 / 电加热器功率量级，学生能观察到「质量越大升温越慢」「功率越大升温越快」「煤油比水升温快」「沸腾 / 熔化吸热温度不变」「停止加热温度回落」；0.25 s 步长与 `live_props()` 一致，改质量 / 功率时升温曲线斜率立刻改变。
+- **影响**：`MAX_SERIES = 160` 足以覆盖约 40 s 记录；`boil_water` 第 3 步要求 `_boil_hold >= 4`（约 4 次 0.25 s 采样，即沸腾后保持约 1 s）；`compare_heat` 第 3 步要求两杯温差 ≥ 5 ℃ 且记录数 ≥ 20；若后续加入冰熔化 / 水浴加热，只需在 `CONTAINERS` 与实验中追加条目。
+
+## D-031 `series()` 扩展 `more` / `legend` 多曲线协议，`LineChart` 与 `ZPReport.chart_svg` 同步支持
+- **背景**：「比较水与煤油的比热容」需要在同一张温度–时间图上绘制两条曲线并区分颜色；原有 `series()` 只返回单条 `points`，报告 SVG 也只画一条 `<polyline>`。
+- **决定**：`LabSolver.series()` 可额外返回 `more: [{points, color}]` 与 `legend: [标签, ...]`（顺序与主曲线 + `more` 对应）；`LineChart.setup()` 末尾追加两个可选参数 `p_more: Array = []`、`p_legend: Array = []`（向后兼容），新增 `_all_series()` 合并全部序列计算 x / y 范围，右上角从右向左绘制图例（色线 + 圆点 + 文字），数据点 > 40 时每 3 点绘制一个圆点；`ZPReport.chart_svg()` 同样绘制多条 `<polyline>` 与图例（宽度按 `lbl.length()*11` 估算），`build_markdown()` 的图表行追加「，同图含 N 条对比曲线」；`LabPage` 记录页把 `series.get("more", [])` 与 `series.get("legend", [])` 传入。
+- **理由**：对比实验需要同图对照；协议保持向后兼容，化学 / 光学 / 物理的单曲线记录页无需改动。
+- **影响**：`ThermalSolver.series()` 单容器返回基础字典，多容器返回 `more` + `legend`，标题用 `"与".join(names)`（如「水与煤油温度–时间图像」）；`smoke_thermal` 断言 `chart_svg` 含两条 polyline 与 `#2563eb` / `#ea580c` 色值（`Color.to_html(false)` 为小写十六进制，断言需 `to_lower()`）。
+
+## D-032 器材定义新增可选 `vessel` 字段；熔化中 `solid` 效果叠加 `melt` 数值绘制
+- **背景**：原先 `ApparatusNode` 用 `def_id in ["beaker", "test_tube"]` 判断容器轮廓，热学板块用 `water_beaker` / `hypo_tube` 等新 id 无法套用，通用层不应写死化学 id；海波熔化中 `chem.effect = "solid"` 会在 `_draw_vessel` 直接绘制白色固体堆并提前返回，看不到液相与熔化程度的视觉变化。
+- **决定**：器材定义新增可选字段 `vessel`（`"beaker"` / `"test_tube"`），`ApparatusNode.setup()` 写入 `_fx_layer.vessel = str(def.get("vessel", def_id if def_id in ["beaker", "test_tube"] else ""))`（兼容旧化学定义）；`ThermalSolver.overlay_for()` 熔化中在 `chem` 附带 `melt`（0–1）；`ChemLayer._draw_vessel()` 的 `effect == "solid"` 分支在 `melt > 0` 时先按熔化比例绘制底部液体（位置色半透明），再把白色固体堆半径缩为 `w*0.34*(1-0.66*melt)` 并浮在液面上方。
+- **理由**：`vessel` 是纯几何外观字段，化学与热学共用同一套容器绘制；`melt` 让现象动画能表现「固体越来越少、液体越来越多」，而不仅是读数百分比。
+- **影响**：`LabPage` 在 `_apply_experiment()` 末尾、`_add_apparatus / _delete_selected / _duplicate_selected` 后也调用 `_preview_overlay()`（未运行时加载 / 增删 / 复制即可看到初始读数，拖动和改参数已有 `_on_node_moved` / `_apply_prop` 覆盖）；`modules/thermal/thermal_module.gd` 中三个容器器材均显式声明 `vessel`。
+
+## D-033 版本升至 v0.7.0；主页板块卡片超过 3 个自动两列网格
+- **背景**：第 4 个板块注册后主页 `_build_modules()` 的单行卡片溢出，最右侧「热学实验室」被截断；`AppState.APP_VERSION` 需反映新阶段。
+- **决定**：`AppState.APP_VERSION = "0.7.0"`；`home_page.gd` 的 `_build_modules()` 改为 `GridContainer`（模块数 > 3 时 `columns = 2`，否则单行 `maxi(size, 1)`，h/v separation 16），页脚文案改为动态「已开放 N 个板块 · 更多将陆续上线」；Hero 副标题改为「从力学、电学、光学、热学到化学」。同步更新 README / ARCHITECTURE / wiki 六页、`docs/ASSETS.md`（图标 47、器材 19，新增 `heat.svg` 与 `heater.svg`）与 `docs/devlog/2026-12-24.md`；`tools/qa_shot.gd` 新增 `lab_thermal / lab_thermal_melt / lab_thermal_compare`，`tools/smoke_thermal.tscn` 成为第 8 个自检入口。
+- **理由**：两列网格在 4 个板块时 2×2 排布完整可见，将来 5–6 个板块也不会溢出；版本号沿用 0.x 递增惯例。
+- **影响**：`smoke_core` 断言模块数为 4；主页 / 实验库（15 个实验）截图需随板块数增长复检；文档中的自检 / 截图计数更新为 8 个冒烟、22 张截图。

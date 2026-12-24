@@ -2,7 +2,7 @@ extends Node
 ## 应用状态（Autoload AppState）：设置持久化与学科模块注册表。
 
 const SETTINGS_PATH := "user://settings.cfg"
-const APP_VERSION := "0.6.0"
+const APP_VERSION := "0.7.0"
 
 const DEFAULTS := {
 	"show_grid": true,
@@ -46,6 +46,7 @@ func _register_builtin() -> void:
 	register_module(PhysicsModule.new())
 	register_module(ChemistryModule.new())
 	register_module(OpticsModule.new())
+	register_module(ThermalModule.new())
 
 
 func register_module(m: LabModule) -> void:

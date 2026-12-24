@@ -9,15 +9,17 @@
 | 类别 | 路径 | 数量 | 说明 |
 | --- | --- | --- | --- |
 | 品牌 | `assets/brand/` | 2 | `logo.svg`（128×128 墨蓝琥珀烧瓶徽标）、`hero.svg`（1040×600 主页横幅插画） |
-| 图标 | `assets/icons/` | 46 | 44 个 24 网格线性图标（白描边 2px，含 v0.3.0 `wire.svg` 波浪导线、v0.5.0 `optics.svg` 凸透镜与光线）+ `slider_grabber*.svg` 滑块手柄 |
+| 图标 | `assets/icons/` | 47 | 45 个 24 网格线性图标（白描边 2px，含 v0.3.0 `wire.svg` 波浪导线、v0.5.0 `optics.svg` 凸透镜与光线、v0.7.0 `heat.svg` 火焰热学）+ `slider_grabber*.svg` 滑块手柄 |
 | 物理器材 | `assets/apparatus/` | 8 | `inclined_plane` 斜面、`cart` 小车、`spring_scale` 弹簧测力计、`battery` 电池组、`bulb` 小灯泡、`switch` 开关；v0.3.0 新增 `ammeter` 电流表（蓝色 A 徽标 + 黑 − / 红 + 接线柱）、`voltmeter` 电压表（紫色 V 徽标 + 黑 − / 红 + 接线柱） |
 | 光学器材 | `assets/apparatus/` | 4 | v0.5.0 新增：`light_source` 光源（发光箭头物体，底边对齐器材中心）、`convex_lens` 凸透镜（玻璃渐变 + 镜圈 + 支架）、`screen` 光屏（白色屏面 + 底座）、`optical_bench` 光具座（宽幅 160×32 / 640×128 输出，刻度 1 小格 = 1 cm，每 5 cm 琥珀色圆点） |
 | 化学器材 | `assets/apparatus/` | 5 | `beaker` 烧杯、`test_tube` 试管、`alcohol_lamp` 酒精灯、`iron_stand` 铁架台、`thermometer` 温度计（v0.4.0 起烧杯 / 试管 / 酒精灯为空器材底图，不预置液体与火焰，由 `ApparatusNode.ChemLayer` 按容器状态自绘） |
+| 热学器材 | `assets/apparatus/` | 1 | v0.7.0 新增 `heater` 电加热器（浸入式加热棒：钢制手柄 + 指示灯 + 发热管橙色线圈）；烧杯（水）/ 烧杯（煤油）/ 试管（海波）复用空底图 `beaker` / `test_tube`，温度计 / 酒精灯 / 铁架台复用既有插画，液面 / 固态 / 气泡 / 火焰由 `ThermalSolver` 状态驱动 `ChemLayer` 自绘 |
 | 通用器材 | `assets/apparatus/` | 1 | `balance` 托盘天平（化学 / 通用） |
 | 化学药品色样 | 代码常量（`modules/chemistry/reaction_engine.gd`） | 8 | 药品卡片色块与溶液颜色取自 `ReactionEngine` 数据表，无独立图片文件 |
 | 光学光路 / 像箭头 | 运行时自绘（`lab/apparatus_node.gd` `ChemLayer` 的 `rays` / `optics_marks`） | — | 三条特殊光线、主光轴、F / F′ 标记、实像 / 虚像箭头、清晰光晕与散焦光斑全部由 `OpticsSolver` 数据驱动绘制，无图片文件 |
 
 > v0.6.0（P5 教学能力）未新增图片 / 字体等素材：实验报告 HTML 的样式与 SVG 折线图由 `core/report_writer.gd` 运行时生成，图标复用既有 `book / sparkles / download` 等自绘图标。
+> v0.7.0（热学板块）自绘新增 1 个图标 `assets/icons/heat.svg`（45 个线性图标 + 2 个滑块手柄 = 47）与 1 件器材插画 `assets/apparatus/heater.svg`（共 19 件器材），均由 `tools/gen_svg_assets.py` 生成并 `--import`；热学温度–时间多曲线图由 `LineChart` 与 `ZPReport.chart_svg` 运行时绘制，无新增位图或字体。
 
 ## 字体
 

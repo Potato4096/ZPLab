@@ -11,7 +11,15 @@ func _ready() -> void:
 	var physics: LabModule = AppState.get_module("physics")
 	var chemistry: LabModule = AppState.get_module("chemistry")
 	var optics: LabModule = AppState.get_module("optics")
-	ok = ok and physics != null and chemistry != null and optics != null and mods.size() == 3
+	var thermal: LabModule = AppState.get_module("thermal")
+	ok = ok and physics != null and chemistry != null and optics != null and thermal != null and mods.size() == 4
+	if thermal != null:
+		print("CORE thermal apparatus=", thermal.apparatus.size(), " experiments=", thermal.experiments.size(), " accent=", thermal.accent.to_html(false), " available=", thermal.is_available())
+		ok = ok and thermal.is_available() and thermal.apparatus.size() == 7 and thermal.experiments.size() >= 4
+		var water_def: Dictionary = thermal.find_apparatus("water_beaker")
+		ok = ok and thermal.default_props(water_def).has("mass") and str(water_def.get("vessel", "")) == "beaker"
+		ok = ok and thermal.find_experiment("boil_water").get("title", "") == "探究水沸腾时温度变化的特点"
+		ok = ok and ResourceLoader.exists(thermal.icon) and ResourceLoader.exists("res://assets/apparatus/heater.svg")
 	if optics != null:
 		print("CORE optics apparatus=", optics.apparatus.size(), " experiments=", optics.experiments.size(), " accent=", optics.accent.to_html(false), " available=", optics.is_available())
 		ok = ok and optics.is_available() and optics.apparatus.size() == 4 and optics.experiments.size() >= 3

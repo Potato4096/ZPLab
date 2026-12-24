@@ -19,11 +19,16 @@ static func _fmt(v: float, decimals: int = 2) -> String:
 	return ("%." + str(decimals) + "f") % v
 
 
-## 自绘折线图 SVG（支持负值 y，如虚像像距）；点数不足返回空串。
+## 自绘折线图 SVG（支持负值 y，如虚像像距；more 为同图对比的附加曲线，legend 为图例）；点数不足返回空串。
 static func chart_svg(series: Dictionary, width: int = 520, height: int = 200) -> String:
 	var points: Array = series.get("points", [])
 	if points.size() < 2:
 		return ""
+	var def_color: Color = series.get("color", Color("#2563EB"))
+	var lines: Array = [{"points": points, "color": def_color}]
+	for m in series.get("more", []):
+		if m is Dictionary and (m.get("points", []) as Array).size() >= 2:
+			lines.append({"points": m.get("points", []), "color": m.get("color", Color("#EA580C"))})
 	var left := 46.0
 	var right := float(width) - 16.0
 	var top := 30.0
@@ -32,12 +37,13 @@ static func chart_svg(series: Dictionary, width: int = 520, height: int = 200) -
 	var x_max := -INF
 	var y_min := 0.0
 	var y_max := 0.0001
-	for p in points:
-		var pt: Vector2 = p
-		x_min = minf(x_min, pt.x)
-		x_max = maxf(x_max, pt.x)
-		y_min = minf(y_min, pt.y)
-		y_max = maxf(y_max, pt.y)
+	for ln in lines:
+		for p in ln.get("points", []):
+			var pt: Vector2 = p
+			x_min = minf(x_min, pt.x)
+			x_max = maxf(x_max, pt.x)
+			y_min = minf(y_min, pt.y)
+			y_max = maxf(y_max, pt.y)
 	if not is_finite(x_min) or not is_finite(x_max):
 		return ""
 	if x_max - x_min < 0.0001:
@@ -51,8 +57,6 @@ static func chart_svg(series: Dictionary, width: int = 520, height: int = 200) -
 	y_max += y_span * 0.14
 	if y_min < -0.0001:
 		y_min -= y_span * 0.10
-	var color: Color = series.get("color", Color("#2563EB"))
-	var hex := "#" + color.to_html(false)
 	var unit := str(series.get("unit", ""))
 	var x_label := str(series.get("x_label", "t"))
 	var x_unit := str(series.get("x_unit", "s"))
@@ -61,6 +65,21 @@ static func chart_svg(series: Dictionary, width: int = 520, height: int = 200) -
 	out.append('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 %d %d" width="%d" height="%d" role="img">' % [width, height, width, height])
 	out.append('<rect x="0" y="0" width="%d" height="%d" rx="12" fill="#F8FAFC" stroke="#E2E8F0"/>' % [width, height])
 	out.append('<text x="14" y="19" font-size="12" font-weight="700" fill="#0F172A">%s</text>' % escape_html(str(series.get("title", "图像"))))
+	var legend: Array = series.get("legend", [])
+	if not legend.is_empty():
+		var lx := float(width) - 16.0
+		for i in range(legend.size() - 1, -1, -1):
+			var it: Dictionary = legend[i]
+			var lc: Color = it.get("color", def_color)
+			var lhex := "#" + lc.to_html(false)
+			var lbl := str(it.get("label", ""))
+			var tw := float(lbl.length()) * 11.0
+			lx -= tw
+			out.append('<text x="%.1f" y="18" font-size="11" fill="#475569">%s</text>' % [lx, escape_html(lbl)])
+			lx -= 16.0
+			out.append('<line x1="%.1f" y1="14" x2="%.1f" y2="14" stroke="%s" stroke-width="2.4"/>' % [lx, lx + 10.0, lhex])
+			out.append('<circle cx="%.1f" cy="14" r="2.4" fill="%s"/>' % [lx + 5.0, lhex])
+			lx -= 12.0
 	for i in 5:
 		var gy := lerpf(bottom, top, float(i) / 4.0)
 		out.append('<line x1="%.1f" y1="%.1f" x2="%.1f" y2="%.1f" stroke="#E2E8F0" stroke-width="1"/>' % [left, gy, right, gy])
@@ -70,16 +89,18 @@ static func chart_svg(series: Dictionary, width: int = 520, height: int = 200) -
 		out.append('<line x1="%.1f" y1="%.1f" x2="%.1f" y2="%.1f" stroke="#CBD5E1" stroke-width="1.2"/>' % [left, zy, right, zy])
 	out.append('<line x1="%.1f" y1="%.1f" x2="%.1f" y2="%.1f" stroke="#94A3B8" stroke-width="1.5"/>' % [left, top, left, bottom])
 	out.append('<line x1="%.1f" y1="%.1f" x2="%.1f" y2="%.1f" stroke="#94A3B8" stroke-width="1.5"/>' % [left, bottom, right, bottom])
-	var coords := PackedStringArray()
-	var dots := PackedStringArray()
-	for p in points:
-		var pt2: Vector2 = p
-		var sx := lerpf(left, right, clampf((pt2.x - x_min) / (x_max - x_min), 0.0, 1.0))
-		var sy := lerpf(bottom, top, clampf((pt2.y - y_min) / (y_max - y_min), 0.0, 1.0))
-		coords.append("%.1f,%.1f" % [sx, sy])
-		dots.append('<circle cx="%.1f" cy="%.1f" r="2.6" fill="%s"/>' % [sx, sy, hex])
-	out.append('<polyline fill="none" stroke="%s" stroke-width="2.2" points="%s"/>' % [hex, " ".join(coords)])
-	out.append_array(dots)
+	for ln in lines:
+		var hex := "#" + (ln.get("color", def_color) as Color).to_html(false)
+		var coords := PackedStringArray()
+		var dots := PackedStringArray()
+		for p in ln.get("points", []):
+			var pt2: Vector2 = p
+			var sx := lerpf(left, right, clampf((pt2.x - x_min) / (x_max - x_min), 0.0, 1.0))
+			var sy := lerpf(bottom, top, clampf((pt2.y - y_min) / (y_max - y_min), 0.0, 1.0))
+			coords.append("%.1f,%.1f" % [sx, sy])
+			dots.append('<circle cx="%.1f" cy="%.1f" r="2.6" fill="%s"/>' % [sx, sy, hex])
+		out.append('<polyline fill="none" stroke="%s" stroke-width="2.2" points="%s"/>' % [hex, " ".join(coords)])
+		out.append_array(dots)
 	out.append('<text x="%.1f" y="%d" font-size="10" fill="#64748B">%s / %s   %s ~ %s %s</text>' % [left, height - 10, escape_html(y_label), escape_html(unit), _fmt(x_min, 1), _fmt(x_max, 1), escape_html(x_unit)])
 	out.append('<text x="%.1f" y="%d" font-size="10" fill="#64748B">%s</text>' % [right - 70.0, height - 10, escape_html(x_label)])
 	out.append('</svg>')
@@ -250,7 +271,9 @@ static func build_markdown(data: Dictionary) -> String:
 	o.append("")
 	var series: Dictionary = data.get("series", {})
 	if not (series.get("points", []) as Array).is_empty():
-		o.append("> 图像：%s（%d 个数据点，见 HTML 报告中的折线图）" % [str(series.get("title", "")), (series.get("points", []) as Array).size()])
+		var extra := (series.get("more", []) as Array).size()
+		var extra_note := "，同图含 %d 条对比曲线" % extra if extra > 0 else ""
+		o.append("> 图像：%s（%d 个数据点%s，见 HTML 报告中的折线图）" % [str(series.get("title", "")), (series.get("points", []) as Array).size(), extra_note])
 		o.append("")
 	if readings.is_empty():
 		o.append("尚未采集到数据。运行模拟后会自动记录。")

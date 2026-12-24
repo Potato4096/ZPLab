@@ -154,6 +154,11 @@ ICONS = {
         '<ellipse cx="12" cy="12" rx="3.1" ry="8.6"/>'
         '<path d="M2 7.5h6.9M15.1 7.5L20 12M2 16.5h6.9M15.1 16.5L20 12"/>'
     ),
+    "heat": (
+        '<path d="M12 3c.8 3 3.4 4.4 4.7 6.8.9-1 .9-2.2.7-3.2 1.9 1.9 2.9 4.1 2.9 6.4'
+        'A8.3 8.3 0 0 1 12 21.3a8.3 8.3 0 0 1-8.3-8.3c0-3.3 2-5.9 4.6-8-.1 1.9.5 3.2 1.5 4.1'
+        'C10.2 6.9 11 4.9 12 3z"/>'
+    ),
 }
 
 ICON_TPL = (
@@ -641,6 +646,31 @@ APPARATUS["optical_bench"] = svg_wide(
 """,
     defs='<linearGradient id="rail" x1="0" y1="0" x2="0" y2="1">'
     '<stop offset="0" stop-color="#64748B"/><stop offset="1" stop-color="#334155"/></linearGradient>',
+)
+
+
+# --------------------------------------------------------------------------
+# 热学器材（v0.7.0）：电加热器（浸入式加热棒，功率可调）
+# --------------------------------------------------------------------------
+APPARATUS["heater"] = svg_art(
+    f"""
+  <ellipse cx="80" cy="140" rx="34" ry="5" fill="#0F1B2D" fill-opacity="0.10"/>
+  <path d="M86 24c16-8 30 1 28 14" fill="none" stroke="#475569" stroke-width="5.2" stroke-linecap="round"/>
+  <path d="M88 25c12-5 22 1 21 10" fill="none" stroke="#CBD5E1" stroke-width="1.8" stroke-linecap="round"/>
+  <rect x="44" y="40" width="72" height="25" rx="10" fill="url(#htBody)" stroke="#334155" stroke-width="2.8"/>
+  <rect x="52" y="45.5" width="38" height="4" rx="2" fill="#FFFFFF" fill-opacity="0.4"/>
+  <circle cx="102" cy="52.5" r="4.8" fill="#F97316" stroke="#B45309" stroke-width="1.8"/>
+  <circle cx="100.5" cy="51" r="1.5" fill="#FFFFFF" fill-opacity="0.7"/>
+  <rect x="71" y="63" width="18" height="16" rx="4" fill="#94A3B8" stroke="#475569" stroke-width="2.2"/>
+  <rect x="72" y="76" width="16" height="60" rx="8" fill="url(#htTube)" stroke="#334155" stroke-width="2.6"/>
+  <path d="M77 88h6M77 98h6M77 108h6M77 118h6M77 128h6" stroke="#F97316" stroke-width="3.4" stroke-linecap="round"/>
+  <path d="M75.5 84v46" stroke="#FFFFFF" stroke-opacity="0.55" stroke-width="2" stroke-linecap="round"/>
+""",
+    '<linearGradient id="htBody" x1="0" y1="0" x2="0" y2="1">'
+    '<stop offset="0" stop-color="#F1F5F9"/><stop offset="1" stop-color="#94A3B8"/></linearGradient>'
+    '<linearGradient id="htTube" x1="0" y1="0" x2="1" y2="0">'
+    '<stop offset="0" stop-color="#E2E8F0"/><stop offset="0.5" stop-color="#CBD5E1"/>'
+    '<stop offset="1" stop-color="#64748B"/></linearGradient>',
 )
 
 

@@ -129,10 +129,26 @@ class ChemLayer extends Node2D:
 		var effect := str(chem.get("effect", ""))
 		var color: Color = chem.get("color", Color("#E2E8F0"))
 		if effect == "solid":
-			var mc := Vector2(0.0, b - h * 0.14)
-			draw_circle(mc, w * 0.34, Color("#FFFFFF"))
-			draw_circle(mc + Vector2(-w * 0.16, 1.5 * u), w * 0.22, Color("#F8FAFC"))
-			draw_arc(mc, w * 0.34, PI, TAU, 20, Color("#CBD5E1"), 1.4, true)
+			var melt := clampf(float(chem.get("melt", 0.0)), 0.0, 1.0)
+			var pile_r := w * 0.34
+			var pile_c := Vector2(0.0, b - h * 0.14)
+			if melt > 0.0:
+				# 熔化中：底部先出现液体，剩余固体堆随熔化比例缩小并浮在液面上
+				var lh := (b - 1.5 * u - t) * (0.10 + 0.50 * melt)
+				var lt := b - 1.5 * u - lh
+				var sb0 := StyleBoxFlat.new()
+				sb0.bg_color = Color(color.r, color.g, color.b, 0.82)
+				var br0 := int(maxf(rad_v * u - 2.0, 2.0))
+				sb0.corner_radius_bottom_left = br0
+				sb0.corner_radius_bottom_right = br0
+				sb0.anti_aliasing = true
+				draw_style_box(sb0, Rect2(l + 1.5 * u, lt, w - 3.0 * u, b - lt - 1.5 * u))
+				draw_line(Vector2(l + 3.0 * u, lt), Vector2(r - 3.0 * u, lt), Color(1, 1, 1, 0.6), 1.6, true)
+				pile_r = w * 0.34 * (1.0 - 0.66 * melt)
+				pile_c = Vector2(0.0, lt - pile_r * 0.5)
+			draw_circle(pile_c, pile_r, Color("#FFFFFF"))
+			draw_circle(pile_c + Vector2(-pile_r * 0.47, pile_r * 0.14), pile_r * 0.62, Color("#F8FAFC"))
+			draw_arc(pile_c, pile_r, PI, TAU, 20, Color("#CBD5E1"), 1.4, true)
 			return
 		if effect == "metal":
 			var bar := Rect2(-w * 0.11, b - h * 0.62, w * 0.22, h * 0.58)
@@ -252,7 +268,7 @@ func setup(def_data: Dictionary, initial_props: Dictionary = {}) -> void:
 	if _fx_layer == null:
 		_fx_layer = ChemLayer.new()
 		add_child(_fx_layer)
-		_fx_layer.vessel = def_id if def_id in ["beaker", "test_tube"] else ""
+		_fx_layer.vessel = str(def.get("vessel", def_id if def_id in ["beaker", "test_tube"] else ""))
 		_fx_layer.box = size
 		if def_id == "test_tube":
 			_fx_layer.rotation = deg_to_rad(-16.0)
