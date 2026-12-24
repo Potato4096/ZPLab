@@ -9,6 +9,8 @@
 
 ---
 
+> 注：仓库文档中的 `/path/to/ZPLab` 与 `/path/to/ZPLab-Web` 为脱敏后的路径占位符，使用前请替换为本机实际项目与导出目录。
+
 ## 1. 项目是什么
 
 **扎啤实验室（ZPLab）** 是一个基于 **Godot 4.8（GL Compatibility，GDScript）** 的中学物理 / 化学虚拟仿真实验教学平台，对标 NOBOOK（NB 实验室）。

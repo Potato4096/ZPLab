@@ -7,3 +7,10 @@
 # 本地导出产物
 build/
 export/
+
+# 本地导出与私密配置（含本机路径 / 证书密码）
+export_presets.cfg
+.env
+.env.*
+*.pem
+*.key
