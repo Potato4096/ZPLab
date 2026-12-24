@@ -45,3 +45,4 @@
 - v0.10.0（2026-12-24）：声学板块自绘新增 1 个图标 `assets/icons/wave.svg`（46 个线性图标 + 2 个滑块手柄 = 48）与 4 件器材插画 `tuning_fork / oscilloscope / bell_jar / air_pump.svg`（共 23 件器材），均由 `tools/gen_svg_assets.py` 生成并 `--import`；示波器波形由 `ChemLayer._draw_wave` 运行时矢量自绘，无新增位图或字体。
 - v0.11.0（2026-12-24）：学习进度记忆为纯逻辑与界面改动（复用现有 `star / clock / trash` 图标），未新增素材或字体。
 - v0.12.0（2026-12-24）：继续上次实验与进度筛选复用现有 `play / atom / library / chevron_right` 图标，未新增素材、位图或字体。
+- v0.13.0（2026-12-24）：热学二期（试管（冰）与水浴热传递）复用现有 `assets/apparatus/test_tube.svg`、`beaker.svg`、`thermometer.svg`、`alcohol_lamp.svg`、`iron_stand.svg` 与 `heat.svg` 图标，未新增素材、位图或字体；冰堆 / 冰水液面与温度–时间双曲线均为运行时矢量自绘。

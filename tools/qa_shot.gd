@@ -71,6 +71,10 @@ func RunIt() -> void:
 			Router.navigate("lab", {"module": "thermal", "experiment": "melt_hypo"})
 		"lab_thermal_compare":
 			Router.navigate("lab", {"module": "thermal", "experiment": "compare_heat"})
+		"lab_thermal_ice":
+			Router.navigate("lab", {"module": "thermal", "experiment": "melt_ice"})
+		"lab_thermal_bath":
+			Router.navigate("lab", {"module": "thermal", "experiment": "bath_water"})
 		"lab_acoustics":
 			Router.navigate("lab", {"module": "acoustics", "experiment": "pitch_loudness"})
 		"lab_acoustics_vacuum":
@@ -264,12 +268,33 @@ func RunIt() -> void:
 		if tc != null:
 			var tlamp: ApparatusNode = null
 			var ttube: ApparatusNode = null
+			var tice: ApparatusNode = null
 			for n in tc.get_nodes():
 				if n.def_id == "alcohol_lamp":
 					tlamp = n
 				elif n.def_id == "hypo_tube":
 					ttube = n
-			if shot == "lab_thermal_compare":
+				elif n.def_id == "ice_tube":
+					tice = n
+			if shot == "lab_thermal_ice":
+				# v0.13.0：水浴法冰熔化——运行到熔化中段（0 ℃ 平台），选中试管（冰）看读数与熔化进度
+				tp.call("_toggle_run")
+				await get_tree().create_timer(5.2).timeout
+				tp.call("_toggle_run")
+				if tice != null:
+					tc.select_node(tice)
+				await _frames(15)
+			elif shot == "lab_thermal_bath":
+				# v0.13.0：酒精灯水浴加热冰——熔化中段切到记录页看水与冰两条曲线
+				if tlamp != null:
+					tp.call("_apply_prop", tlamp, "lit", true)
+				tp.call("_toggle_run")
+				await get_tree().create_timer(3.4).timeout
+				tp.call("_toggle_run")
+				tp.set("_right_tab", "records")
+				tp.call("_refresh_panel")
+				await _frames(15)
+			elif shot == "lab_thermal_compare":
 				tp.call("_toggle_run")
 				await get_tree().create_timer(5.4).timeout
 				var th: ApparatusNode = null

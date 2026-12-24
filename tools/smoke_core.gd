@@ -22,10 +22,12 @@ func _ready() -> void:
 		ok = ok and ResourceLoader.exists(acoustics.icon) and ResourceLoader.exists("res://assets/apparatus/oscilloscope.svg")
 	if thermal != null:
 		print("CORE thermal apparatus=", thermal.apparatus.size(), " experiments=", thermal.experiments.size(), " accent=", thermal.accent.to_html(false), " available=", thermal.is_available())
-		ok = ok and thermal.is_available() and thermal.apparatus.size() == 7 and thermal.experiments.size() >= 4
+		ok = ok and thermal.is_available() and thermal.apparatus.size() == 8 and thermal.experiments.size() >= 6
 		var water_def: Dictionary = thermal.find_apparatus("water_beaker")
 		ok = ok and thermal.default_props(water_def).has("mass") and str(water_def.get("vessel", "")) == "beaker"
 		ok = ok and thermal.find_experiment("boil_water").get("title", "") == "探究水沸腾时温度变化的特点"
+		ok = ok and thermal.find_experiment("melt_ice").get("title", "") == "探究冰熔化时温度的变化规律"
+		ok = ok and thermal.find_experiment("bath_water").get("title", "") == "用水浴法加热冰并认识热传递"
 		ok = ok and ResourceLoader.exists(thermal.icon) and ResourceLoader.exists("res://assets/apparatus/heater.svg")
 	if optics != null:
 		print("CORE optics apparatus=", optics.apparatus.size(), " experiments=", optics.experiments.size(), " accent=", optics.accent.to_html(false), " available=", optics.is_available())
