@@ -24,10 +24,17 @@ func _ready() -> void:
 	EventBus.toast_requested.connect(_show_toast)
 	Router.route_changed.connect(_on_route_changed)
 	Router.navigate("home")
+	for arg in OS.get_cmdline_user_args():
+		if arg.begins_with("--zp-shot="):
+			var qa = load("res://tools/qa_shot.gd").new()
+			qa.name = "QaShot"
+			add_child(qa)
+			break
 
 
 func _build_toast_host() -> void:
 	_toast_wrap = CenterContainer.new()
+	_toast_wrap.theme = theme
 	_toast_wrap.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_toast_wrap.anchor_right = 1.0
 	_toast_wrap.anchor_top = 1.0

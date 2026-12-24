@@ -1,0 +1,55 @@
+extends Node
+## 开发期页面截图自检：启动参数 -- --zp-shot=home|library|lab|lab_select|lab_settings
+## 截图保存到 res://.godot/qa/<name>.png，打印 QA_SHOT <绝对路径> 后退出。
+
+var shot := ""
+
+
+func _ready() -> void:
+	for a in OS.get_cmdline_user_args():
+		if a.begins_with("--zp-shot="):
+			shot = a.trim_prefix("--zp-shot=")
+	RunIt()
+
+
+func RunIt() -> void:
+	await _frames(3)
+	var host: Node = get_parent().get_node_or_null("PageHost")
+	match shot:
+		"home":
+			Router.navigate("home")
+		"library":
+			Router.navigate("library")
+		"lab":
+			Router.navigate("lab", {"module": "physics", "experiment": "intro_mechanics"})
+		"lab_select":
+			Router.navigate("lab", {"module": "physics", "experiment": "intro_mechanics"})
+		"lab_settings":
+			Router.navigate("lab", {"module": "physics", "experiment": "intro_mechanics"})
+		_:
+			Router.navigate("home")
+	await _frames(4)
+	if host != null and host.get_child_count() > 0:
+		var page: Node = host.get_child(0)
+		if shot == "lab_select" or shot == "lab_settings":
+			var canvas: LabCanvas = page.get("canvas")
+			if canvas != null and canvas.get_nodes().size() > 0:
+				canvas.select_node(canvas.get_nodes()[0])
+		if shot == "lab_settings":
+			var dlg_script = load("res://ui/dialogs/settings_dialog.gd")
+			if dlg_script != null:
+				Modal.open("设置", dlg_script.new(), 460)
+	await _frames(40)
+	await RenderingServer.frame_post_draw
+	var img: Image = get_viewport().get_texture().get_image()
+	var dir_abs := ProjectSettings.globalize_path("res://.godot/qa")
+	DirAccess.make_dir_recursive_absolute(dir_abs)
+	var path := dir_abs + "/" + shot + ".png"
+	var err := img.save_png(path)
+	print("QA_SHOT ", path, " err=", err)
+	get_tree().quit()
+
+
+func _frames(n: int) -> void:
+	for i in n:
+		await get_tree().process_frame

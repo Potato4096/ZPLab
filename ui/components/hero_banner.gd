@@ -4,14 +4,36 @@ extends Control
 
 const ART := "res://assets/brand/hero.svg"
 
+var _art: TextureRect
+
 
 func _ready() -> void:
 	custom_minimum_size = Vector2(0, 252)
 	clip_contents = true
+	_art = TextureRect.new()
+	_art.texture = load(ART)
+	_art.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	_art.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	_art.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_art.modulate = Color(1, 1, 1, 0.96)
+	add_child(_art)
+	move_child(_art, 0)
+	resized.connect(_layout_art)
+	_layout_art()
+
+
+func _layout_art() -> void:
+	if _art == null:
+		return
+	var h := size.y - 20.0
+	var w := h * (1040.0 / 600.0)
+	_art.position = Vector2(size.x - w - 24.0, 10.0)
+	_art.size = Vector2(w, h)
 
 
 func _notification(what: int) -> void:
 	if what == NOTIFICATION_RESIZED:
+		_layout_art()
 		queue_redraw()
 
 
@@ -28,11 +50,3 @@ func _draw() -> void:
 	# 柔和光晕（控制在卡片内部）
 	draw_circle(Vector2(size.x - 330, 24), 96, ZPPalette.alpha(ZPPalette.AMBER, 0.13), true, -1.0, true)
 	draw_circle(Vector2(size.x - 90, size.y - 16), 76, ZPPalette.alpha(ZPPalette.PHYSICS, 0.22), true, -1.0, true)
-
-	# 品牌插画靠右，垂直居中
-	var tex := load(ART) as Texture2D
-	if tex != null:
-		var h := size.y - 8.0
-		var w := h * float(tex.get_width()) / float(tex.get_height())
-		var target := Rect2(size.x - w - 20.0, 4.0, w, h)
-		draw_texture_rect(tex, target, false, Color(1, 1, 1, 0.96))

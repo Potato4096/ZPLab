@@ -18,6 +18,7 @@ func attach(layer: CanvasLayer) -> void:
 		return
 	_root = Control.new()
 	_root.mouse_filter = Control.MOUSE_FILTER_STOP
+	_root.theme = ZpTheme.build()
 	_root.visible = false
 	_layer.add_child(_root)
 	_root.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
