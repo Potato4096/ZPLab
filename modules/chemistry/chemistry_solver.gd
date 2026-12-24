@@ -147,6 +147,17 @@ func _is_heated(container: ApparatusNode) -> bool:
 	return false
 
 
+## 自由沙盘（v0.22.0）：容器是否竖直对准点燃酒精灯的外焰（由 SandboxRules 按位置判定）。
+func _is_flame_aligned(container: ApparatusNode) -> bool:
+	for n in nodes:
+		if not (n is ApparatusNode):
+			continue
+		var lamp := n as ApparatusNode
+		if _lamp_lit(lamp) and bool(SandboxRules.heat_alignment(lamp, container).get("aligned", false)):
+			return true
+	return false
+
+
 func _nearest_container(pos: Vector2, max_dist: float) -> ApparatusNode:
 	var best: ApparatusNode = null
 	var best_d := max_dist
@@ -437,11 +448,19 @@ func overlay_for(node: Variant) -> Dictionary:
 	if n.def_id == "alcohol_lamp":
 		if _lamp_lit(n):
 			var heating := false
+			var aligned_heat := false
 			for other in nodes:
 				if other is ApparatusNode and _is_container(other as ApparatusNode):
 					if (other as ApparatusNode).position.distance_to(n.position) <= HEAT_RANGE:
 						heating = true
-			return {"flame": 1.0, "readout": "加热中" if heating else "已点燃",
+						if bool(SandboxRules.heat_alignment(n, other as ApparatusNode).get("aligned", false)):
+							aligned_heat = true
+			var lamp_readout := "已点燃"
+			if aligned_heat:
+				lamp_readout = "外焰加热中"
+			elif heating:
+				lamp_readout = "加热中"
+			return {"flame": 1.0, "readout": lamp_readout,
 				"chem": {"effect": "lamp", "lit": 1.0, "color": Color("#F59E0B")}}
 		return {}
 	if n.def_id == "thermometer":
@@ -475,5 +494,5 @@ func overlay_for(node: Variant) -> Dictionary:
 		},
 	}
 	if heated2:
-		out["warning"] = "加热中 · 反应加快"
+		out["warning"] = "外焰加热中 · 反应加快" if _is_flame_aligned(n) else "加热中 · 反应加快"
 	return out

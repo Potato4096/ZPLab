@@ -69,6 +69,20 @@ func mix_content(current_state: String, reagent_id: String) -> Dictionary:
 	return {"state": current_state, "changed": false, "note": "当前板块不支持药品混合", "effect": ""}
 
 
+## 自由沙盘（v0.22.0）：把一整个容器 / 试剂瓶中的物质状态倒入当前容器
+## 返回 {"state", "changed", "note", "effect"}；由带药品库的学科模块覆写（化学走通用反应规则）。
+func mix_states_content(current_state: String, _incoming_state: String) -> Dictionary:
+	return {"state": current_state, "changed": false, "note": "当前板块不支持倾倒转移", "effect": ""}
+
+
+## 自由沙盘（v0.22.0）：道具直接作用于目标物品（点火 / 盖灭 / 吸取 / 滴加 / 取固体 / 搅拌等）。
+## 参数：tool_kind 道具类型、target 被作用器材、tool 道具节点、ctx 场景上下文。
+## 返回 {"ok": bool, "message": String, "changes": [{"node": "target"|"tool", "key": String, "value": Variant}]}；
+## 通用层负责记录撤销并应用变更，模块只声明结果。默认不支持。
+func use_tool(_tool_kind: String, _target: Variant, _tool: Variant, _ctx: Dictionary = {}) -> Dictionary:
+	return {"ok": false, "message": "", "changes": []}
+
+
 ## 是否在未运行前也创建求解器并显示一次叠加层预览（如化学容器现象、光学光路）；
 ## 默认对有药品库的板块开启，光学等其他需要实时预览的板块可覆写返回 true。
 func supports_preview() -> bool:

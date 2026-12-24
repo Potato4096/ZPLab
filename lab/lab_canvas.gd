@@ -31,6 +31,15 @@ var wires: Array = [] # [{from_node, from_terminal, to_node, to_terminal}]
 var _pending_terminal: Dictionary = {}
 var _wire_preview := Vector2.ZERO
 
+## 自由沙盘（v0.22.0）：可倾倒配对提示与倒液动画状态。
+var pour_hint: Dictionary = {}
+var _pour_from: ApparatusNode
+var _pour_to: ApparatusNode
+var _pour_t := 0.0
+var _pour_dur := 0.72
+var _pour_active := false
+var _pour_tween: Tween
+
 var _zoom := 1.0
 var _pan := Vector2.ZERO
 var _selected: ApparatusNode
@@ -51,6 +60,69 @@ func _ready() -> void:
 	world.position = size * 0.5
 	resized.connect(_on_resized)
 	set_process_input(true)
+	set_process(false)
+
+
+## 自由沙盘（v0.22.0）：抛入当前最近的倾倒配对（{} 清除）。
+func set_pour_hint(pair: Dictionary) -> void:
+	var a = pair.get("source")
+	var b = pair.get("target")
+	if a == pour_hint.get("source") and b == pour_hint.get("target"):
+		return
+	if a != null and b != null:
+		pour_hint = {"source": a, "target": b}
+	else:
+		pour_hint = {}
+	queue_redraw()
+
+
+func is_dragging() -> bool:
+	return _dragging_node != null
+
+
+## 播放倾倒动画：源容器向目标倾斜，同时绘制流向目标口的液流。
+func play_pour(src, tgt) -> void:
+	if src == null or tgt == null or not is_instance_valid(src) or not is_instance_valid(tgt):
+		return
+	if _pour_tween != null and _pour_tween.is_valid():
+		_pour_tween.kill()
+	if _pour_from != null and is_instance_valid(_pour_from):
+		_pour_from.rotation = 0.0
+	_pour_from = src as ApparatusNode
+	_pour_to = tgt as ApparatusNode
+	_pour_t = 0.0
+	_pour_dur = 0.72
+	_pour_active = true
+	set_process(true)
+	raise_node(_pour_from)
+	var dir := signf(_pour_to.position.x - _pour_from.position.x)
+	if absf(dir) < 0.1:
+		dir = 1.0
+	_pour_tween = create_tween()
+	_pour_tween.tween_property(_pour_from, "rotation", 0.46 * dir, 0.2).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)
+	_pour_tween.tween_interval(0.28)
+	_pour_tween.tween_property(_pour_from, "rotation", 0.0, 0.22).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+	queue_redraw()
+
+
+func _process(delta: float) -> void:
+	if not _pour_active:
+		return
+	_pour_t += delta
+	if _pour_t >= _pour_dur:
+		_finish_pour()
+	queue_redraw()
+
+
+func _finish_pour() -> void:
+	_pour_active = false
+	_pour_t = 0.0
+	if _pour_from != null and is_instance_valid(_pour_from):
+		_pour_from.rotation = 0.0
+	_pour_from = null
+	_pour_to = null
+	set_process(false)
+	queue_redraw()
 
 
 func _on_resized() -> void:
@@ -602,9 +674,60 @@ func _draw() -> void:
 		_draw_grid()
 
 	_draw_wires()
+	_draw_pour_hint()
+	_draw_pour_stream()
 
 	if world != null and get_nodes().is_empty() and not _is_dragging_type():
 		_draw_empty_state()
+
+
+func _draw_pour_hint() -> void:
+	var src = pour_hint.get("source")
+	var tgt = pour_hint.get("target")
+	if src == null or tgt == null or not is_instance_valid(src) or not is_instance_valid(tgt):
+		return
+	var a := world_to_screen(SandboxRules.mouth_world(src))
+	var b := world_to_screen(SandboxRules.mouth_world(tgt))
+	draw_dashed_line(a, b, Color(0.96, 0.62, 0.04, 0.85), 2.6, 8.0, true)
+	draw_circle(a, 4.5, ZPPalette.AMBER_SOFT_2)
+	draw_arc(a, 4.5, 0.0, TAU, 18, ZPPalette.AMBER, 2.0, true)
+	var dir := (b - a).normalized()
+	if dir.length() > 0.01:
+		var side := Vector2(-dir.y, dir.x)
+		var base := b - dir * 10.0
+		draw_colored_polygon(PackedVector2Array([b, base + side * 5.0, base - side * 5.0]), Color(0.96, 0.62, 0.04, 0.9))
+
+
+func _draw_pour_stream() -> void:
+	if not _pour_active or _pour_from == null or _pour_to == null:
+		return
+	if not is_instance_valid(_pour_from) or not is_instance_valid(_pour_to):
+		return
+	var t := clampf(_pour_t / _pour_dur, 0.0, 1.0)
+	if t < 0.10 or t > 0.88:
+		return
+	var alpha := clampf(minf((t - 0.10) * 9.0, (0.88 - t) * 9.0), 0.0, 1.0)
+	var spout := _pour_from.position + Vector2(0.0, -_pour_from.size.y * 0.42 * _pour_from.scale.y).rotated(_pour_from.rotation)
+	var p0 := world_to_screen(spout)
+	var p1 := world_to_screen(SandboxRules.mouth_world(_pour_to) + Vector2(0.0, 8.0))
+	var ctrl := p0 + Vector2(0.0, 54.0 * _zoom)
+	var color := Color("#93C5FD")
+	var chem: Dictionary = (_pour_from.solver_overlay as Dictionary).get("chem", {})
+	var fx := str(chem.get("effect", ""))
+	if chem.has("color") and fx != "solid" and fx != "metal" and fx != "lamp":
+		color = chem.get("color", color)
+	var pts := PackedVector2Array()
+	for i in 17:
+		var u := float(i) / 16.0
+		var q := p0.lerp(ctrl, u)
+		pts.append(q.lerp(ctrl.lerp(p1, u), u))
+	draw_polyline(pts, Color(1, 1, 1, 0.35 * alpha), 6.0, true)
+	draw_polyline(pts, Color(color.r, color.g, color.b, 0.9 * alpha), 3.4, true)
+	for k in 3:
+		var u2 := fposmod(t * 2.4 + float(k) * 0.33, 1.0)
+		var q2 := p0.lerp(ctrl, u2)
+		var pos := q2.lerp(ctrl.lerp(p1, u2), u2)
+		draw_circle(pos, 3.6 + 0.6 * float(k % 2), Color(color.r, color.g, color.b, 0.92 * alpha))
 
 
 func _draw_wires() -> void:

@@ -63,6 +63,11 @@ var _wires_label: Label
 var _count_label: Label
 var _grid_toggle: Button
 var _wire_tool_btn: Button
+# 自由沙盘（v0.22.0）：靠近倾倒操作条、加热吸附与道具交互
+var _sandbox_bar: PanelContainer
+var _sandbox_btn: Button
+var _sandbox_pair: Dictionary = {}
+var _sandbox_tick := 0.0
 
 
 func _ready() -> void:
@@ -93,6 +98,11 @@ func _apply_experiment() -> void:
 	_running = false
 	solver = null
 	_selected = null
+	_sandbox_pair = {}
+	if _sandbox_bar != null:
+		_sandbox_bar.visible = false
+	if canvas != null:
+		canvas.set_pour_hint({})
 	_right_tab = "props"
 	_category = "全部"
 	_apparatus_query = ""
@@ -429,6 +439,20 @@ func _build_canvas_host() -> Control:
 	_grid_toggle = _tool_btn("grid", "显示 / 隐藏网格", canvas.grid_visible)
 	_grid_toggle.toggled.connect(func(on: bool) -> void: canvas.set_grid_visible(on))
 	row.add_child(_grid_toggle)
+
+	# 自由沙盘（v0.22.0）：两个盛液容器靠近时，在它们上方浮出「倾倒」操作条
+	_sandbox_bar = PanelContainer.new()
+	_sandbox_bar.theme_type_variation = "OverlayBar"
+	_sandbox_bar.visible = false
+	_sandbox_bar.mouse_filter = Control.MOUSE_FILTER_STOP
+	_sandbox_bar.z_index = 20
+	host.add_child(_sandbox_bar)
+	_sandbox_btn = UiKit.btn("倾倒", "flask", "Primary")
+	_sandbox_btn.focus_mode = Control.FOCUS_NONE
+	_sandbox_btn.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+	_sandbox_btn.tooltip_text = "把左侧容器的物质倒入右侧容器（可撤销）"
+	_sandbox_btn.pressed.connect(_on_pour_pressed)
+	_sandbox_bar.add_child(_sandbox_btn)
 	return host
 
 
@@ -749,11 +773,112 @@ func _on_drag_finished(node, from_pos: Vector2, to_pos: Vector2) -> void:
 	if node == null or from_pos == to_pos:
 		return
 	var n := node as ApparatusNode
-	history.record("移动 %s" % n.title,
-		func() -> void: canvas.move_node_to(n, to_pos),
-		func() -> void: canvas.move_node_to(n, from_pos))
+	var final_pos := to_pos
+	var snapped_lamp: ApparatusNode = null
+	# 自由沙盘（A3）：可加热容器拖到点燃的酒精灯附近松手 → 吸附到外焰上方
+	if SandboxRules.is_heatable(n):
+		var lamp := SandboxRules.nearest_lit_lamp(canvas.get_nodes(), n, to_pos)
+		if lamp != null:
+			final_pos = SandboxRules.snap_heat_pos(lamp, n)
+			snapped_lamp = lamp
+	if final_pos != to_pos:
+		canvas.move_node_to(n, final_pos)
+	if final_pos != from_pos:
+		history.record("移动 %s" % n.title,
+			func() -> void: canvas.move_node_to(n, final_pos),
+			func() -> void: canvas.move_node_to(n, from_pos))
+	if snapped_lamp != null:
+		EventBus.toast("%s 已放到 %s 外焰上加热" % [n.title, snapped_lamp.title])
 	if not _running and _supports_content_preview():
 		_preview_overlay()
+
+
+# --------------------------------------------------------------------------
+# 自由沙盘（v0.22.0）：靠近倾倒操作条与加热位置关联
+# --------------------------------------------------------------------------
+func _tick_sandbox(delta: float) -> void:
+	if canvas == null or module == null:
+		return
+	_sandbox_tick += delta
+	if _sandbox_tick < 0.08:
+		return
+	_sandbox_tick = 0.0
+	var pair: Dictionary = {}
+	if not canvas.is_dragging() and not _demo_active:
+		pair = SandboxRules.nearest_pour_pair(canvas.get_nodes(), canvas.get_selected())
+	var a = pair.get("source")
+	var b = pair.get("target")
+	if a != _sandbox_pair.get("source") or b != _sandbox_pair.get("target"):
+		_sandbox_pair = pair
+		canvas.set_pour_hint(pair)
+	_update_sandbox_bar()
+
+
+func _update_sandbox_bar() -> void:
+	if _sandbox_bar == null or _sandbox_btn == null:
+		return
+	var src = _sandbox_pair.get("source")
+	var tgt = _sandbox_pair.get("target")
+	if src == null or tgt == null or not is_instance_valid(src) or not is_instance_valid(tgt) or canvas.is_dragging():
+		_sandbox_bar.visible = false
+		return
+	var s := src as ApparatusNode
+	var t := tgt as ApparatusNode
+	var label := "把%s倒入%s" % [s.title, t.title]
+	if _sandbox_btn.text != label:
+		_sandbox_btn.text = label
+		_sandbox_bar.reset_size()
+	var mid_w: Vector2 = (SandboxRules.mouth_world(s) + SandboxRules.mouth_world(t)) * 0.5
+	var p := canvas.position + canvas.world_to_screen(mid_w) + Vector2(0.0, -(_sandbox_bar.size.y + 20.0))
+	var host := _sandbox_bar.get_parent() as Control
+	var sz := _sandbox_bar.size
+	if host != null:
+		p.x = clampf(p.x - sz.x * 0.5, 8.0, maxf(8.0, host.size.x - sz.x - 8.0))
+		p.y = clampf(p.y, 68.0, maxf(68.0, host.size.y - sz.y - 8.0))
+	else:
+		p.x -= sz.x * 0.5
+	_sandbox_bar.position = p
+	_sandbox_bar.visible = true
+
+
+func _apply_pour_state(t: ApparatusNode, s: ApparatusNode, t_state: String, s_state: String) -> void:
+	if t != null and is_instance_valid(t):
+		t.set_prop("content", t_state)
+	if s != null and is_instance_valid(s):
+		s.set_prop("content", s_state)
+	_sync_scene_edit(false)
+
+
+func _on_pour_pressed() -> void:
+	if module == null or canvas == null:
+		return
+	var src = _sandbox_pair.get("source")
+	var tgt = _sandbox_pair.get("target")
+	if src == null or tgt == null or not is_instance_valid(src) or not is_instance_valid(tgt):
+		return
+	var s := src as ApparatusNode
+	var t := tgt as ApparatusNode
+	var s_old := str(s.get_prop("content", ""))
+	var t_old := str(t.get_prop("content", ""))
+	if s_old.strip_edges() == "":
+		return
+	var res: Dictionary = module.mix_states_content(t_old, s_old)
+	if not bool(res.get("changed", false)):
+		EventBus.toast(str(res.get("note", "没有观察到变化")))
+		return
+	var new_state := str(res.get("state", t_old))
+	var redo := func() -> void:
+		_apply_pour_state(t, s, new_state, "")
+		canvas.play_pour(s, t)
+	var undo := func() -> void:
+		_apply_pour_state(t, s, t_old, s_old)
+	history.record("倾倒 %s → %s" % [s.title, t.title], redo, undo)
+	redo.call()
+	var note := str(res.get("note", ""))
+	EventBus.toast("把%s倒入%s：%s" % [s.title, t.title, note if note != "" else "已转移"])
+	_sandbox_pair = {}
+	canvas.set_pour_hint({})
+	_update_sandbox_bar()
 
 
 ## 拖动过程中实时刷新叠加显示（光学光路 / 化学加热范围等）；运行中由 _process 每帧刷新。
@@ -1754,6 +1879,7 @@ func _step_once() -> void:
 
 
 func _process(delta: float) -> void:
+	_tick_sandbox(delta)
 	if _demo_active:
 		_demo_timer -= delta
 		if _demo_timer <= 0.0:

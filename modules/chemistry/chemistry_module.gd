@@ -119,6 +119,11 @@ func mix_content(current_state: String, reagent_id: String) -> Dictionary:
 	return ReactionEngine.mix(current_state, reagent_id)
 
 
+## 自由沙盘（v0.22.0）：把来源容器 / 试剂瓶的整份状态倒入当前容器，走通用规则推导反应。
+func mix_states_content(current_state: String, incoming_state: String) -> Dictionary:
+	return ReactionEngine.mix_states(current_state, incoming_state)
+
+
 func create_solver(_experiment: Dictionary, _nodes: Array) -> RefCounted:
 	return ChemistrySolver.new()
 

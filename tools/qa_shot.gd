@@ -65,6 +65,10 @@ func RunIt() -> void:
 			Router.navigate("lab", {"module": "chemistry", "experiment": "na2co3_hcl_order"})
 		"lab_chem_hydrogen":
 			Router.navigate("lab", {"module": "chemistry", "experiment": "zn_h2so4_hydrogen"})
+		"lab_sandbox_pour":
+			Router.navigate("lab", {"module": "chemistry", "experiment": "na2co3_hcl_order"})
+		"lab_sandbox_heat":
+			Router.navigate("lab", {"module": "chemistry", "experiment": "zn_h2so4_hydrogen"})
 		"lab_optics":
 			Router.navigate("lab", {"module": "optics", "experiment": "convex_lens_imaging"})
 		"lab_optics_virtual":
@@ -218,6 +222,46 @@ func RunIt() -> void:
 				if otube != null:
 					oc.select_node(otube)
 				await _frames(12)
+	if (shot == "lab_sandbox_pour" or shot == "lab_sandbox_heat") and host != null and host.get_child_count() > 0:
+		# v0.22.0：自由沙盘——两容器靠近浮出倾倒操作条 / 试管吸附到酒精灯外焰加热
+		var sp: Node = host.get_child(0)
+		var sc: LabCanvas = sp.get("canvas")
+		if sc != null:
+			sp.set("_left_mode", "reagents")
+			sp.call("_refresh_left_mode")
+			sp.call("_refresh_apparatus_grid")
+			if shot == "lab_sandbox_pour":
+				var sbs: Array = []
+				for n in sc.get_nodes():
+					if n.def_id == "beaker":
+						sbs.append(n)
+				if sbs.size() >= 2:
+					sc.move_node_to(sbs[0], Vector2(-62, 40))
+					sc.move_node_to(sbs[1], Vector2(62, 40))
+					sc.select_node(sbs[0])
+				sp.call("_ensure_running")
+				await get_tree().create_timer(0.9).timeout
+				sp.set("_sandbox_tick", 0.0)
+				sp.call("_tick_sandbox", 0.1)
+				await _frames(20)
+			else:
+				var ht: ApparatusNode = null
+				var hl: ApparatusNode = null
+				for n in sc.get_nodes():
+					if n.def_id == "test_tube":
+						ht = n
+					elif n.def_id == "alcohol_lamp":
+						hl = n
+				if ht != null and hl != null:
+					sc.select_node(ht)
+					sp.call("_on_reagent_clicked", "zn")
+					sp.call("_on_reagent_clicked", "h2so4")
+					sp.call("_apply_prop", hl, "lit", true)
+					sc.move_node_to(ht, SandboxRules.snap_heat_pos(hl, ht))
+					sp.call("_ensure_running")
+					await get_tree().create_timer(1.0).timeout
+					sc.select_node(ht)
+					await _frames(15)
 	if (shot == "lab_chem" or shot == "lab_chem_reagents" or shot == "lab_chem_records") and host != null and host.get_child_count() > 0:
 		var chem_page: Node = host.get_child(0)
 		var cc: LabCanvas = chem_page.get("canvas")

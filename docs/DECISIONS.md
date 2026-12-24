@@ -543,3 +543,13 @@
   - 注入的 `const X` **不得与父类同名常量冲突**（否则报 `The member "X" already exists in parent class ...`）：父类已有的常量直接继承复用，不重复声明。
   - 脚本内引用**自身 `class_name`**（如静态工厂 `-> ChemIon`、`ChemIon.new()`）在全局类表缺失时也会失败，且不能 preload 自身形成环：静态方法改为不写返回类型注解 + 裸 `new()`；调用处对应把 `:=` 改为 `=` 避免从 Variant 推断类型报错。
 - **影响与验证**：`APP_VERSION` 升至 `0.21.0`；桌面/编辑器因为模块文件本地存在仍同步注册全部 5 模块，9 个冒烟全部 OK；本地 Web 导出 + Edge CDP 实测 5 个模块包全部 `script_ok=true`、零脚本错误，首页显示全部 5 板块卡片，点击主按钮进入实验台「实时运行中」且小车速度连续变化。
+
+
+## D-072 实验台自由沙盘：通用空间关系层 + 靠近倾倒 + 酒精灯吸附加热（v0.22.0）
+- **背景**：用户要求把实验台重设计为类似 NB 实验室的自由沙盘：药品瓶与器材可自由摆放，不同物品按实际位置产生关联（试管拖到酒精灯上即可加热、烧杯靠近出现倾倒选项），并用道具直接操控物品。
+- **决定**：
+  - **通用层只做几何，学科层只做反应**：新增 `lab/sandbox_rules.gd`（`SandboxRules`，全局类、仅依赖 `ApparatusNode` 的位置 / `size` / `props` / `def`）统一给出倾倒配对、加热对准、道具命中等判定；是否真的能倾倒、混合出什么、能否加热分别由 `def.can_pour / can_receive / heatable`（缺省 true）和模块钩子决定。倾倒转移不写死任何药品组合，`LabModule.mix_states_content()` 默认不支持，化学覆写为 `ReactionEngine.mix_states()`（把来源状态各组成按 `mix()` 通用规则逐个并入，沿用 `ChemRules`）。
+  - **倾倒交互**：两盛液容器口部距离 ≤ 235 px 且高度差 ≤ 115 px 时，画布绘出橙黄色虚线箭头，浮层操作条显示「把 A 倒入 B」主按钮（每 0.08 s 刷新，拖动中与演示中隐藏）。点击后一次撤销记录同时把源 `content` 置空、目标写为生成物，并播放 0.72 s 倾斜 + 液流动画；无变化只 toast 提示不记历史。
+  - **加热位置关联**：可加热容器拖到点燃酒精灯附近松手（水平 ±125 px、灯中心上方 175 px 至下方 20 px）自动吸附到 `snap_heat_pos()`（容器底部位于外焰中部），记录为一次可撤销移动并 toast 提示。加热判定保留既有 240 px 距离规则以保证旧实验/演示兼容，仅新增 `heat_alignment()`（水平 ≤ 64 px 且底部距焰心 ≤ 36 px 判定 aligned）用于「外焰加热中」的读数与警告增强。
+  - 版本号从 v0.22.0 起递增；A4 道具操控预留 `LabModule.use_tool()` 与 `SandboxRules.tool_target_at()`。
+- **影响与验证**：新增 `smoke_chem._test_sandbox()` 26 项覆盖状态级倾倒守恒、空间阈值、操作条显隐、撤销恢复与吸附加热，`smoke_chem / smoke_ui / smoke_core / smoke_thermal` 均 OK、`check_text OK`；新增 QA 截图 `lab_sandbox_pour / lab_sandbox_heat` 目检通过。

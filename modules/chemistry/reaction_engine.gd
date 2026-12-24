@@ -402,6 +402,32 @@ static func mix(current_state: String, reagent_id: String) -> Dictionary:
 	return _mix_result(new_id)
 
 
+## 将整份物质状态（如倾倒、滴管转移、试剂瓶倒入）并入当前状态：把来源中的各组成按通用规则逐个并入，
+## 结果与 mix() 同结构。来源为空或无法识别时不改变目标状态；目标为空时直接盛装来源状态。
+static func mix_states(current_state: String, incoming_state: String) -> Dictionary:
+	var cur := current_state.strip_edges()
+	var inc := incoming_state.strip_edges()
+	if inc == "":
+		return {"state": cur, "changed": false, "note": "没有可转移的物质", "effect": ""}
+	var parsed := _parse_state(inc)
+	if not bool(parsed.get("valid", false)):
+		return {"state": cur, "changed": false, "note": "待转移的物质状态无法识别", "effect": ""}
+	if cur == "":
+		var info0 := state_info(inc)
+		return {"state": inc, "changed": true,
+			"note": "倒入%s" % str(info0.get("name", "")), "effect": str(info0.get("effect", ""))}
+	var res_state := cur
+	for p in parsed.get("parts", []):
+		var step := mix(res_state, str(p))
+		res_state = str(step.get("state", res_state))
+	var changed := res_state != cur
+	var info := state_info(res_state)
+	if not changed:
+		return {"state": cur, "changed": false, "note": "没有观察到变化", "effect": str(info.get("effect", ""))}
+	return {"state": res_state, "changed": true, "note": str(info.get("note", "")),
+		"effect": str(info.get("effect", "")), "name": str(info.get("name", ""))}
+
+
 static func _mix_result(new_id: String) -> Dictionary:
 	var info := state_info(new_id)
 	return {"state": new_id, "changed": true, "note": str(info.get("note", "")), "effect": str(info.get("effect", ""))}

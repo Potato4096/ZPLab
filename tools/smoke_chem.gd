@@ -36,6 +36,7 @@ func _ready() -> void:
 	await _test_titration_page()
 	await _test_order_page()
 	await _test_hydrogen_page()
+	await _test_sandbox()
 	_finish()
 
 
@@ -841,6 +842,102 @@ func _test_hydrogen_page() -> void:
 			if str(r.get("item", "")).contains("CO₂"):
 				has_co2 = true
 		_check(has_h2 and not has_co2, "演示运行记录生成 H₂ 体积且不出现 CO₂ 读数")
+
+
+## 自由沙盘（v0.22.0）：容器靠近倾倒守恒转移与反应、拖到酒精灯吸附加热、倾倒操作条与撤销。
+func _test_sandbox() -> void:
+	# --- 状态级：整份倾倒走通用反应规则 ---
+	var a1: Dictionary = ReactionEngine.mix_states("", "hcl")
+	_check(bool(a1.get("changed", false)) and str(a1.get("state", "")) == "hcl", "倾倒：空容器倒入稀盐酸 → 盛装 hcl")
+	var a2: Dictionary = ReactionEngine.mix_states("hcl", "na2co3")
+	_check(bool(a2.get("changed", false)) and str(a2.get("state", "")) != "hcl" and str(a2.get("effect", "")) == "bubbles",
+		"倾倒：盐酸中倒入碳酸钠溶液 → 立即产生气泡")
+	var a3: Dictionary = ReactionEngine.mix_states("naoh", "naoh")
+	_check(not bool(a3.get("changed", true)), "倾倒：相同溶液并入无变化")
+	var a4: Dictionary = ReactionEngine.mix_states("hcl", "")
+	_check(not bool(a4.get("changed", true)), "倾倒：来源为空不转移")
+	# --- 空间关系 ---
+	var b1 := _make_node("beaker", {"content": "hcl"})
+	var b2 := _make_node("beaker", {"content": ""})
+	b1.position = Vector2(-70, 40)
+	b2.position = Vector2(70, 40)
+	_check(SandboxRules.pour_score(b1, b2) > 0.0, "两烧杯靠近（口部约 140 px）满足倾倒关系")
+	b2.position = Vector2(420, 40)
+	_check(SandboxRules.pour_score(b1, b2) < 0.0, "相距过远不判定倾倒")
+	b2.position = Vector2(70, 40)
+	var pair := SandboxRules.nearest_pour_pair([b1, b2], b2)
+	_check(pair.get("source") == b1 and pair.get("target") == b2, "倾倒配对：选中空烧杯时由旁边盛液烧杯倒入")
+	var lamp := _make_node("alcohol_lamp", {"lit": true})
+	var tube := _make_node("test_tube", {"content": "h2o"})
+	lamp.position = Vector2(0, 120)
+	tube.position = Vector2(-260, 120)
+	_check(SandboxRules.nearest_lit_lamp([lamp, tube], tube, Vector2(20, 10)) == lamp, "试管拖到点燃的酒精灯附近可吸附")
+	tube.position = SandboxRules.snap_heat_pos(lamp, tube)
+	_check(bool(SandboxRules.heat_alignment(lamp, tube).get("aligned", false)), "吸附后容器底部位于外焰中部（aligned）")
+	tube.position = Vector2(260, 120)
+	_check(not bool(SandboxRules.heat_alignment(lamp, tube).get("aligned", true)), "远离火焰时不判定对准外焰")
+	# --- 实验台：倾倒操作条 → 转移 → 撤销 ---
+	var packed: PackedScene = load("res://app/main.tscn")
+	var app: Control = packed.instantiate()
+	add_child(app)
+	await get_tree().process_frame
+	await get_tree().process_frame
+	Router.navigate("lab", {"module": "chemistry", "experiment": "na2co3_hcl_order"})
+	await get_tree().process_frame
+	await get_tree().process_frame
+	var host: Control = app.get_node("PageHost")
+	var page: Node = host.get_child(0)
+	var canvas: LabCanvas = page.get("canvas")
+	if canvas == null or canvas.get_nodes().size() != 2:
+		_check(false, "载入碳酸钠与稀盐酸实验台（2 个烧杯）")
+		return
+	var left: ApparatusNode = canvas.get_nodes()[0]
+	var right: ApparatusNode = canvas.get_nodes()[1]
+	_check(str(left.get_prop("content", "")) == "na2co3" and str(right.get_prop("content", "")) == "hcl",
+		"初始两烧杯分别为碳酸钠溶液与稀盐酸")
+	canvas.move_node_to(left, Vector2(-60, 40))
+	canvas.move_node_to(right, Vector2(60, 40))
+	canvas.select_node(left)
+	page.set("_sandbox_tick", 0.0)
+	page.call("_tick_sandbox", 0.1)
+	var bar: Control = page.get("_sandbox_bar")
+	var sbtn: Button = page.get("_sandbox_btn")
+	_check(bar != null and bar.visible and sbtn != null and sbtn.text == "把烧杯倒入烧杯", "两容器靠近时浮出「倾倒」操作条")
+	_check(not canvas.pour_hint.is_empty() and canvas.pour_hint.get("source") == left, "画布显示倾倒口部连线提示")
+	page.call("_on_pour_pressed")
+	await get_tree().process_frame
+	_check(str(left.get_prop("content", "")) == "" and str(right.get_prop("content", "")) != "hcl",
+		"倾倒后源容器清空、目标容器得到生成物")
+	_check(str(right.solver_overlay.get("chem", {}).get("effect", "")) == "bubbles", "倾倒混合后目标容器预览冒气泡")
+	_check(not bar.visible and canvas.pour_hint.is_empty(), "倾倒完成后操作条与提示消失")
+	page.call("_do_undo")
+	await get_tree().process_frame
+	_check(str(left.get_prop("content", "")) == "na2co3" and str(right.get_prop("content", "")) == "hcl",
+		"撤销倾倒：两容器恢复原状态（物质守恒）")
+	# --- 实验台：拖到点燃的酒精灯上吸附加热 ---
+	page.call("_add_apparatus", "alcohol_lamp", Vector2(320, 140), false)
+	await get_tree().process_frame
+	var lamp2: ApparatusNode = canvas.get_selected()
+	_check(lamp2 != null and lamp2.def_id == "alcohol_lamp", "添加酒精灯用于加热吸附测试")
+	if lamp2 != null:
+		page.call("_apply_prop", lamp2, "lit", true)
+		page.call("_add_apparatus", "test_tube", Vector2(-320, 0), false)
+		await get_tree().process_frame
+		var tube2: ApparatusNode = canvas.get_selected()
+		_check(tube2 != null and tube2.def_id == "test_tube", "添加试管用于加热吸附测试")
+		if tube2 != null:
+			page.call("_apply_prop", tube2, "content", "h2so4_zn")
+			var drop := lamp2.position + Vector2(20, -40)
+			page.call("_on_drag_finished", tube2, tube2.position, drop)
+			await get_tree().process_frame
+			var snapped := SandboxRules.snap_heat_pos(lamp2, tube2)
+			_check(tube2.position.distance_to(snapped) < 1.0, "试管松手在酒精灯附近 → 吸附到外焰上方")
+			_check(bool(SandboxRules.heat_alignment(lamp2, tube2).get("aligned", false)), "吸附后容器对准外焰")
+			_check(str(tube2.solver_overlay.get("warning", "")).contains("外焰"), "对准外焰加热时容器显示「外焰加热中」")
+			_check(str(lamp2.solver_overlay.get("readout", "")) == "外焰加热中", "酒精灯读数显示「外焰加热中」")
+			page.call("_do_undo")
+			await get_tree().process_frame
+			_check(tube2.position.distance_to(Vector2(-320, 0)) < 1.0, "撤销移动后试管回到原位置")
 
 
 func _finish() -> void:
