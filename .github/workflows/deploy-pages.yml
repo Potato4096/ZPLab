@@ -79,7 +79,7 @@ jobs:
             rm -f /tmp/templates.tpz
           fi
 
-          godot --version
+          "$HOME/godot-bin/godot" --version
           ls -lh "$HOME/.local/share/godot/export_templates/4.8.stable"
 
       - name: Import project and export Web (GL Compatibility, no threads)
