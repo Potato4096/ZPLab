@@ -10,6 +10,7 @@ var size := Vector2(120, 120)
 var props: Dictionary = {}
 var selected := false
 var icon_path := ""
+var solver_overlay: Dictionary = {}
 
 var _sprite: Sprite2D
 
@@ -65,6 +66,13 @@ func set_selected(v: bool) -> void:
 	if selected == v:
 		return
 	selected = v
+	queue_redraw()
+
+
+func set_solver_overlay(data: Dictionary) -> void:
+	if solver_overlay == data:
+		return
+	solver_overlay = data
 	queue_redraw()
 
 
@@ -125,3 +133,56 @@ func _draw() -> void:
 	else:
 		draw_string_outline(font, label_pos, title, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, 3, Color(1, 1, 1, 0.85))
 		draw_string(font, label_pos, title, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, ZPPalette.TEXT_2)
+
+	if not solver_overlay.is_empty():
+		_draw_solver_overlay()
+
+
+func _draw_solver_overlay() -> void:
+	var half := size * 0.5
+	for v in solver_overlay.get("vectors", []):
+		var origin: Vector2 = v.get("origin", Vector2.ZERO)
+		var dir: Vector2 = v.get("dir", Vector2.DOWN)
+		if dir.length() < 0.001:
+			continue
+		dir = dir.normalized()
+		var frac := clampf(float(v.get("frac", 0.5)), 0.0, 1.25)
+		var length := 16.0 + 32.0 * frac
+		var col: Color = v.get("color", ZPPalette.DANGER)
+		var end := origin + dir * length
+		draw_line(origin, end, col, 2.6, true)
+		var side := Vector2(-dir.y, dir.x)
+		var base := end - dir * 9.0
+		draw_colored_polygon(PackedVector2Array([end, base + side * 4.6, base - side * 4.6]), col)
+		var label := str(v.get("label", ""))
+		if label != "":
+			var font := ZpTheme.cached_font(700)
+			var ts := font.get_string_size(label, HORIZONTAL_ALIGNMENT_LEFT, -1, 11)
+			var lpos := end + dir * 10.0 + Vector2(-ts.x * 0.5, 4.0)
+			draw_string_outline(font, lpos, label, HORIZONTAL_ALIGNMENT_LEFT, -1, 11, 3, Color(1, 1, 1, 0.92))
+			draw_string(font, lpos, label, HORIZONTAL_ALIGNMENT_LEFT, -1, 11, col)
+
+	var readout := str(solver_overlay.get("readout", ""))
+	var warning := str(solver_overlay.get("warning", ""))
+	var top_y := -half.y - 20.0
+	if readout != "":
+		_draw_pill(readout, Vector2(0, -half.y - 40.0), ZPPalette.AMBER_SOFT_2, ZPPalette.AMBER, ZPPalette.AMBER_DARK)
+		top_y = -half.y - 42.0
+	if warning != "":
+		_draw_pill(warning, Vector2(0, -half.y - 66.0), ZPPalette.DANGER_SOFT, ZPPalette.DANGER, ZPPalette.DANGER)
+
+
+func _draw_pill(text: String, center: Vector2, bg: Color, border: Color, fg: Color) -> void:
+	var font := ZpTheme.cached_font(600)
+	var ts := font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, 12)
+	var w := ts.x + 16.0
+	var h := 20.0
+	var rect := Rect2(center.x - w * 0.5, center.y - h * 0.5, w, h)
+	var sb := StyleBoxFlat.new()
+	sb.bg_color = bg
+	sb.border_color = border
+	sb.set_border_width_all(1)
+	sb.set_corner_radius_all(10)
+	sb.anti_aliasing = true
+	draw_style_box(sb, rect)
+	draw_string(font, Vector2(rect.position.x + 8.0, rect.position.y + 14.5), text, HORIZONTAL_ALIGNMENT_LEFT, -1, 12, fg)

@@ -26,6 +26,10 @@ func RunIt() -> void:
 			Router.navigate("lab", {"module": "physics", "experiment": "intro_mechanics"})
 		"lab_settings":
 			Router.navigate("lab", {"module": "physics", "experiment": "intro_mechanics"})
+		"lab_run":
+			Router.navigate("lab", {"module": "physics", "experiment": "intro_mechanics"})
+		"lab_records":
+			Router.navigate("lab", {"module": "physics", "experiment": "intro_mechanics"})
 		_:
 			Router.navigate("home")
 	await _frames(4)
@@ -39,6 +43,18 @@ func RunIt() -> void:
 			var dlg_script = load("res://ui/dialogs/settings_dialog.gd")
 			if dlg_script != null:
 				Modal.open("设置", dlg_script.new(), 460)
+		if shot == "lab_run" or shot == "lab_records":
+			page.call("_toggle_run")
+			await _frames(80)
+			if shot == "lab_records":
+				page.set("_right_tab", "records")
+				page.call("_refresh_panel")
+			else:
+				var canvas2: LabCanvas = page.get("canvas")
+				if canvas2 != null:
+					for n in canvas2.get_nodes():
+						if n.def_id == "cart":
+							canvas2.select_node(n)
 	await _frames(40)
 	await RenderingServer.frame_post_draw
 	var img: Image = get_viewport().get_texture().get_image()

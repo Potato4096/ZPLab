@@ -98,6 +98,14 @@ func _build_electrical() -> void:
 	])
 
 
+## 按实验台的器材组合创建求解器：含力学器材时接入 MechanicsSolver；电学内核（P2）接入前返回 null。
+func create_solver(_experiment: Dictionary, params_nodes: Array) -> RefCounted:
+	for n in params_nodes:
+		if n is ApparatusNode and str(n.category) == "力学":
+			return MechanicsSolver.new()
+	return null
+
+
 func _build_experiments() -> void:
 	experiments = [
 		{

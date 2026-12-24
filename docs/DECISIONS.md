@@ -61,3 +61,21 @@
 - **决定**：`Modal.attach()` 内为弹窗根节点设置 `ZpTheme.build()`；`main.gd` 创建 Toast 容器时同样赋值 `theme`。
 - **理由**：CanvasLayer 上的全局浮层与页面视觉统一，且 Modal 作为 Autoload 可独立工作。
 - **影响**：后续新增挂载在 CanvasLayer 上的全局控件时，必须显式设置主题。
+
+## D-011 模拟求解器统一继承 LabSolver，模块只实现学科逻辑
+- **背景**：P1 起实验台需要统一的运行、暂停、单步、采样与记录能力，而各学科求解逻辑差异很大。
+- **决定**：`core/simulation/solver.gd` 定义 `LabSolver` 基类与协议（`setup / reset / start / pause / step / step_once / readings / series / overlay_for`），基类负责时间步进（单步上限 0.05 s）、按 `sample_interval` 采样、记录上限 120 条；学科模块实现 `_on_reset / _on_start / _step / _sample / series / overlay_for`，`LabModule.create_solver()` 返回实例或 `null`。
+- **理由**：通用层只依赖稳定协议，电学 / 化学 / 光学后续只需新增求解器子类；暂停、单步、记录与叠加显示一次实现全学科复用。
+- **影响**：`LabPage` 中运行按钮、单步按钮、`_process` 驱动、记录页与 CSV 导出均不出现学科公式；`solver == null` 时（如尚未接入内核的电学实验）给出 Toast 提示并保持就绪状态。
+
+## D-012 受力矢量与读数通过 overlay 字典交给 ApparatusNode 自绘
+- **背景**：受力箭头需要跟随器材位置与选中框，且不同器材的矢量数量、颜色、标签不同。
+- **决定**：`LabSolver.overlay_for(node)` 返回 `{readout, warning, vectors: [{origin, dir, frac, label, color}]}`；`LabPage` 每帧 / 单步后写入 `node.set_solver_overlay()`，由 `ApparatusNode._draw()` 在器材局部坐标绘制箭头、读数胶囊与超量程红色警示；未 `start()` 前返回空字典。
+- **理由**：Node2D 的局部坐标天然随拖动、缩放、弹入动画同步，画布层无需感知学科；叠加层与器材生命周期一致，节点删除时自动消失。
+- **影响**：箭头长度由 `frac` 线性映射（16 + 32×frac），标签带白色描边；后续电学电流方向、化学气泡文字可复用同一通道或扩展字段。
+
+## D-013 实验台状态变化时自动暂停并释放求解器
+- **背景**：求解器创建时缓存器材引用与参数（如倾角、摩擦系数、质量）；运行中改参数、撤销重做、增删器材或打开存档会让结果失真。
+- **决定**：`_apply_prop`（含滑块拖动结束、开关切换）、`_after_history`（撤销 / 重做）、器材数量变化（`_process` 对比 `solver.nodes.size()` 与 `canvas.get_nodes().size()`）、重置与打开存档时调用 `_stop_sim()`：暂停、置空 `solver`、清除所有叠加层并刷新记录页；改参数与撤销时 Toast 提示「实验台已变化，模拟已暂停」。暂停（保留现场）不释放求解器，再次点击运行可继续。
+- **理由**：宁可要求用户重新点击运行，也不展示与当前装置不符的读数；释放求解器后下次运行按最新器材与参数重建。
+- **影响**：后续电学接线变化同样应走 `_stop_sim()`；暂停与停止的语义保持区分。

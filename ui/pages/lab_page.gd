@@ -6,14 +6,17 @@ class Holder:
 	var created := false
 
 const EXPERIMENT_DIR := "user://experiments"
+const EXPORT_DIR := "user://exports"
 
 var module: LabModule
 var experiment: Dictionary = {}
 var history := ZPHistory.new()
+var solver: LabSolver
 
 var canvas: LabCanvas
 var _selected: ApparatusNode
 var _running := false
+var _records_pending := false
 var _steps_done: Array = []
 var _right_tab := "props"
 var _category := "全部"
@@ -24,6 +27,7 @@ var _module_chip_host: HBoxContainer
 var _exp_title: Label
 var _btn_undo: Button
 var _btn_redo: Button
+var _btn_step: Button
 var _btn_run: Button
 # 左侧器材库
 var _apparatus_grid: GridContainer
@@ -68,6 +72,7 @@ func setup(params: Dictionary) -> void:
 
 func _apply_experiment() -> void:
 	_running = false
+	solver = null
 	_selected = null
 	_right_tab = "props"
 	_category = "全部"
@@ -166,6 +171,10 @@ func _build_topbar() -> Control:
 	var open_btn := UiKit.icon_btn("folder", "打开存档", "DarkIcon")
 	open_btn.pressed.connect(_open_dialog)
 	row.add_child(open_btn)
+
+	_btn_step = UiKit.icon_btn("chevron_right", "单步执行 +0.05 s", "DarkIcon")
+	_btn_step.pressed.connect(_step_once)
+	row.add_child(_btn_step)
 
 	_btn_run = UiKit.btn("运行", "play", "Primary")
 	_btn_run.custom_minimum_size = Vector2(96, 36)
@@ -759,6 +768,8 @@ func _format_value(v: float, step: float, unit: String) -> String:
 func _apply_prop(node: ApparatusNode, key: String, value: Variant) -> void:
 	if node != null and is_instance_valid(node):
 		node.set_prop(key, value)
+	if _running or solver != null:
+		_stop_sim(true)
 	if _selected == node and _right_tab == "props":
 		_refresh_panel.call_deferred()
 
@@ -852,15 +863,35 @@ func _badge_outline() -> StyleBoxFlat:
 	return sb
 
 
+const RECORDS_SHOWN := 30
+
 func _build_records_panel() -> void:
 	var head := UiKit.hbox(6)
 	_panel_body.add_child(head)
 	head.add_child(UiKit.icon("records", ZPPalette.AMBER_DARK, 16))
 	head.add_child(UiKit.label("数据记录", "Strong"))
+	var all_readings: Array = solver.readings() if solver != null else []
+	if not all_readings.is_empty():
+		head.add_child(UiKit.spacer())
+		head.add_child(UiKit.badge("%d 条" % all_readings.size(), ZPPalette.AMBER_SOFT, ZPPalette.AMBER_DARK))
 
-	var note := UiKit.label("运行模拟后，测量数据会自动记录在这里。", "Caption")
+	var note := UiKit.label(
+		"点击顶栏「运行」开始模拟，每 %.2f s 自动记录一组数据。" % (solver.sample_interval if solver != null else 0.25) if all_readings.is_empty()
+		else "共 %d 条记录，表格显示最近 %d 条；可导出 CSV 完整数据。" % [all_readings.size(), mini(all_readings.size(), RECORDS_SHOWN)],
+		"Caption")
 	UiKit.text_wrap(note)
 	_panel_body.add_child(note)
+
+	if not all_readings.is_empty():
+		if solver != null:
+			var series: Dictionary = solver.series()
+			var pts: Array = series.get("points", [])
+			if pts.size() >= 2:
+				var chart_script = load("res://ui/components/line_chart.gd")
+				if chart_script != null:
+					var chart: Control = chart_script.new()
+					_panel_body.add_child(chart)
+					chart.call("setup", str(series.get("title", "图像")), str(series.get("unit", "")), pts, series.get("color", ZPPalette.PHYSICS))
 
 	var header := PanelContainer.new()
 	header.add_theme_stylebox_override("panel", ZpTheme.box(ZPPalette.PANEL_SOFT, 8, 10, 6))
@@ -874,26 +905,78 @@ func _build_records_panel() -> void:
 	var val_l := _col_label("数值", 58)
 	val_l.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	hrow.add_child(val_l)
-	hrow.add_child(_col_label("单位", 34))
+	hrow.add_child(_col_label("单位", 38))
 
-	var empty := UiKit.vbox(6)
-	_panel_body.add_child(empty)
-	var icon_wrap := CenterContainer.new()
-	icon_wrap.custom_minimum_size.y = 70
-	empty.add_child(icon_wrap)
-	icon_wrap.add_child(UiKit.icon("records", ZPPalette.TEXT_3, 34))
-	var e1 := UiKit.label("暂无记录", "Strong")
-	e1.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	e1.add_theme_color_override("font_color", ZPPalette.TEXT_2)
-	empty.add_child(e1)
-	var e2 := UiKit.label("模拟内核接入后自动记录", "Caption")
-	e2.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	empty.add_child(e2)
+	if all_readings.is_empty():
+		var empty := UiKit.vbox(6)
+		_panel_body.add_child(empty)
+		var icon_wrap := CenterContainer.new()
+		icon_wrap.custom_minimum_size.y = 70
+		empty.add_child(icon_wrap)
+		icon_wrap.add_child(UiKit.icon("records", ZPPalette.TEXT_3, 34))
+		var e1 := UiKit.label("暂无记录", "Strong")
+		e1.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		e1.add_theme_color_override("font_color", ZPPalette.TEXT_2)
+		empty.add_child(e1)
+		var e2 := UiKit.label("放置力学器材后点击「运行」即可采集", "Caption")
+		e2.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		empty.add_child(e2)
+	else:
+		var start_idx := maxi(all_readings.size() - RECORDS_SHOWN, 0)
+		for i in range(start_idx, all_readings.size()):
+			var r: Dictionary = all_readings[i]
+			var row := PanelContainer.new()
+			var sb := ZpTheme.box(ZPPalette.PANEL, 6, 8, 3)
+			ZpTheme._border(sb, ZPPalette.BORDER)
+			row.add_theme_stylebox_override("panel", sb)
+			_panel_body.add_child(row)
+			var rr := UiKit.hbox(4)
+			row.add_child(rr)
+			var idx_l := _col_label(str(i + 1), 34)
+			idx_l.add_theme_color_override("font_color", ZPPalette.TEXT_3)
+			rr.add_child(idx_l)
+			var it_l := _col_label(str(r.get("item", "")), 0)
+			it_l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			it_l.add_theme_color_override("font_color", ZPPalette.TEXT)
+			it_l.add_theme_color_override("font_size", 12)
+			rr.add_child(it_l)
+			var v_l := _col_label("%.2f" % float(r.get("value", 0.0)), 58)
+			v_l.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+			v_l.add_theme_color_override("font_color", ZPPalette.AMBER_DARK)
+			v_l.add_theme_font_override("font", ZpTheme.cached_font(600))
+			rr.add_child(v_l)
+			rr.add_child(_col_label(str(r.get("unit", "")), 38))
 
 	var export_btn := UiKit.btn("导出 CSV", "download", "Soft")
-	export_btn.disabled = true
-	export_btn.tooltip_text = "模拟内核接入后可导出数据"
+	export_btn.disabled = all_readings.is_empty()
+	export_btn.tooltip_text = "运行模拟并采集数据后可导出" if all_readings.is_empty() else "将全部记录导出为 CSV 文件"
+	export_btn.pressed.connect(_export_csv)
 	_panel_body.add_child(export_btn)
+
+
+func _export_csv() -> void:
+	if solver == null:
+		return
+	var rows: Array = solver.readings()
+	if rows.is_empty():
+		EventBus.toast("暂无可导出的记录")
+		return
+	DirAccess.make_dir_recursive_absolute(EXPORT_DIR)
+	var title := str(experiment.get("title", "实验"))
+	var stamp := Time.get_datetime_string_from_system(false, true).replace(":", "-").replace(" ", "_")
+	var path := "%s/%s_%s.csv" % [EXPORT_DIR, _safe_file_name(title), stamp]
+	var lines := PackedStringArray(["序号,时间(s),项目,数值,单位"])
+	for i in rows.size():
+		var r: Dictionary = rows[i]
+		lines.append("%d,%.2f,%s,%.3f,%s" % [i + 1, float(r.get("t", 0.0)), str(r.get("item", "")), float(r.get("value", 0.0)), str(r.get("unit", ""))])
+	var f := FileAccess.open(path, FileAccess.WRITE)
+	if f == null:
+		EventBus.toast("导出失败：无法写入文件")
+		return
+	f.store_string("\ufeff" + "\n".join(lines) + "\n")
+	f.close()
+	var abs_path := ProjectSettings.globalize_path(path)
+	EventBus.toast("已导出 CSV：%s" % abs_path)
 
 
 func _col_label(text: String, width: int) -> Label:
@@ -925,17 +1008,127 @@ func _do_redo() -> void:
 
 
 func _after_history() -> void:
+	if _running or solver != null:
+		_stop_sim(true)
 	_selected = canvas.get_selected()
 	_refresh_panel()
 	_refresh_status()
 	_update_history_buttons()
 
 
+# --------------------------------------------------------------------------
+# 模拟内核驱动：运行 / 暂停 / 单步 / 叠加显示
+# --------------------------------------------------------------------------
+func _create_solver() -> LabSolver:
+	solver = null
+	if module == null:
+		return null
+	var s: RefCounted = module.create_solver(experiment, canvas.get_nodes())
+	if s == null or not (s is LabSolver):
+		return null
+	solver = s as LabSolver
+	solver.setup(module, experiment, canvas.get_nodes())
+	solver.readings_changed.connect(_on_readings_changed)
+	return solver
+
+
 func _toggle_run() -> void:
-	_running = not _running
-	_refresh_status()
 	if _running:
-		EventBus.toast("模拟内核将在后续任务中接入")
+		_running = false
+		if solver != null:
+			solver.pause()
+		_refresh_status()
+		EventBus.toast("模拟已暂停")
+		return
+	if solver == null:
+		_create_solver()
+	if solver == null:
+		EventBus.toast("该实验暂未接入模拟内核")
+		return
+	solver.start()
+	if not solver.running:
+		EventBus.toast("请先放置可模拟的器材")
+		return
+	_running = true
+	_apply_overlay()
+	_refresh_status()
+	_refresh_records_soon()
+	EventBus.toast("开始模拟：每 %.2f s 采样一次" % solver.sample_interval)
+
+
+func _step_once() -> void:
+	if solver == null:
+		_create_solver()
+	if solver == null:
+		EventBus.toast("该实验暂未接入模拟内核")
+		return
+	if _running:
+		_running = false
+		solver.pause()
+	solver.step_once(0.05)
+	_apply_overlay()
+	_refresh_status()
+	_refresh_records_soon()
+
+
+func _process(delta: float) -> void:
+	if not _running or solver == null:
+		return
+	if solver.nodes.size() != canvas.get_nodes().size():
+		_running = false
+		solver.pause()
+		solver = null
+		_clear_overlay()
+		_refresh_status()
+		_refresh_records_soon()
+		EventBus.toast("实验台器材已变化，模拟已暂停")
+		return
+	solver.step(delta)
+	_apply_overlay()
+
+
+func _apply_overlay() -> void:
+	if solver == null or canvas == null:
+		return
+	for n in canvas.get_nodes():
+		n.set_solver_overlay(solver.overlay_for(n))
+
+
+func _clear_overlay() -> void:
+	if canvas == null:
+		return
+	for n in canvas.get_nodes():
+		n.set_solver_overlay({})
+
+
+func _stop_sim(notify: bool = false) -> void:
+	var was_active := _running or solver != null
+	_running = false
+	if solver != null:
+		solver.pause()
+		solver = null
+	_clear_overlay()
+	if was_active and notify:
+		EventBus.toast("实验台已变化，模拟已暂停")
+	_refresh_status()
+	_refresh_records_soon()
+
+
+func _on_readings_changed() -> void:
+	_refresh_records_soon()
+
+
+func _refresh_records_soon() -> void:
+	if _right_tab != "records" or _records_pending or _panel_body == null:
+		return
+	_records_pending = true
+	_flush_records.call_deferred()
+
+
+func _flush_records() -> void:
+	_records_pending = false
+	if _right_tab == "records" and _panel_body != null and is_instance_valid(_panel_body):
+		_refresh_panel()
 
 
 func _toggle_fullscreen() -> void:
@@ -977,6 +1170,9 @@ func _confirm_reset() -> void:
 
 
 func _reset_to_initial() -> void:
+	_running = false
+	solver = null
+	_records_pending = false
 	var layout: Array = experiment.get("layout", [])
 	var snapshot: Array = canvas.serialize()
 	history.clear()
@@ -1098,6 +1294,9 @@ func _load_save(path: String) -> void:
 	var pd := parsed as Dictionary
 	var target: Array = pd.get("apparatus", [])
 	var snapshot: Array = canvas.serialize()
+	_running = false
+	solver = null
+	_records_pending = false
 	history.clear()
 	var redo := func() -> void:
 		canvas.restore(target)

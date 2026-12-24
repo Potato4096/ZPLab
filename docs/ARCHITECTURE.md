@@ -133,8 +133,9 @@ var experiments: Array[Dictionary]
 | `layout` | 初始器材布局 `[{def, pos: Vector2, props: {}}]` |
 
 模块在 `_init()` 中组装上述数据；页面通过 `AppState.get_module(id)` 读取。
-未来的模拟内核将以 `LabModule.create_solver(experiment, apparatus_nodes)` 的形式接入，
-画布运行循环调用 `solver.step(delta)`，数据记录面板读取 `solver.readings`。
+模拟内核通过 `LabModule.create_solver(experiment, apparatus_nodes)` 返回 `LabSolver` 子类（`core/simulation/solver.gd`）。
+`LabPage` 运行态在 `_process` 调用 `solver.step(delta)`，单步调用 `step_once(0.05)`，数据记录面板读取 `solver.readings()` 与 `solver.series()`，
+画布每帧把 `solver.overlay_for(node)` 写入 `ApparatusNode.solver_overlay` 自绘受力矢量与读数。通用层不出现学科公式，详见 D-011 ~ D-013。
 
 ### 4.2 实验台通用层
 
@@ -152,7 +153,8 @@ var experiments: Array[Dictionary]
 - **实现备忘（v0.1.0）**：撤销时节点只 `detach_node`、重做时 `attach_node` 复用同一
   `ApparatusNode` 实例，保证历史命令持有的节点引用始终有效；重置 / 打开存档会清空历史并以
   「快照 ↔ 目标布局」为单步可撤销命令入栈。`Modal` 与 Toast 层位于 CanvasLayer，需显式注入 Theme。
-  端到端冒烟见 `tools/smoke_core.tscn`、`tools/smoke_ui.tscn`，截图见 `tools/qa_shot.gd`（`-- --zp-shot=home|library|lab|lab_select|lab_settings`）。
+  端到端冒烟见 `tools/smoke_core.tscn`、`tools/smoke_ui.tscn`、`tools/smoke_sim.tscn`，截图见 `tools/qa_shot.gd`（`-- --zp-shot=home|library|lab|lab_select|lab_settings|lab_run|lab_records`）。
+- **模拟内核接入（v0.2.0）**：`LabPage` 持有 `solver`，运行/暂停/单步按钮驱动；记录页有数据时显示 `LineChart` 折线图与最近 30 条表格，并可导出 CSV 到 `user://exports/`（UTF-8 BOM）。改参数、撤销重做、器材数量变化、重置、打开存档都会 `_stop_sim()` 释放求解器并清除叠加层（D-013）。
 
 ### 4.3 存档格式（`.zplab`，JSON）
 
@@ -187,8 +189,8 @@ var experiments: Array[Dictionary]
 | 阶段 | 内容 | 状态 |
 | --- | --- | --- |
 | **P0 基础框架** | 主题 / 主页 / 实验库 / 工作台壳层 / 画布交互 / 属性面板 / 撤销重做 / 存档 / 模块注册 / 示例器材 | ✅ 已完成（v0.1.0，2026-12-24） |
-| **P1 物理 · 力学** | 模拟内核（斜面小车、弹簧测力计）、受力分析叠加、实时数据记录与图表 | 🚧 进行中 |
-| **P2 物理 · 电学** | 电路求解器、导线拖拽连接、电表读数、故障模拟 | 规划中 |
+| **P1 物理 · 力学** | 模拟内核（斜面小车、弹簧测力计）、受力分析叠加、实时数据记录与图表 | ✅ 已完成（v0.2.0，2026-12-24） |
+| **P2 物理 · 电学** | 电路求解器、端子连线、灯泡亮度、电表读数、故障模拟、数据导出 | 🚧 进行中 |
 | **P3 物理 · 光学 / 热学 / 声学** | 光路追踪、热传递、声波实验 | 规划中 |
 | **P4 化学板块** | 器材（试管、烧杯、酒精灯、铁架台…）、反应规则引擎、现象动画（变色、沉淀、气泡）、药品库 | 规划中 |
 | **P5 教学能力** | 教材同步目录、步骤评分、实验报告导出、账号与云同步 | 规划中 |
