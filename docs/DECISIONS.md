@@ -146,3 +146,26 @@
 - **决定**：`LabCanvas` 新增信号 `node_moved(node)`，在左键拖动节点位置变化时发出；`LabPage._on_node_moved()` 在未运行时若 `solver.live_props()` 为真则 `_apply_overlay()`，否则在 `_supports_content_preview()` 时 `_preview_overlay()`；`_on_drag_finished()` 在记录移动历史后同样刷新一次预览。`OpticsSolver` 采样周期 0.5 s，`_on_start()` 立即写入初始 4 项记录（物距 u / 像距 v / 放大率 m / 像高 h′）与首个 u–v 点，之后仅在状态签名 `{state, u, v, m, h, sharp}` 变化时追加记录与数据点；u=f 不成像或布局非法时不写记录，`series()` 少于 2 点返回空字典。
 - **理由**：拖动光源 / 光屏或酒精灯时现象与光路即时跟随，符合「看到即所得」；记录对应每次有意义的装置状态，u–v 曲线描绘同一透镜在不同物距下的像距变化（如 u=30→v=15、u=20→v=20、u=15→v=30）。
 - **影响**：运行中仍由 `_process` 每帧 `step` + `_apply_overlay` 刷新；`live_props()` 为 false 的力学 / 电学求解器不受 `_on_node_moved` 影响，回归测试全部通过。
+
+## D-025 步骤自动判定由学科模块 `step_checks(experiment, ctx)` 提供，通用层只传上下文与展示进度
+- **背景**：P5 要求「步骤自动打勾（如光学 u=2f 清晰成像、u<f 虚像；化学产生气泡）」并展示进度。让通用层判断学科条件会破坏分层；把条件写进实验数据 DSL 又需要提前设计一门规则语言，成本高且表达力有限。
+- **决定**：`LabModule` 新增可选钩子 `step_checks(experiment, ctx) -> Array`，返回与 `experiment.steps` 对齐的 `[{done, hint}]`；`LabPage._step_context()` 只提供通用上下文（`nodes / running / started / readings / series / wires / left_mode / solver`）。物理、化学、光学模块各自实现条件；难点在求解器补充会话内观察标记（`OpticsSolver._saw_at_focus / _saw_virtual / _saw_sharp / _saw_equal` 与 `data_points()`、`ChemistrySolver.seen_states()`）。自动达成的步骤在 UI 中锁定不可手动取消（避免与判定冲突），未达成步骤展示 `hint` 提示，其余步骤仍可点击手动勾选；`LabPage._process` 在步骤页可见时每 0.25 s 评估一次，判定签名变化才重建面板。
+- **理由**：与 v0.4.0 的 `reagents / mix_content` 同样走「模块提供语义、通用层只编排」；步骤文案保持纯字符串不改数据格式，向后兼容 `smoke_ui` 等既有测试。
+- **影响**：观察类条件依赖本次求解器会话（重置 / 打开存档 / 停止后重建求解器会清空记忆，重新操作即可）；`ChemistrySolver.overlay_for()` 在返回前同步记录 `_seen_states`，否则未运行时加药后又改药会丢失「曾变红」这一事实。新板块只需实现 `step_checks` 即可获得进度条、自动打勾与报告中的「自动判定」标记。
+
+## D-026 实验报告导出器 `ZPReport`（`core/report_writer.gd`）：自包含 HTML（内联 CSS + SVG 折线图）+ Markdown
+- **背景**：P5 要求实验报告导出（Markdown / HTML，含布局、参数、记录表与图表）；桌面端需能直接打开查看、打印或转发。
+- **决定**：新增纯静态类 `ZPReport`：`build_html(data)` 产出单文件 HTML（内联 CSS、内嵌 `<svg>` 折线图（复用与 `LineChart` 相同的坐标轴与负值处理逻辑）、步骤表带「自动判定」标签与未达成提示、器材参数表、记录表）；`build_markdown(data)` 产出 Markdown（`- [x]` 勾选列表、装置 / 数据表）；`export_report(data, dir, base_name)` 同时写出两份文件并返回路径。`LabPage._collect_report_data()` 把当前步骤（自动 + 手动）、器材坐标与格式化参数、`solver.readings()` 与 `solver.series()` 组装为通用字典；步骤页底部与记录页各提供导出入口，CSV 导出保持不变。文件写入 `user://exports/<实验名>_报告_<日期_时间>.html|.md`。
+- **理由**：HTML 自包含（无外部字体 / 脚本 / 图片依赖）离线可用、可直接打印为 PDF；Markdown 便于粘贴到笔记或作业系统；报告器不引用任何模块类型，新增学科无需改报告代码。
+- **影响**：`export_report` 测试写入 `user://exports/_smoke_teach/` 并回读校验后删除；未运行时也可导出（记录部分显示提示文案）。
+
+## D-027 一键示例演示采用声明式动作脚本 `demo_plan(experiment)`，演示前重置初始布局且不污染撤销栈
+- **背景**：P5 要求「一键示例演示（自动按预设演示步骤执行 / 引导）」。若把脚本写成 GDScript 闭包会与模块数据耦合、难以在无界面测试中审计；若每个动作都入撤销栈，用户点撤销会逐步倒放演示，体验怪异。
+- **决定**：模块返回动作字典数组（`toast / wait / tab / left_mode / select / set_prop / move / mix / run / pause`），`LabPage` 用 `_process` 计时器顺序执行（非 wait 动作间隔 0.35 s）。启动演示时先 `_reset_to_initial()` 进入干净初态（记为一步可撤销的「重置实验」），随后动作直接操作节点 / 调用 `_apply_prop`，不入撤销栈；撤销 / 重做 / 重置 / 打开存档 / 切换实验 / 再次点击演示按钮都会 `_stop_demo()`。顶栏新增 `sparkles` 图标按钮与步骤页「一键演示本实验」按钮，演示中按钮文字变「停止演示」且图标高亮琥珀色。
+- **理由**：声明式脚本可被自检直接驱动真实实验台验证（`smoke_teach` 测了光学 `intro_optics` 9.3 s 全流程与化学步骤达成）；`run` 复用 `_toggle_run()` 保证 Toast、记录与暂停逻辑一致；`wait` 时长按采样周期留足余量（光学 ≥0.6 s、化学 ≥0.7 s）。
+- **影响**：当前为 11 个实验各写了演示脚本（物理 5、化学 3、光学 3）；`mix` 动作复用 `module.mix_content()`，`select` 支持 `index` 选第 n 个同类器材（如第二只烧杯）。`smoke_teach` 中若某实验脚本改动导致时长 > 18 s 需同步调整超时。
+
+## D-028 版本号升至 v0.6.0，P5 教学能力作为独立阶段首批交付
+- **背景**：路线图 P5 包含「教材同步目录、步骤评分、实验报告导出、账号与云同步」。在无人值守单轮内先交付核心教学闭环（判定 + 报告 + 演示），其余项需要产品决策或云服务，留待后续。
+- **决定**：`AppState.APP_VERSION = "0.6.0"`；README / ARCHITECTURE / Wiki 同步标注 P5 首批已完成，路线图将 P5 拆为「首批已完成」与「P5 深化 · P3 延伸（规划中）」两行。不新增外部依赖与素材。
+- **影响**：`smoke_teach` 成为第 7 个自检入口；后续若实现步骤评分，可在 `step_checks` 的 `hint` 上扩展权重字段；教材同步目录需要新的数据源，建议单独阶段设计。

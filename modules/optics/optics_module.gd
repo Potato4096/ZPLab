@@ -74,8 +74,7 @@ func create_solver(_experiment: Dictionary, params_nodes: Array) -> RefCounted:
 
 
 func _build_experiments() -> void:
-	experiments = [
-		{
+	experiments = [		{
 			"id": "intro_optics",
 			"title": "认识光学实验器材",
 			"chapter": "光学 · 入门",
@@ -140,3 +139,88 @@ func _build_experiments() -> void:
 			],
 		},
 	]
+
+
+## 教学能力（P5）· 步骤自动判定：复用运行中的 OpticsSolver，未运行时创建临时求解器按当前装置判定。
+func step_checks(experiment: Dictionary, ctx: Dictionary) -> Array:
+	var s: OpticsSolver = null
+	var cand: Variant = ctx.get("solver")
+	if cand is OpticsSolver:
+		s = cand as OpticsSolver
+	if s == null or s.nodes.size() != (ctx.get("nodes", []) as Array).size():
+		s = OpticsSolver.new()
+		s.setup(self, experiment, ctx.get("nodes", []))
+	return s.step_checks(str(experiment.get("id", "")), ctx)
+
+
+## 教学能力（P5）· 一键示例演示脚本。
+func demo_plan(experiment: Dictionary) -> Array:
+	match str(experiment.get("id", "")):
+		"intro_optics":
+			return [
+				{"action": "tab", "tab": "steps"},
+				{"action": "toast", "text": "演示：观察光具座上的光源、凸透镜（f = 15 cm）和光屏"},
+				{"action": "wait", "seconds": 1.0},
+				{"action": "run"},
+				{"action": "wait", "seconds": 1.0},
+				{"action": "toast", "text": "三条特殊光线会聚：u = v = 2f = 30 cm，光屏上成清晰、倒立、等大的实像"},
+				{"action": "wait", "seconds": 0.9},
+				{"action": "move", "def": "light_source", "pos": Vector2(-320, 40)},
+				{"action": "move", "def": "screen", "pos": Vector2(192, 40)},
+				{"action": "wait", "seconds": 0.9},
+				{"action": "toast", "text": "把光源移到 u = 40 cm：v = 24 cm，m = 0.60，光屏上成倒立、缩小的实像"},
+				{"action": "tab", "tab": "records"},
+				{"action": "wait", "seconds": 1.3},
+				{"action": "pause"},
+				{"action": "tab", "tab": "steps"},
+				{"action": "toast", "text": "演示完成：记录页已累积多组 u、v、m 数据与 u–v 图像"},
+			]
+		"convex_lens_imaging":
+			return [
+				{"action": "tab", "tab": "steps"},
+				{"action": "toast", "text": "演示：焦距 f = 10 cm，依次探究凸透镜成像的五种情形"},
+				{"action": "wait", "seconds": 1.0},
+				{"action": "run"},
+				{"action": "wait", "seconds": 0.8},
+				{"action": "toast", "text": "① u = 30 cm > 2f：v = 15 cm，光屏上成倒立、缩小的实像"},
+				{"action": "wait", "seconds": 0.9},
+				{"action": "move", "def": "light_source", "pos": Vector2(-160, 40)},
+				{"action": "move", "def": "screen", "pos": Vector2(160, 40)},
+				{"action": "wait", "seconds": 0.9},
+				{"action": "toast", "text": "② u = 2f = 20 cm：v = 20 cm，倒立、等大的实像"},
+				{"action": "wait", "seconds": 0.9},
+				{"action": "move", "def": "light_source", "pos": Vector2(-120, 40)},
+				{"action": "move", "def": "screen", "pos": Vector2(240, 40)},
+				{"action": "wait", "seconds": 0.9},
+				{"action": "toast", "text": "③ f < u < 2f：v = 30 cm > 2f，倒立、放大的实像"},
+				{"action": "wait", "seconds": 0.9},
+				{"action": "move", "def": "light_source", "pos": Vector2(-80, 40)},
+				{"action": "wait", "seconds": 0.9},
+				{"action": "toast", "text": "④ u = f = 10 cm：折射光线平行射出，不成像"},
+				{"action": "wait", "seconds": 0.9},
+				{"action": "move", "def": "light_source", "pos": Vector2(-40, 40)},
+				{"action": "move", "def": "screen", "pos": Vector2(120, 40)},
+				{"action": "wait", "seconds": 0.9},
+				{"action": "toast", "text": "⑤ u < f：同侧正立、放大的虚像（虚线箭头，光屏承接不到）"},
+				{"action": "tab", "tab": "records"},
+				{"action": "wait", "seconds": 1.3},
+				{"action": "pause"},
+				{"action": "toast", "text": "演示完成：记录页已累积 u–v 数据与图像"},
+			]
+		"measure_focal":
+			return [
+				{"action": "tab", "tab": "steps"},
+				{"action": "toast", "text": "演示：测定凸透镜焦距（光源固定在 u = 30 cm，光屏初始在 10 cm 处，像模糊）"},
+				{"action": "wait", "seconds": 1.1},
+				{"action": "select", "def": "screen"},
+				{"action": "run"},
+				{"action": "wait", "seconds": 0.9},
+				{"action": "move", "def": "screen", "pos": Vector2(160, 40)},
+				{"action": "wait", "seconds": 1.0},
+				{"action": "toast", "text": "光屏移到 v = 20 cm 处像最清晰：1/f = 1/30 + 1/20 = 1/12，测得 f = 12 cm"},
+				{"action": "tab", "tab": "records"},
+				{"action": "wait", "seconds": 1.3},
+				{"action": "pause"},
+				{"action": "tab", "tab": "steps"},
+			]
+	return []

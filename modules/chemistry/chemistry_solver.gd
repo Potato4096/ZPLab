@@ -15,6 +15,7 @@ var _temps: Dictionary = {}
 var _gas: Dictionary = {}
 var _last_state: Dictionary = {}
 var _series: Array = []
+var _seen_states: Dictionary = {}   # 容器曾出现过的物质状态（供步骤自动判定）
 
 
 func _on_reset() -> void:
@@ -22,6 +23,7 @@ func _on_reset() -> void:
 	_gas.clear()
 	_last_state.clear()
 	_series.clear()
+	_seen_states.clear()
 	for n in nodes:
 		if n is ApparatusNode:
 			_init_node(n as ApparatusNode)
@@ -39,7 +41,15 @@ func _init_node(node: ApparatusNode) -> void:
 	var key := node.get_instance_id()
 	_temps[key] = AMBIENT_TEMP
 	_gas[key] = 0.0
-	_last_state[key] = str(node.get_prop("content", ""))
+	var st := str(node.get_prop("content", ""))
+	_last_state[key] = st
+	if st != "":
+		_seen_states[st] = true
+
+
+## 本次求解器生命周期内容器曾出现过的物质状态集合（id → true）。
+func seen_states() -> Dictionary:
+	return _seen_states
 
 
 func _is_container(node: ApparatusNode) -> bool:
@@ -98,9 +108,13 @@ func _step(dt: float) -> void:
 			continue
 		var key := node.get_instance_id()
 		var state := str(node.get_prop("content", ""))
+		if state != "":
+			_seen_states[state] = true
 		if str(_last_state.get(key, "")) != state:
 			_last_state[key] = state
 			_gas[key] = 0.0
+			if state != "":
+				_seen_states[state] = true
 		if not _temps.has(key):
 			_temps[key] = AMBIENT_TEMP
 		var heated := _is_heated(node)
@@ -177,6 +191,7 @@ func overlay_for(node: Variant) -> Dictionary:
 	var state := str(n.get_prop("content", ""))
 	if state == "":
 		return {}
+	_seen_states[state] = true
 	var info := ReactionEngine.state_info(state)
 	var rate := float(info.get("gas_rate", 0.0))
 	var heated2 := rate > 0.0 and _is_heated(n)

@@ -77,3 +77,19 @@ func supports_preview() -> bool:
 
 func create_solver(_experiment: Dictionary, _nodes: Array) -> RefCounted:
 	return null
+
+
+## 教学能力（P5）· 步骤自动判定：可覆写，返回与 experiment.steps 对齐的数组，每项
+## {"done": bool, "hint": String}（hint 为未达成时的操作提示；缺项按未达成处理）。
+## ctx 由实验台提供（通用字段）：nodes / running / started / readings / series / wires / left_mode / solver。
+func step_checks(_experiment: Dictionary, _ctx: Dictionary) -> Array:
+	return []
+
+
+## 教学能力（P5）· 一键示例演示动作脚本：可覆写，返回由实验台依次执行的动作数组。
+## 动作类型：{"action":"toast","text":...}、{"action":"left_mode","mode":"reagents"}、
+## {"action":"select","def":id,"index":0}、{"action":"set_prop","def":id,"key":k,"value":v,"index":0}、
+## {"action":"move","def":id,"pos":Vector2,"index":0}、{"action":"mix","def":id,"reagent":rid,"index":0}、
+## {"action":"run"}、{"action":"pause"}、{"action":"tab","tab":"steps|records|props"}、{"action":"wait","seconds":0.6}。
+func demo_plan(_experiment: Dictionary) -> Array:
+	return []

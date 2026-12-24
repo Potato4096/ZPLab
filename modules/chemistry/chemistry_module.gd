@@ -163,3 +163,155 @@ func _build_experiments() -> void:
 			],
 		},
 	]
+
+
+## 教学能力（P5）· 步骤自动判定：根据容器内物质状态（含本次会话中出现过的状态）、加热与记录判断。
+func step_checks(experiment: Dictionary, ctx: Dictionary) -> Array:
+	var nodes: Array = ctx.get("nodes", [])
+	var contents := _container_states(nodes)
+	var seen := _seen_map(ctx.get("solver"))
+	var readings: Array = ctx.get("readings", [])
+	var left_mode := str(ctx.get("left_mode", ""))
+	var out: Array = []
+	var any_content := false
+	for c in contents:
+		if c != "":
+			any_content = true
+	match str(experiment.get("id", "")):
+		"acid_base_indicator":
+			out.append(_chk(left_mode == "reagents" or any_content, "选中烧杯，切换到左侧「药品」页签"))
+			out.append(_chk(seen.has("hcl_litmus") or contents.has("hcl_litmus"), "加入紫色石蕊试液，再加稀盐酸 → 溶液变红"))
+			out.append(_chk(seen.has("naoh_litmus") or seen.has("naoh_phen") or seen.has("hcl_phen") or seen.has("naoh_litmus"), "加入氢氧化钠溶液使石蕊由红变蓝，或用酚酞在另一烧杯遇碱变红"))
+			out.append(_chk(readings.size() >= 2, "点击顶部「运行」，在记录页查看温度记录"))
+		"ca_co3_hcl":
+			out.append(_chk(_parts_has(contents, "caco3") or seen.has("caco3") or seen.has("caco3_hcl"), "选中试管，在「药品」页签加入碳酸钙"))
+			out.append(_chk(seen.has("caco3_hcl") or contents.has("caco3_hcl") or _parts_has(contents, "hcl"), "再加入稀盐酸，观察产生大量气泡（CO₂）"))
+			out.append(_chk(_lamp_heating(nodes), "点燃酒精灯并移到试管附近（约 240 像素内）加热"))
+			out.append(_chk(readings.size() >= 4 and _has_reading(readings, "生成 CO₂ 体积"), "点击「运行」，让反应持续一段时间，记录 CO₂ 体积与温度"))
+		"iron_cuso4":
+			out.append(_chk(_parts_has(contents, "fe") or seen.has("fe") or seen.has("fe_cuso4"), "选中烧杯，先加入铁钉"))
+			out.append(_chk(seen.has("fe_cuso4") or contents.has("fe_cuso4") or _parts_has(contents, "cuso4"), "再加入硫酸铜溶液，观察铁表面析出红色铜、溶液变浅绿"))
+			out.append(_chk(readings.size() >= 2, "点击「运行」，在记录页查看温度记录"))
+			out.append({"done": false, "hint": "对照现象写出化学方程式，达成后点击手动勾选"})
+	return out
+
+
+## 教学能力（P5）· 一键示例演示脚本。
+func demo_plan(experiment: Dictionary) -> Array:
+	match str(experiment.get("id", "")):
+		"acid_base_indicator":
+			return [
+				{"action": "tab", "tab": "steps"},
+				{"action": "toast", "text": "演示：用石蕊与酚酞检验溶液的酸碱性"},
+				{"action": "wait", "seconds": 0.9},
+				{"action": "left_mode", "mode": "reagents"},
+				{"action": "select", "def": "beaker", "index": 0},
+				{"action": "mix", "def": "beaker", "index": 0, "reagent": "litmus"},
+				{"action": "wait", "seconds": 0.6},
+				{"action": "mix", "def": "beaker", "index": 0, "reagent": "hcl"},
+				{"action": "wait", "seconds": 0.9},
+				{"action": "toast", "text": "紫色石蕊试液遇稀盐酸变红，说明稀盐酸显酸性"},
+				{"action": "wait", "seconds": 0.8},
+				{"action": "select", "def": "beaker", "index": 1},
+				{"action": "mix", "def": "beaker", "index": 1, "reagent": "phenolphthalein"},
+				{"action": "wait", "seconds": 0.6},
+				{"action": "mix", "def": "beaker", "index": 1, "reagent": "naoh"},
+				{"action": "wait", "seconds": 0.9},
+				{"action": "toast", "text": "无色酚酞遇氢氧化钠溶液变红，说明氢氧化钠溶液显碱性"},
+				{"action": "wait", "seconds": 0.8},
+				{"action": "run"},
+				{"action": "wait", "seconds": 1.3},
+				{"action": "tab", "tab": "records"},
+				{"action": "wait", "seconds": 1.2},
+				{"action": "pause"},
+				{"action": "toast", "text": "演示完成：可在记录页导出 CSV 或实验报告"},
+			]
+		"ca_co3_hcl":
+			return [
+				{"action": "tab", "tab": "steps"},
+				{"action": "toast", "text": "演示：碳酸钙与稀盐酸反应，并用酒精灯加热比较快慢"},
+				{"action": "wait", "seconds": 0.9},
+				{"action": "left_mode", "mode": "reagents"},
+				{"action": "select", "def": "test_tube"},
+				{"action": "mix", "def": "test_tube", "reagent": "caco3"},
+				{"action": "wait", "seconds": 0.6},
+				{"action": "mix", "def": "test_tube", "reagent": "hcl"},
+				{"action": "wait", "seconds": 0.9},
+				{"action": "toast", "text": "试管中产生大量气泡：碳酸钙与稀盐酸反应放出 CO₂"},
+				{"action": "wait", "seconds": 0.8},
+				{"action": "select", "def": "alcohol_lamp"},
+				{"action": "set_prop", "def": "alcohol_lamp", "key": "lit", "value": true},
+				{"action": "move", "def": "alcohol_lamp", "pos": Vector2(-90, 40)},
+				{"action": "wait", "seconds": 0.7},
+				{"action": "toast", "text": "点燃酒精灯并靠近试管加热：温度升高，气泡明显变快"},
+				{"action": "run"},
+				{"action": "wait", "seconds": 1.8},
+				{"action": "tab", "tab": "records"},
+				{"action": "wait", "seconds": 1.2},
+				{"action": "pause"},
+				{"action": "toast", "text": "演示完成：记录页可查看 CO₂ 体积、温度记录与温度–时间曲线"},
+			]
+		"iron_cuso4":
+			return [
+				{"action": "tab", "tab": "steps"},
+				{"action": "toast", "text": "演示：把铁钉放入硫酸铜溶液中观察置换反应"},
+				{"action": "wait", "seconds": 0.9},
+				{"action": "left_mode", "mode": "reagents"},
+				{"action": "select", "def": "beaker"},
+				{"action": "mix", "def": "beaker", "reagent": "fe"},
+				{"action": "wait", "seconds": 0.6},
+				{"action": "mix", "def": "beaker", "reagent": "cuso4"},
+				{"action": "wait", "seconds": 1.0},
+				{"action": "toast", "text": "铁表面覆盖红色物质，溶液由蓝色变为浅绿色：Fe + CuSO₄ → FeSO₄ + Cu"},
+				{"action": "wait", "seconds": 0.9},
+				{"action": "run"},
+				{"action": "wait", "seconds": 1.4},
+				{"action": "tab", "tab": "records"},
+				{"action": "wait", "seconds": 1.2},
+				{"action": "pause"},
+				{"action": "toast", "text": "演示完成：记录页可导出 CSV 或实验报告"},
+			]
+	return []
+
+
+func _seen_map(solver: Variant) -> Dictionary:
+	if solver is ChemistrySolver:
+		return (solver as ChemistrySolver).seen_states()
+	return {}
+
+
+func _container_states(nodes: Array) -> Array:
+	var out: Array = []
+	for n in nodes:
+		if n is ApparatusNode and n.props.has("content"):
+			out.append(str(n.get_prop("content", "")))
+	return out
+
+
+func _parts_has(contents: Array, reagent: String) -> bool:
+	for c in contents:
+		var info := ReactionEngine.state_info(str(c))
+		if (info.get("parts", []) as Array).has(reagent):
+			return true
+	return false
+
+
+func _lamp_heating(nodes: Array) -> bool:
+	for n in nodes:
+		if not (n is ApparatusNode) or n.def_id != "alcohol_lamp" or not bool(n.get_prop("lit", false)):
+			continue
+		for c in nodes:
+			if c is ApparatusNode and c.props.has("content") and c.position.distance_to(n.position) <= 240.0:
+				return true
+	return false
+
+
+func _has_reading(readings: Array, item: String) -> bool:
+	for r in readings:
+		if str(r.get("item", "")) == item:
+			return true
+	return false
+
+
+func _chk(done: bool, hint: String) -> Dictionary:
+	return {"done": done, "hint": "" if done else hint}

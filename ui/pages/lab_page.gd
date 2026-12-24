@@ -25,6 +25,17 @@ var _apparatus_query := ""
 var _left_mode := "apparatus"
 var _left_mode_row: HBoxContainer
 var _reagent_mode_btns: Dictionary = {}
+# 教学能力（P5）：步骤自动判定 / 报告导出 / 一键示例演示
+var _auto_steps: Array = []
+var _steps_sig := ""
+var _step_tick := 0.0
+var _demo_plan: Array = []
+var _demo_index := 0
+var _demo_timer := 0.0
+var _demo_active := false
+var _btn_demo: Button
+var last_report_path := ""
+var last_report_md_path := ""
 
 # 顶栏
 var _module_chip_host: HBoxContainer
@@ -77,6 +88,7 @@ func setup(params: Dictionary) -> void:
 
 
 func _apply_experiment() -> void:
+	_stop_demo()
 	_running = false
 	solver = null
 	_selected = null
@@ -84,6 +96,10 @@ func _apply_experiment() -> void:
 	_category = "全部"
 	_apparatus_query = ""
 	_left_mode = "apparatus"
+	_auto_steps = []
+	_steps_sig = ""
+	last_report_path = ""
+	last_report_md_path = ""
 	if _apparatus_search != null:
 		_apparatus_search.text = ""
 	var steps: Array = experiment.get("steps", [])
@@ -188,6 +204,10 @@ func _build_topbar() -> Control:
 	_btn_step = UiKit.icon_btn("chevron_right", "单步执行 +0.05 s", "DarkIcon")
 	_btn_step.pressed.connect(_step_once)
 	row.add_child(_btn_step)
+
+	_btn_demo = UiKit.icon_btn("sparkles", "一键示例演示", "DarkIcon")
+	_btn_demo.pressed.connect(_toggle_demo)
+	row.add_child(_btn_demo)
 
 	_btn_run = UiKit.btn("运行", "play", "Primary")
 	_btn_run.custom_minimum_size = Vector2(96, 36)
@@ -1033,24 +1053,59 @@ func _build_overview_panel() -> void:
 
 
 func _build_steps_panel() -> void:
+	_eval_steps()
 	var steps: Array = experiment.get("steps", [])
 	var head := UiKit.hbox(6)
 	_panel_body.add_child(head)
 	head.add_child(UiKit.icon("steps", ZPPalette.AMBER_DARK, 16))
 	head.add_child(UiKit.label("实验步骤", "Strong"))
-	_panel_body.add_child(UiKit.label("点击步骤可勾选完成状态", "Caption"))
 
 	if steps.is_empty():
 		_panel_body.add_child(UiKit.label("该实验暂无步骤引导", "Caption"))
 		return
+
+	var total_done := 0
+	var auto_done := 0
 	for i in steps.size():
-		var done: bool = bool(_steps_done[i]) if i < _steps_done.size() else false
+		var a: Dictionary = _auto_steps[i] if i < _auto_steps.size() else {}
+		var is_auto := bool(a.get("done", false))
+		var is_manual: bool = bool(_steps_done[i]) if i < _steps_done.size() else false
+		if is_auto:
+			auto_done += 1
+		if is_auto or is_manual:
+			total_done += 1
+	head.add_child(UiKit.spacer())
+	head.add_child(UiKit.badge("%d / %d" % [total_done, steps.size()], ZPPalette.AMBER_SOFT, ZPPalette.AMBER_DARK))
+
+	var pb := ProgressBar.new()
+	pb.show_percentage = false
+	pb.min_value = 0.0
+	pb.max_value = float(steps.size())
+	pb.value = float(total_done)
+	pb.custom_minimum_size.y = 8
+	pb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	pb.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_panel_body.add_child(pb)
+
+	var note := UiKit.label(
+		"系统按当前装置、参数与数据自动判定达成情况（已自动判定 %d 项），其余可点击手动勾选。" % auto_done,
+		"Caption")
+	UiKit.text_wrap(note)
+	_panel_body.add_child(note)
+
+	for i in steps.size():
+		var a: Dictionary = _auto_steps[i] if i < _auto_steps.size() else {}
+		var is_auto := bool(a.get("done", false))
+		var manual: bool = bool(_steps_done[i]) if i < _steps_done.size() else false
+		var done := is_auto or manual
+		var hint := "" if is_auto else str(a.get("hint", ""))
 		var row := PanelContainer.new()
 		var sb := ZpTheme.box(ZPPalette.AMBER_SOFT_2 if done else ZPPalette.PANEL_SOFT, 10, 10, 8)
 		ZpTheme._border(sb, ZPPalette.AMBER_SOFT if done else ZPPalette.BORDER)
 		row.add_theme_stylebox_override("panel", sb)
 		row.mouse_filter = Control.MOUSE_FILTER_STOP
-		row.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+		if not is_auto:
+			row.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
 		_panel_body.add_child(row)
 		var h := UiKit.hbox(8)
 		row.add_child(h)
@@ -1059,18 +1114,305 @@ func _build_steps_panel() -> void:
 			badge.add_theme_stylebox_override("panel", _badge_outline())
 		badge.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
 		h.add_child(badge)
+		var col := UiKit.vbox(3)
+		col.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		h.add_child(col)
 		var text := UiKit.label(str(steps[i]), "Caption")
 		text.add_theme_color_override("font_color", ZPPalette.TEXT_2 if done else ZPPalette.TEXT)
 		text.add_theme_font_size_override("font_size", 13)
 		UiKit.text_wrap(text)
-		h.add_child(text)
+		col.add_child(text)
+		if is_auto:
+			var atag := UiKit.label("自动判定 · 已达成", "Caption")
+			atag.add_theme_color_override("font_color", ZPPalette.AMBER_DARK)
+			atag.add_theme_font_size_override("font_size", 11)
+			col.add_child(atag)
+		elif hint != "":
+			var hl := UiKit.label("提示：" + hint, "Caption")
+			hl.add_theme_color_override("font_color", ZPPalette.TEXT_2)
+			hl.add_theme_font_size_override("font_size", 11)
+			UiKit.text_wrap(hl)
+			col.add_child(hl)
+		elif manual:
+			var mtag := UiKit.label("已手动勾选", "Caption")
+			mtag.add_theme_color_override("font_color", ZPPalette.TEXT_3)
+			mtag.add_theme_font_size_override("font_size", 11)
+			col.add_child(mtag)
 		var idx := i
+		var auto_locked := is_auto
 		row.gui_input.connect(func(event: InputEvent) -> void:
+			if auto_locked:
+				return
 			if event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT:
 				if idx < _steps_done.size():
 					_steps_done[idx] = not bool(_steps_done[idx])
+					_eval_steps()
 					_refresh_panel()
 		)
+
+	_panel_body.add_child(UiKit.divider())
+	var has_demo: bool = module != null and not module.demo_plan(experiment).is_empty()
+	var demo_btn := UiKit.btn("停止演示" if _demo_active else "一键演示本实验", "sparkles", "Soft")
+	demo_btn.disabled = not has_demo
+	demo_btn.tooltip_text = "按预设脚本自动操作本实验并同步演示现象" if has_demo else "该实验暂无演示脚本"
+	demo_btn.pressed.connect(_toggle_demo)
+	_panel_body.add_child(demo_btn)
+	var report_btn := UiKit.btn("导出实验报告", "book", "Soft")
+	report_btn.tooltip_text = "把步骤完成情况、装置参数、数据记录与图像导出为 HTML + Markdown 报告"
+	report_btn.pressed.connect(_export_report)
+	_panel_body.add_child(report_btn)
+
+
+# --------------------------------------------------------------------------
+# 教学能力（P5）：步骤自动判定 / 实验报告 / 一键演示
+# --------------------------------------------------------------------------
+func _step_context() -> Dictionary:
+	var s := solver
+	var started := s != null and s.has_started()
+	var readings: Array = s.readings() if s != null else []
+	var series: Dictionary = s.series() if s != null else {}
+	return {
+		"nodes": canvas.get_nodes(),
+		"running": _running,
+		"started": started,
+		"readings": readings,
+		"series": series,
+		"wires": canvas.wire_count(),
+		"left_mode": _left_mode,
+		"solver": s,
+	}
+
+
+## 重新计算步骤自动判定结果；返回判定签名是否变化（供步骤页按需刷新）。
+func _eval_steps() -> bool:
+	_auto_steps.clear()
+	if module == null or canvas == null:
+		return false
+	var steps: Array = experiment.get("steps", [])
+	var raw: Array = module.step_checks(experiment, _step_context())
+	var sig := PackedStringArray()
+	for i in steps.size():
+		var item: Dictionary = {}
+		if i < raw.size() and raw[i] is Dictionary:
+			item = raw[i]
+		var done := bool(item.get("done", false))
+		var hint := "" if done else str(item.get("hint", ""))
+		_auto_steps.append({"done": done, "hint": hint})
+		sig.append("%s|%s" % ["1" if done else "0", hint])
+	var new_sig := "\n".join(sig)
+	if new_sig == _steps_sig:
+		return false
+	_steps_sig = new_sig
+	return true
+
+
+func _collect_report_data() -> Dictionary:
+	_eval_steps()
+	var steps: Array = experiment.get("steps", [])
+	var step_rows: Array = []
+	for i in steps.size():
+		var a: Dictionary = _auto_steps[i] if i < _auto_steps.size() else {}
+		var is_auto := bool(a.get("done", false))
+		var manual: bool = bool(_steps_done[i]) if i < _steps_done.size() else false
+		step_rows.append({
+			"index": i + 1,
+			"text": str(steps[i]),
+			"done": is_auto or manual,
+			"auto": is_auto,
+			"hint": "" if is_auto else str(a.get("hint", "")),
+		})
+	var apparatus: Array = []
+	for n in canvas.get_nodes():
+		var props: Array = []
+		for p in n.prop_defs():
+			var key := str(p.get("key", ""))
+			var ptype := str(p.get("type", "float"))
+			var label_text := str(p.get("label", key))
+			var unit := str(p.get("unit", ""))
+			var val_text := ""
+			if ptype == "content":
+				var state := str(n.get_prop(key, ""))
+				if state == "":
+					val_text = "空"
+				elif module != null:
+					val_text = str(module.describe_content(state).get("name", state))
+				else:
+					val_text = state
+				unit = ""
+			elif ptype == "bool":
+				val_text = _bool_text(key, bool(n.get_prop(key, false)))
+				unit = ""
+			else:
+				val_text = _format_value(float(n.get_prop(key, 0.0)), float(p.get("step", 0.1)), "")
+			props.append({"label": label_text, "value": val_text, "unit": unit})
+		apparatus.append({
+			"name": n.title,
+			"category": n.category,
+			"pos": "(%d, %d)" % [int(round(n.position.x)), int(round(n.position.y))],
+			"props": props,
+		})
+	var readings: Array = solver.readings() if solver != null else []
+	var series: Dictionary = solver.series() if solver != null else {}
+	return {
+		"title": str(experiment.get("title", "实验")),
+		"module": module.name if module != null else "",
+		"chapter": str(experiment.get("chapter", "")),
+		"summary": str(experiment.get("summary", "")),
+		"generated_at": Time.get_datetime_string_from_system(false, true),
+		"steps": step_rows,
+		"apparatus": apparatus,
+		"readings": readings,
+		"series": series,
+		"notes": [
+			"步骤标注「自动判定」表示由当前装置、参数或数据判定达成；其余为手动勾选。",
+			"数据记录与图像来自 ZPLab 模拟内核，以导出时实验台状态为准。",
+		],
+	}
+
+
+func _export_report() -> void:
+	if module == null:
+		return
+	var data := _collect_report_data()
+	var title := str(experiment.get("title", "实验"))
+	var stamp := Time.get_datetime_string_from_system(false, true).replace(":", "-").replace(" ", "_")
+	var base := "%s_报告_%s" % [_safe_file_name(title), stamp]
+	var res: Dictionary = ZPReport.export_report(data, EXPORT_DIR, base)
+	if not bool(res.get("ok", false)):
+		EventBus.toast("导出失败：%s" % str(res.get("error", "未知错误")))
+		return
+	last_report_path = str(res.get("html", ""))
+	last_report_md_path = str(res.get("md", ""))
+	EventBus.toast("已导出实验报告（HTML + Markdown）：%s" % ProjectSettings.globalize_path(last_report_path))
+
+
+func _toggle_demo() -> void:
+	if _demo_active:
+		_stop_demo()
+		EventBus.toast("已停止演示")
+		_refresh_demo_button()
+		_eval_steps()
+		_refresh_panel()
+		return
+	var plan: Array = module.demo_plan(experiment) if module != null else []
+	if plan.is_empty():
+		EventBus.toast("该实验暂无演示脚本")
+		return
+	if Modal.is_open():
+		Modal.close()
+	_running = false
+	solver = null
+	_records_pending = false
+	_steps_sig = ""
+	_reset_to_initial()
+	_demo_plan = plan.duplicate()
+	_demo_index = 0
+	_demo_active = true
+	_demo_timer = 0.3
+	_step_tick = 0.0
+	_refresh_demo_button()
+	EventBus.toast("开始演示：%s" % str(experiment.get("title", "实验")))
+	_eval_steps()
+	_refresh_panel()
+
+
+func _stop_demo() -> void:
+	_demo_active = false
+	_demo_plan = []
+	_demo_index = 0
+	_demo_timer = 0.0
+	_refresh_demo_button()
+
+
+func _refresh_demo_button() -> void:
+	if _btn_demo == null:
+		return
+	_btn_demo.tooltip_text = "停止演示" if _demo_active else "一键示例演示"
+	_btn_demo.modulate = Color(1.35, 1.2, 0.7) if _demo_active else Color.WHITE
+
+
+func _demo_node(def_id: String, index: int) -> ApparatusNode:
+	var k := 0
+	for n in canvas.get_nodes():
+		if n.def_id == def_id:
+			if k == index:
+				return n
+			k += 1
+	return null
+
+
+func _run_next_demo_action() -> void:
+	if not _demo_active:
+		return
+	if _demo_index >= _demo_plan.size():
+		_demo_active = false
+		_demo_plan = []
+		_demo_index = 0
+		_refresh_demo_button()
+		EventBus.toast("演示完成")
+		_eval_steps()
+		_refresh_panel()
+		return
+	var action: Dictionary = _demo_plan[_demo_index]
+	_demo_index += 1
+	var kind := str(action.get("action", ""))
+	_demo_timer = 0.35
+	match kind:
+		"wait":
+			_demo_timer = float(action.get("seconds", 0.6))
+			return
+		"toast":
+			EventBus.toast(str(action.get("text", "")))
+		"tab":
+			_right_tab = str(action.get("tab", "props"))
+			_refresh_tabs()
+		"left_mode":
+			_left_mode = str(action.get("mode", "apparatus"))
+			_apparatus_query = ""
+			if _apparatus_search != null:
+				_apparatus_search.text = ""
+			_refresh_left_mode()
+			_refresh_apparatus_grid()
+		"select":
+			var sn := _demo_node(str(action.get("def", "")), int(action.get("index", 0)))
+			if sn != null:
+				canvas.select_node(sn)
+				canvas.raise_node(sn)
+				_selected = sn
+				if _right_tab == "props":
+					_refresh_panel()
+		"set_prop":
+			var pn := _demo_node(str(action.get("def", "")), int(action.get("index", 0)))
+			if pn != null:
+				_apply_prop(pn, str(action.get("key", "")), action.get("value"))
+		"move":
+			var mn := _demo_node(str(action.get("def", "")), int(action.get("index", 0)))
+			if mn != null:
+				canvas.move_node_to(mn, canvas.snap(action.get("pos", mn.position)))
+				if solver != null and solver.live_props():
+					_apply_overlay()
+				elif solver == null and _supports_content_preview():
+					_preview_overlay()
+		"mix":
+			var cn := _demo_node(str(action.get("def", "")), int(action.get("index", 0)))
+			if cn != null and module != null and cn.props.has("content"):
+				var cur := str(cn.get_prop("content", ""))
+				var res: Dictionary = module.mix_content(cur, str(action.get("reagent", "")))
+				var ns := str(res.get("state", cur))
+				if ns != cur:
+					_apply_prop(cn, "content", ns)
+		"run":
+			if not _running:
+				_toggle_run()
+		"pause":
+			if _running:
+				_toggle_run()
+		_:
+			pass
+	if _right_tab == "steps":
+		_eval_steps()
+		_refresh_panel()
+	_refresh_status()
 
 
 func _badge_outline() -> StyleBoxFlat:
@@ -1164,11 +1506,19 @@ func _build_records_panel() -> void:
 			rr.add_child(v_l)
 			rr.add_child(_col_label(str(r.get("unit", "")), 38))
 
+	var export_row := UiKit.hbox(8)
+	_panel_body.add_child(export_row)
 	var export_btn := UiKit.btn("导出 CSV", "download", "Soft")
+	export_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	export_btn.disabled = all_readings.is_empty()
 	export_btn.tooltip_text = "运行模拟并采集数据后可导出" if all_readings.is_empty() else "将全部记录导出为 CSV 文件"
 	export_btn.pressed.connect(_export_csv)
-	_panel_body.add_child(export_btn)
+	export_row.add_child(export_btn)
+	var report_btn := UiKit.btn("导出报告", "book", "Soft")
+	report_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	report_btn.tooltip_text = "导出 HTML + Markdown 实验报告（步骤、装置、数据与图像）"
+	report_btn.pressed.connect(_export_report)
+	export_row.add_child(report_btn)
 
 
 func _export_csv() -> void:
@@ -1209,6 +1559,7 @@ func _col_label(text: String, width: int) -> Label:
 func _do_undo() -> void:
 	if Modal.is_open():
 		return
+	_stop_demo()
 	var label := history.undo()
 	if label != "":
 		EventBus.toast("撤销：%s" % label)
@@ -1218,6 +1569,7 @@ func _do_undo() -> void:
 func _do_redo() -> void:
 	if Modal.is_open():
 		return
+	_stop_demo()
 	var label := history.redo()
 	if label != "":
 		EventBus.toast("重做：%s" % label)
@@ -1293,6 +1645,16 @@ func _step_once() -> void:
 
 
 func _process(delta: float) -> void:
+	if _demo_active:
+		_demo_timer -= delta
+		if _demo_timer <= 0.0:
+			_run_next_demo_action()
+	if _right_tab == "steps" and not _demo_active:
+		_step_tick += delta
+		if _step_tick >= 0.25:
+			_step_tick = 0.0
+			if _eval_steps():
+				_refresh_panel()
 	if not _running or solver == null:
 		return
 	if solver.nodes.size() != canvas.get_nodes().size():
@@ -1371,6 +1733,7 @@ func _open_settings() -> void:
 # 重置 / 保存 / 打开
 # --------------------------------------------------------------------------
 func _confirm_reset() -> void:
+	_stop_demo()
 	var box := UiKit.vbox(14)
 	var msg := UiKit.label("确定要恢复到初始布局吗？当前对器材位置与参数的改动将被清除。", "Muted")
 	UiKit.text_wrap(msg)
@@ -1516,6 +1879,7 @@ func _load_save(path: String) -> void:
 		EventBus.toast("存档格式不正确")
 		return
 	var pd := parsed as Dictionary
+	_stop_demo()
 	var target: Array = pd.get("apparatus", [])
 	var target_wires: Array = pd.get("wires", [])
 	var snapshot: Array = canvas.serialize()

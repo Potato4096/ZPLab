@@ -17,6 +17,8 @@
 | 化学药品色样 | 代码常量（`modules/chemistry/reaction_engine.gd`） | 8 | 药品卡片色块与溶液颜色取自 `ReactionEngine` 数据表，无独立图片文件 |
 | 光学光路 / 像箭头 | 运行时自绘（`lab/apparatus_node.gd` `ChemLayer` 的 `rays` / `optics_marks`） | — | 三条特殊光线、主光轴、F / F′ 标记、实像 / 虚像箭头、清晰光晕与散焦光斑全部由 `OpticsSolver` 数据驱动绘制，无图片文件 |
 
+> v0.6.0（P5 教学能力）未新增图片 / 字体等素材：实验报告 HTML 的样式与 SVG 折线图由 `core/report_writer.gd` 运行时生成，图标复用既有 `book / sparkles / download` 等自绘图标。
+
 ## 字体
 
 - 不打包字体文件。主题使用系统字体栈（`SystemFont`）：`Microsoft YaHei UI` → `Microsoft YaHei` → `PingFang SC` → `Noto Sans CJK SC` → `WenQuanYi Micro Hei`，随操作系统授权使用。

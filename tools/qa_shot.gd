@@ -50,6 +50,10 @@ func RunIt() -> void:
 			Router.navigate("lab", {"module": "optics", "experiment": "convex_lens_imaging"})
 		"lab_optics_measure":
 			Router.navigate("lab", {"module": "optics", "experiment": "measure_focal"})
+		"lab_steps":
+			Router.navigate("lab", {"module": "optics", "experiment": "convex_lens_imaging"})
+		"lab_steps_chem":
+			Router.navigate("lab", {"module": "chemistry", "experiment": "ca_co3_hcl"})
 		_:
 			Router.navigate("home")
 	await _frames(4)
@@ -128,6 +132,63 @@ func RunIt() -> void:
 				chem_page.call("_on_reagent_clicked", "naoh")
 			chem_page.call("_toggle_run")
 			await _frames(30)
+	if shot == "lab_steps" and host != null and host.get_child_count() > 0:
+		# 光学步骤页：运行并移动光源 / 光屏记录 3 种情形，展示自动判定进度
+		var stp: Node = host.get_child(0)
+		var stc: LabCanvas = stp.get("canvas")
+		if stc != null:
+			var ssrc: ApparatusNode = null
+			var sscr: ApparatusNode = null
+			for n in stc.get_nodes():
+				if n.def_id == "light_source":
+					ssrc = n
+				elif n.def_id == "screen":
+					sscr = n
+			stp.call("_toggle_run")
+			await get_tree().create_timer(0.6).timeout
+			if ssrc != null:
+				ssrc.position = Vector2(-160, 40)
+			if sscr != null:
+				sscr.position = Vector2(160, 40)
+			await get_tree().create_timer(0.65).timeout
+			if ssrc != null:
+				ssrc.position = Vector2(-120, 40)
+			if sscr != null:
+				sscr.position = Vector2(240, 40)
+			await get_tree().create_timer(0.65).timeout
+			stp.call("_toggle_run")
+			stp.set("_right_tab", "steps")
+			stp.call("_refresh_panel")
+			await _frames(15)
+	if shot == "lab_steps_chem" and host != null and host.get_child_count() > 0:
+		# 化学步骤页：加药 + 点燃酒精灯 + 运行，展示自动判定进度
+		var cstp: Node = host.get_child(0)
+		var cstc: LabCanvas = cstp.get("canvas")
+		if cstc != null:
+			var stube: ApparatusNode = null
+			var slamp: ApparatusNode = null
+			for n in cstc.get_nodes():
+				if n.def_id == "test_tube":
+					stube = n
+				elif n.def_id == "alcohol_lamp":
+					slamp = n
+			cstp.set("_left_mode", "reagents")
+			cstp.call("_refresh_left_mode")
+			cstp.call("_refresh_apparatus_grid")
+			if stube != null:
+				cstc.select_node(stube)
+				cstp.call("_on_reagent_clicked", "caco3")
+				cstp.call("_on_reagent_clicked", "hcl")
+			if slamp != null:
+				cstp.call("_apply_prop", slamp, "lit", true)
+				cstc.move_node_to(slamp, Vector2(-90, 40))
+			cstp.call("_preview_overlay")
+			cstp.call("_toggle_run")
+			await get_tree().create_timer(1.2).timeout
+			cstp.call("_toggle_run")
+			cstp.set("_right_tab", "steps")
+			cstp.call("_refresh_panel")
+			await _frames(15)
 	if shot.begins_with("lab_optics") and host != null and host.get_child_count() > 0:
 		var op_page: Node = host.get_child(0)
 		var occ: LabCanvas = op_page.get("canvas")

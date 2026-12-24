@@ -283,3 +283,161 @@ func _build_experiments() -> void:
 			],
 		},
 	]
+
+
+## 教学能力（P5）· 步骤自动判定：按当前器材、导线、运行状态与记录项判断。
+func step_checks(experiment: Dictionary, ctx: Dictionary) -> Array:
+	var nodes: Array = ctx.get("nodes", [])
+	var readings: Array = ctx.get("readings", [])
+	var started := bool(ctx.get("started", false))
+	var wires := int(ctx.get("wires", 0))
+	var out: Array = []
+	match str(experiment.get("id", "")):
+		"intro_mechanics":
+			out.append(_chk(_has(nodes, "inclined_plane"), "从左侧器材库点击或拖入斜面"))
+			out.append(_chk(_has(nodes, "cart"), "再放入小车，把它摆在斜面附近"))
+			out.append(_chk(_has(nodes, "spring_scale"), "再放入弹簧测力计，选中查看量程与分度值"))
+			out.append({"done": false, "hint": "选中任意器材修改参数并尝试撤销 / 重做，达成后手动勾选"})
+		"intro_circuit":
+			out.append(_chk(_has(nodes, "battery") and _has(nodes, "switch") and _has(nodes, "bulb") and wires >= 3, "电池组、小灯泡、开关与 3 根导线连成回路"))
+			out.append({"done": false, "hint": "用「连线」工具改接或右键删除导线，达成后手动勾选"})
+			out.append(_chk(started and _switch_closed(nodes), "闭合开关并点击「运行」观察灯泡发光"))
+			out.append(_chk(readings.size() >= 6, "运行中查看记录页数据（当前 %d 条）" % readings.size()))
+		"hooke_law":
+			out.append(_chk(_has(nodes, "spring_scale"), "放入弹簧测力计并选择合适量程"))
+			out.append(_chk(_has(nodes, "spring_scale") and _has(nodes, "cart") and started, "挂上小车作为钩码，点击「运行」"))
+			out.append(_chk(_has_reading(readings, "形变量 x") and readings.size() >= 4, "记录弹力 F 与形变量 x 的数据（当前 %d 条）" % readings.size()))
+			out.append({"done": false, "hint": "比较 F 与 x 的比值求出劲度系数，达成后手动勾选"})
+		"ohm_law":
+			out.append(_chk(_has(nodes, "battery") and _has(nodes, "ammeter") and _has(nodes, "switch") and _has(nodes, "bulb") and _has(nodes, "voltmeter") and wires >= 6, "电流表串联、电压表并联在灯泡两端（5 件器材 + 6 根导线）"))
+			out.append(_chk(started and _has_reading(readings, "电流表示数") and _has_reading(readings, "电压表示数"), "点击「运行」，读取电流表与电压表示数"))
+			out.append(_chk(started and not _switch_closed(nodes), "断开开关或删除导线，观察断路时电流表示数"))
+			out.append(_chk(readings.size() >= 8, "调节电压 / 灯泡参数并采集足够数据（当前 %d 条）" % readings.size()))
+		"series_parallel":
+			out.append(_chk(_has(nodes, "battery") and _has(nodes, "switch") and _count_def(nodes, "bulb") >= 2 and wires >= 5, "两只小灯泡并联、开关控制整个电路"))
+			out.append(_chk(started and _has_reading(readings, "电源电流 I") and _has_reading_suffix(readings, "· 电流 I"), "点击「运行」，比较干路电流与各支路灯泡电流"))
+			out.append(_chk(_bulb_power_changed(nodes), "在属性面板调节其中一只灯泡的额定功率，观察两灯亮度"))
+			out.append({"done": false, "hint": "用「连线」工具改接成串联电路并运行比较，达成后手动勾选"})
+	return out
+
+
+## 教学能力（P5）· 一键示例演示脚本。
+func demo_plan(experiment: Dictionary) -> Array:
+	match str(experiment.get("id", "")):
+		"intro_mechanics":
+			return [
+				{"action": "tab", "tab": "steps"},
+				{"action": "toast", "text": "演示：斜面 + 小车 + 弹簧测力计，观察受力与运动"},
+				{"action": "wait", "seconds": 0.9},
+				{"action": "select", "def": "cart"},
+				{"action": "run"},
+				{"action": "wait", "seconds": 1.3},
+				{"action": "tab", "tab": "records"},
+				{"action": "wait", "seconds": 1.3},
+				{"action": "pause"},
+				{"action": "toast", "text": "演示完成：画布显示受力箭头，记录页可查看 v–t 图像与 CSV 导出"},
+			]
+		"intro_circuit":
+			return [
+				{"action": "tab", "tab": "steps"},
+				{"action": "toast", "text": "演示：闭合开关，观察小灯泡发光"},
+				{"action": "wait", "seconds": 0.9},
+				{"action": "select", "def": "switch"},
+				{"action": "set_prop", "def": "switch", "key": "closed", "value": true},
+				{"action": "wait", "seconds": 0.6},
+				{"action": "run"},
+				{"action": "wait", "seconds": 1.4},
+				{"action": "tab", "tab": "records"},
+				{"action": "wait", "seconds": 1.3},
+				{"action": "pause"},
+				{"action": "toast", "text": "演示完成：可在记录页查看电流、电压、功率并导出数据"},
+			]
+		"hooke_law":
+			return [
+				{"action": "tab", "tab": "steps"},
+				{"action": "toast", "text": "演示：弹簧测力计挂上 0.5 kg 小车（F = 4.90 N，x = 9.8 cm）"},
+				{"action": "wait", "seconds": 1.0},
+				{"action": "select", "def": "spring_scale"},
+				{"action": "run"},
+				{"action": "wait", "seconds": 1.3},
+				{"action": "toast", "text": "更换为 1.0 kg 小车：F = 9.80 N，超过 5 N 量程出现警示"},
+				{"action": "wait", "seconds": 0.9},
+				{"action": "set_prop", "def": "cart", "key": "mass", "value": 1.0},
+				{"action": "run"},
+				{"action": "wait", "seconds": 1.3},
+				{"action": "tab", "tab": "records"},
+				{"action": "wait", "seconds": 1.3},
+				{"action": "pause"},
+			]
+		"ohm_law":
+			return [
+				{"action": "tab", "tab": "steps"},
+				{"action": "toast", "text": "演示：闭合回路中电流表、电压表读数与灯泡功率"},
+				{"action": "wait", "seconds": 0.9},
+				{"action": "run"},
+				{"action": "wait", "seconds": 1.5},
+				{"action": "tab", "tab": "records"},
+				{"action": "wait", "seconds": 1.4},
+				{"action": "pause"},
+				{"action": "toast", "text": "演示完成：记录页可导出 CSV 与实验报告"},
+			]
+		"series_parallel":
+			return [
+				{"action": "tab", "tab": "steps"},
+				{"action": "toast", "text": "演示：两只相同灯泡并联，干路电流等于两支路电流之和"},
+				{"action": "wait", "seconds": 0.9},
+				{"action": "run"},
+				{"action": "wait", "seconds": 1.5},
+				{"action": "tab", "tab": "records"},
+				{"action": "wait", "seconds": 1.4},
+				{"action": "pause"},
+				{"action": "toast", "text": "演示完成：可在记录页对比干路与各支路电流"},
+			]
+	return []
+
+
+func _has(nodes: Array, def_id: String) -> bool:
+	for n in nodes:
+		if n is ApparatusNode and n.def_id == def_id:
+			return true
+	return false
+
+
+func _count_def(nodes: Array, def_id: String) -> int:
+	var c := 0
+	for n in nodes:
+		if n is ApparatusNode and n.def_id == def_id:
+			c += 1
+	return c
+
+
+func _switch_closed(nodes: Array) -> bool:
+	for n in nodes:
+		if n is ApparatusNode and n.def_id == "switch":
+			return bool(n.get_prop("closed", false))
+	return false
+
+
+func _bulb_power_changed(nodes: Array) -> bool:
+	for n in nodes:
+		if n is ApparatusNode and n.def_id == "bulb" and absf(float(n.get_prop("power", 0.75)) - 0.75) > 0.001:
+			return true
+	return false
+
+
+func _has_reading(readings: Array, item: String) -> bool:
+	for r in readings:
+		if str(r.get("item", "")) == item:
+			return true
+	return false
+
+
+func _has_reading_suffix(readings: Array, suffix: String) -> bool:
+	for r in readings:
+		if str(r.get("item", "")).ends_with(suffix):
+			return true
+	return false
+
+
+func _chk(done: bool, hint: String) -> Dictionary:
+	return {"done": done, "hint": "" if done else hint}

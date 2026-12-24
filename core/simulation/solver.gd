@@ -65,6 +65,11 @@ func step_once(dt: float = 0.05) -> void:
 	_advance(dt)
 
 
+## 求解器是否已经真正开始过（首次 start / step_once 之后为 true；决定叠加层是否可见）。
+func has_started() -> bool:
+	return _started_once
+
+
 func readings() -> Array:
 	return _readings
 

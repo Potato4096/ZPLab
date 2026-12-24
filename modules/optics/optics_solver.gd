@@ -29,6 +29,11 @@ var _lens: ApparatusNode
 var _screen: ApparatusNode
 var _last_sig := ""
 var _points: Array = []
+# 教学能力（P5）步骤自动判定用的观察标记：本次求解器生命周期内是否曾出现过对应情形
+var _saw_at_focus := false
+var _saw_virtual := false
+var _saw_sharp := false
+var _saw_equal := false
 
 
 func _init() -> void:
@@ -41,9 +46,17 @@ func _on_reset() -> void:
 	_screen = null
 	_last_sig = ""
 	_points = []
+	_saw_at_focus = false
+	_saw_virtual = false
+	_saw_sharp = false
+	_saw_equal = false
 
 
 func _on_start() -> void:
+	_saw_at_focus = false
+	_saw_virtual = false
+	_saw_sharp = false
+	_saw_equal = false
 	_last_sig = ""
 	_points = []
 	_record_if_changed(true)
@@ -93,6 +106,14 @@ func _record_if_changed(force: bool) -> void:
 	if sig == _last_sig:
 		return
 	_last_sig = sig
+	if str(g.get("state", "")) == "at_focus":
+		_saw_at_focus = true
+	if str(g.get("state", "")) == "ok" and not bool(g.get("no_image", false)) and not bool(g.get("real", true)):
+		_saw_virtual = true
+	if bool(g.get("sharp", false)):
+		_saw_sharp = true
+		if absf(float(g.get("m", 0.0)) - 1.0) <= 0.03:
+			_saw_equal = true
 	if not bool(g.get("valid", false)) or bool(g.get("no_image", false)):
 		return
 	_push("物距 u", float(g.u), "cm")
@@ -369,3 +390,75 @@ func _build_lens_marks(g: Dictionary) -> Array:
 			"label": "虚像",
 		})
 	return marks
+
+
+## 供教学能力（P5）使用：返回当前成像分析结果（不依赖是否已运行）。
+func analyse() -> Dictionary:
+	_find_nodes()
+	return _compute()
+
+
+## 已记录的数据点（物距 u, 像距 v），供步骤判定使用。
+func data_points() -> Array:
+	return _points
+
+
+## 步骤自动判定：返回与实验 steps 对齐的 {"done","hint"} 数组（光学部分）。
+func step_checks(experiment_id: String, ctx: Dictionary) -> Array:
+	_find_nodes()
+	var g := analyse()
+	var started := bool(ctx.get("started", false))
+	var readings: Array = ctx.get("readings", [])
+	var pts := _points
+	var out: Array = []
+	var st := str(g.get("state", ""))
+	var f := float(g.get("f", 10.0))
+	var u := float(g.get("u", 0.0))
+	var v := float(g.get("v", 0.0))
+	var m := float(g.get("m", 0.0))
+	var ok := st == "ok"
+	var real := ok and bool(g.get("real", false))
+	var sharp := real and bool(g.get("sharp", false))
+	var has_rig := _source != null and _lens != null and _screen != null
+	match experiment_id:
+		"intro_optics":
+			out.append(_chk(has_rig, "保持光源、凸透镜与光屏都在光具座上"))
+			out.append(_chk(started, "点击顶部「运行」"))
+			var equal_now := real and sharp and absf(m - 1.0) <= 0.03 and absf(u - 2.0 * f) <= 0.5
+			var equal_2f: bool = _saw_equal or equal_now
+			out.append(_chk(equal_2f, "拖动光源 / 光屏使 u = v = 2f，光屏上清晰成倒立等大实像"))
+			out.append(_chk(pts.size() >= 2, "运行中拖动光源、光屏或调节焦距，累积多组记录（当前 %d 组）" % pts.size()))
+		"convex_lens_imaging":
+			out.append(_chk(_any_point(pts, func(p: Vector2) -> bool: return p.x > 2.0 * f + 0.3 and p.y > 0.0),
+				"把光源放在 u > 2f 处并运行，记录倒立缩小实像"))
+			out.append(_chk(_any_point(pts, func(p: Vector2) -> bool: return absf(p.x - 2.0 * f) <= 0.6 and p.y > 0.0),
+				"把光源移到 u = 2f 处，记录倒立等大实像"))
+			out.append(_chk(_any_point(pts, func(p: Vector2) -> bool: return p.x > f + 0.5 and p.x < 2.0 * f - 0.5 and p.y > 0.0),
+				"把光源移到 f < u < 2f 之间，记录倒立放大实像"))
+			var saw_virtual: bool = _saw_virtual or _any_point(pts, func(p: Vector2) -> bool: return p.y < 0.0)
+			var need_focus_step := _saw_at_focus and saw_virtual
+			var focus_hint := "把光源移到 u < f 处观察正立放大虚像" if _saw_at_focus else "把光源移到 u = f 处观察不成像，再移到 u < f 处观察虚像"
+			out.append(_chk(need_focus_step, focus_hint))
+			out.append(_chk(pts.size() >= 4, "在记录页查看数据表与 u–v 图像（已记录 %d 组）" % pts.size()))
+		"measure_focal":
+			var fixed_rig := ok and absf(u - 30.0) <= 0.6 and has_rig
+			out.append(_chk(fixed_rig, "把光源固定在距透镜 30 cm 处，光屏放在 10 cm 附近"))
+			out.append(_chk(started and sharp, "点击「运行」，拖动光屏直到像变清晰"))
+			out.append(_chk(_saw_sharp, "像最清晰时停下（观察清晰成像状态）"))
+			var f_meas := 0.0
+			if ok and real and absf(u + v) > 0.001:
+				f_meas = u * v / (u + v)
+			var measured := _saw_sharp and ok and real and absf(f_meas - f) <= 0.5 and not readings.is_empty()
+			out.append(_chk(measured, "读出 u、v 并代入 1/f = 1/u + 1/v 求出焦距（当前测算 f = %.1f cm，标称 %.1f cm）" % [f_meas, f]))
+	return out
+
+
+func _any_point(points: Array, pred: Callable) -> bool:
+	for p in points:
+		if p is Vector2 and bool(pred.call(p)):
+			return true
+	return false
+
+
+func _chk(done: bool, hint: String) -> Dictionary:
+	return {"done": done, "hint": "" if done else hint}

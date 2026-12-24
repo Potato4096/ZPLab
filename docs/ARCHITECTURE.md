@@ -1,6 +1,6 @@
 # 扎啤实验室 ZPLab · 架构设计
 
-> 版本：v0.5.0（基础框架 + 物理力学 / 电学内核 + 化学板块 + 光学板块：凸透镜成像求解器与光路叠加）  
+> 版本：v0.6.0（基础框架 + 物理力学 / 电学内核 + 化学板块 + 光学板块 + P5 教学能力：步骤自动判定 / 实验报告导出 / 一键示例演示）  
 > 引擎：Godot 4.8 · GL Compatibility · 2D 写实插画风工作台
 
 ## 1. 产品定位
@@ -116,8 +116,15 @@ var status: String              # "available" | "coming_soon"
 var categories: Array[String]   # 器材分类，如 ["力学", "电学"] / ["光学元件", "光具座"]
 var apparatus: Array[Dictionary]
 var experiments: Array[Dictionary]
-# 可选扩展（v0.4.0 / v0.5.0）：reagents（药品库）、describe_content() / mix_content()、supports_preview()
+# 可选扩展（v0.4.0 / v0.5.0 / v0.6.0）：reagents（药品库）、describe_content() / mix_content()、
+#   supports_preview()、step_checks(experiment, ctx) -> Array、demo_plan(experiment) -> Array
 ```
+
+**教学能力钩子（v0.6.0）**
+
+- `step_checks(experiment: Dictionary, ctx: Dictionary) -> Array`：返回与 `experiment.steps` 对齐的 `[{done: bool, hint: String}]`；`hint` 为未达成时的操作提示（达成时留空）。`LabPage` 提供的通用 `ctx`：`nodes / running / started / readings / series / wires / left_mode / solver`。默认返回空数组（全部手动勾选）；物理、化学、光学模块分别实现自己的判定条件（通用层不出现任何学科公式或名词）。
+- `demo_plan(experiment: Dictionary) -> Array`：返回声明式动作脚本，`LabPage` 按计时器依次执行。动作类型：`toast(text)`、`left_mode(mode)`、`select(def[, index])`、`set_prop(def, key, value[, index])`、`move(def, pos[, index])`、`mix(def, reagent[, index])`、`run`、`pause`、`tab(tab)`、`wait(seconds)`。演示开始前会重置到初始布局（可撤销），撤销 / 重做 / 重置 / 打开存档 / 切换实验都会自动停止演示。
+- 报告导出通用侧：`core/report_writer.gd`（`ZPReport.build_html(data)` / `build_markdown(data)` / `chart_svg(series)` / `export_report(data, dir, base_name)`）只吃 `LabPage._collect_report_data()` 组装的通用数据（标题、板块、步骤、器材参数、记录、`series()`），不依赖任何模块类型。
 
 **器材定义（apparatus）**
 
@@ -162,11 +169,12 @@ var experiments: Array[Dictionary]
 - **实现备忘（v0.1.0）**：撤销时节点只 `detach_node`、重做时 `attach_node` 复用同一
   `ApparatusNode` 实例，保证历史命令持有的节点引用始终有效；重置 / 打开存档会清空历史并以
   「快照 ↔ 目标布局」为单步可撤销命令入栈。`Modal` 与 Toast 层位于 CanvasLayer，需显式注入 Theme。
-  端到端冒烟见 `tools/smoke_core.tscn`、`tools/smoke_ui.tscn`、`tools/smoke_sim.tscn`、`tools/smoke_circuit.tscn`、`tools/smoke_chem.tscn`、`tools/smoke_optics.tscn`，截图见 `tools/qa_shot.gd`（`-- --zp-shot=home|library|lab|lab_select|lab_settings|lab_run|lab_records|lab_circuit|lab_open|lab_parallel|lab_chem|lab_chem_reagents|lab_chem_records|lab_optics|lab_optics_virtual|lab_optics_records|lab_optics_measure`）。
+  端到端冒烟见 `tools/smoke_core.tscn`、`tools/smoke_ui.tscn`、`tools/smoke_sim.tscn`、`tools/smoke_circuit.tscn`、`tools/smoke_chem.tscn`、`tools/smoke_optics.tscn`、`tools/smoke_teach.tscn`，截图见 `tools/qa_shot.gd`（`-- --zp-shot=home|library|lab|lab_select|lab_settings|lab_run|lab_records|lab_circuit|lab_open|lab_parallel|lab_chem|lab_chem_reagents|lab_chem_records|lab_optics|lab_optics_virtual|lab_optics_records|lab_optics_measure|lab_steps|lab_steps_chem`）。
 - **模拟内核接入（v0.2.0）**：`LabPage` 持有 `solver`，运行/暂停/单步按钮驱动；记录页有数据时显示 `LineChart` 折线图与最近 30 条表格，并可导出 CSV 到 `user://exports/`（UTF-8 BOM）。改参数、撤销重做、器材数量变化、重置、打开存档都会 `_stop_sim()` 释放求解器并清除叠加层（D-013）。
 - **电学与端子连线（v0.3.0）**：`LabCanvas` 新增 `wire` 工具与导线层（`wires: [{from_node, from_terminal, to_node, to_terminal}]`，实时读取端点位置绘制、随节点移动自动跟随）；点击一个接线柱再点击另一个发出 `wire_requested`，右键导线发出 `wire_remove_requested`，由 `LabPage` 转为 `ZPHistory` 命令（撤销删除导线时用 `insert_wire` 放回同一字典对象）；未完成连线时 `Esc` 取消。`ApparatusNode` 持有 `terminals`（`terminal_world / hit_terminal / set_terminal_highlight`），子节点 `terminal_layer.gd` 在插画之上绘制接线柱、高亮环与开关「闭合 / 断开」徽标；发光强度来自 overlay 的 `glow` 字段（`set_glow` 绘制径向光晕并提亮插画）。`CircuitSolver` 用改进节点电压法求解，导线/闭合开关/电流表取 0.0001 Ω、电压表取 1 MΩ，`status_text` 为 通路/断路/短路，各器材在 overlay 中输出 readout / warning / glow（D-014 ~ D-016）。
 - **光学板块（v0.5.0）**：新增 `modules/optics/optics_module.gd`（`OpticsModule`，id `optics`、accent `#7C3AED`、分类 `光学元件 / 光具座`；器材 `light_source` 物高 1–8 cm、`convex_lens` 焦距 5–30 cm、`screen`、`optical_bench` 640×128 宽幅光具座；3 个实验：认识光学实验器材 / 探究凸透镜成像的规律 / 测定凸透镜的焦距），在 `AppState` 注册为第 3 个板块。`LabModule` 新增 `supports_preview()`（默认 `reagents` 非空，光学覆写 `true`）；`LabCanvas` 新增 `node_moved(node)` 信号，`LabPage._on_node_moved()` 在拖动过程中实时刷新叠加层（`live_props()` 为真直接 `_apply_overlay()`，否则 `_preview_overlay()`）。`modules/optics/optics_solver.gd`（`OpticsSolver`，`live_props() = true`，`sample_interval = 0.5`）：1 cm = 8 px（光具座 640 px = 80 cm），`_compute()` 按 1/f = 1/u + 1/v 求 v（u < f 为负值虚像，u = f 不成像），m = |v|/u，像高 = m × 物高；u > 2f / u = 2f / f < u < 2f 分别判定缩小 / 等大 / 放大倒立实像，光源错侧与 u < 2 cm 给出警示；`overlay_for()` 在凸透镜节点输出 `rays`（虚线主光轴 + 三条特殊光线；虚像追加反向延长虚线）与 `optics_marks`（F / F′ 圆点、实像倒立箭头 / 虚像正立虚线箭头，`pill_dy = -36` 错开读数胶囊），在光屏节点输出像箭头（|v屏 − v| ≤ 0.35 cm 清晰光晕，否则散焦光斑 + 提示移动位置）；记录 `物距 u / 像距 v / 放大率 m / 像高 h′`，仅在 `_on_start()` 与装置签名变化时追加并累积 u–v 点。`ApparatusNode.ChemLayer` 新增射线 / 像箭头 / 散焦光斑绘制；`LineChart` 泛化为通用 x / y 轴（`series()` 可给 `x_label / x_unit / y_label`，支持负值）；`settings_dialog` 与主页页脚遍历模块注册表；`tools/smoke_optics.tscn` 覆盖公式、五种情形、叠加与实验台集成（D-021 ~ D-024）。
 - **化学板块（v0.4.0）**：`LabModule` 新增可选 `reagents: Array[Dictionary]` 与 `describe_content(state_id)` / `mix_content(current_state, reagent_id)` 两个可选方法（默认实现不感知化学），`LabPage` 左侧面板在 `reagents` 非空时显示「器材 / 药品」切换，药品卡片 `ReagentCard` 点击后把药品交给当前选中的带 `content` 属性容器；容器定义新增参数类型 `content`（字符串状态，随 `props` 存档），属性面板显示状态名称 / 现象说明与「清空容器」。`modules/chemistry/reaction_engine.gd`（`ReactionEngine`）维护 8 种药品、状态表与两级规则（状态规则 + 两两规则），无现象组合生成 `mix:<id>+<id>` 混合状态；`ChemistrySolver` 按 `content` 输出 overlay 的 `chem`（颜色 / 效果 / 沉淀色）与酒精灯 `flame`，按酒精灯距离（≤240 px）加热（6 ℃/s 至 85 ℃）或冷却（0.8 ℃/s 回落到 25 ℃）、累加 CO₂ 体积（2.4 mL/s，加热 ×1.8），采样写入 `温度`、`生成 CO₂ 体积` 与温度–时间曲线，并覆写 `live_props() = true` 使改参数 / 加药不中断运行（D-017 ~ D-020）。`ApparatusNode` 内置 `ChemLayer` 子节点在插画之上自绘液面 / 固体 / 铁钉 / 气泡 / 沉淀 / 析出铜 / 火焰；化学器材 SVG 不预置液体与火焰，状态全部由数据驱动。化学实验 3 个：酸碱指示剂变色、碳酸钙与稀盐酸、铁与硫酸铜；`tools/smoke_chem.tscn` 覆盖规则、求解器与实验台加药 / 撤销 / 存档 / 重置。
+- **教学能力（v0.6.0，P5 首批）**：`LabSolver` 新增 `has_started()`（首次 `start / step_once` 后为 true）；`OpticsSolver` 新增 `analyse()` / `data_points()` / `step_checks(experiment_id, ctx)` 与本次运行观察标记 `_saw_at_focus / _saw_virtual / _saw_sharp / _saw_equal`；`ChemistrySolver` 新增 `seen_states()`（本次求解器生命周期内容器出现过的状态集合，改药后即时记录）；`LabPage` 新增 `_step_context() / _eval_steps() / _collect_report_data() / _export_report() / _toggle_demo() / _run_next_demo_action()`，步骤页展示进度条、`x / n` 徽标、自动判定标记与未达成提示；`ZPReport`（`core/report_writer.gd`）生成自包含 HTML（内嵌 CSS + 内联 SVG 折线图，支持负值）与 Markdown 报告到 `user://exports/`；顶栏新增 `sparkles` 演示按钮、步骤页「一键演示本实验 / 导出实验报告」、记录页「导出报告」；`tools/smoke_teach.tscn` 覆盖三板块步骤判定、报告生成与回读、页面演示全流程（D-025 ~ D-028）。
 
 ### 4.3 存档格式（`.zplab`，JSON）
 
@@ -211,7 +219,8 @@ var experiments: Array[Dictionary]
 | **P3 物理 · 光学** | 凸透镜成像求解器、三条特殊光线与光路叠加、光屏清晰度、u–v 图像记录 | ✅ 已完成（v0.5.0，2026-12-24） |
 | **P3 延伸 · 热学 / 声学 / 更多光学** | 热传递、声波实验、凹透镜 / 平面镜成像 | 规划中（下一阶段候选） |
 | **P4 化学板块** | 器材（试管、烧杯、酒精灯、铁架台…）、反应规则引擎、现象动画（变色、沉淀、气泡）、药品库 | ✅ 已完成（v0.4.0，2026-12-24） |
-| **P5 教学能力** | 教材同步目录、步骤评分、实验报告导出、账号与云同步 | 规划中 |
+| **P5 教学能力** | 步骤自动判定与进度、实验报告导出（HTML + Markdown + SVG 图像）、一键示例演示（11 个实验） | ✅ 首批已完成（v0.6.0，2026-12-24） |
+| **P5 深化 · P3 延伸** | 教材同步目录、步骤评分、账号与云同步；热学 / 声学、凹透镜 / 平面镜成像 | 规划中（下一阶段候选） |
 
 ## 7. 工程约定
 
