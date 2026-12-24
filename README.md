@@ -9,11 +9,16 @@ ZPLab 是一个基于 **Godot 4.8** 的大型虚拟实验教学平台，对标 N
 实验步骤、数据记录、存档、撤销重做等能力由所有板块共用；物理、化学等学科板块以
 插件式模块接入，只负责自己的器材、实验预设与模拟内核。
 
+## 在线体验与自动部署（GitHub Pages）
+
+- 在线地址：**https://potato4096.github.io/ZPLab/**
+- 自动发布：推送到 `main` 分支（或在 Actions 页手动触发 `Deploy Web to GitHub Pages`）后，GitHub Actions 自动在 Ubuntu 无头环境导出 Godot Web 版并发布到独立的 `gh-pages` 分支；仓库 Settings → Pages 的 Source 设为 `gh-pages` 分支 `/ (root)`。构建脚本见 `.github/workflows/deploy-pages.yml`。
+
 ## 当前进度（v0.20.1 · 5 板块 28 个实验；实时运算 + 内置开源字体 + Web 网页版）
 
 - **内置开源字体与 Web 网页版导出（v0.20.1）**：
   - **内置字体告别系统依赖**：主题不再依赖 Windows 微软雅黑（`SystemFont`），改用打包进工程的 **Noto Sans SC 可变字重字体**（`assets/fonts/NotoSansSC-VF.ttf`，SIL OFL 1.1）并配 **DejaVu Sans**（`assets/fonts/DejaVuSans.ttf`）符号回退，解决化学下标 `₀-₉` 与 `✦✕⚙` 等字符缺字问题，同时让 Web 导出与无雅黑环境中文正常显示；
-  - **Web 导出预设**：新增 `Web` 预设（`variant/thread_support=false`，GL Compatibility），无需配置 COOP/COEP 跨域隔离响应头即可在普通静态服务器上运行；桌面产物位于 `/path/to/ZPLab-Web/`（含 `start_preview.bat` 一键本地预览，浏览器访问 `http://localhost:8080/index.html`；Web 包不能通过 `file://` 双击 `index.html` 直接运行）；
+  - **Web 导出预设**：新增 `Web` 预设（`variant/thread_support=false`，GL Compatibility），无需配置 COOP/COEP 跨域隔离响应头即可在普通静态服务器上运行；本地默认导出目录为 `build/web/`（`export_presets.cfg` 已使用相对路径入库，与 CI 共用同一预设），另附一键预览脚本；线上版由 GitHub Actions 自动发布到 `https://potato4096.github.io/ZPLab/`；Web 包不能通过 `file://` 双击 `index.html` 直接运行；
   - 自检：9 个冒烟全部 OK，`check_text.py OK`；桌面 `home / lab` 与 Web 浏览器端（首页、实验台实时运行与实时数据变化）均截图目检通过（D-069）。
 
 - **实验台实时运算（v0.20.0）**：

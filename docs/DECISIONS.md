@@ -516,3 +516,13 @@
   - CDP 目标列表里 `type == "page"` 的第一个可能是 Edge 自动打开的 `edge://sync-confirmation-dialog/` 标签页，必须按 `url` 过滤游戏地址（或监听并关闭同步弹窗），否则脚本会连到错误页面。
   - 无头 Edge 使用 SwiftShader 软渲染（`--use-angle=swiftshader`）时，进入实验台偶发 WebGL 上下文丢失与 `object does not belong to this context` 刷屏；改用硬件 ANGLE D3D11（`--use-gl=angle --use-angle=d3d11`）后零报错、`webglcontextlost` 未触发。
 - **影响**：`APP_VERSION = "0.20.1"`；`index.pck` 约 16.5 MB（内嵌 17.7 MB TTF 源经压缩后打包）；9 个冒烟 OK、`check_text.py OK`；桌面 `home / lab` 与 Edge Web 端首页、实验台实时运算（小车速度连续变化）截图目检全部通过。
+
+
+## D-070 GitHub Actions 自动构建 Web 并发布到 gh-pages 分支（GitHub Pages）
+- **背景**：用户已将仓库发布到 GitHub（`Potato4096/ZPLab`），要求「创建 GitHub Actions 配置文件，push 后自动编译为静态网页，放在独立的 gh-pages 分支中，并启用 GitHub Pages」。
+- **决定**：
+  - 新增 `.github/workflows/deploy-pages.yml`：触发条件为 `push` 到 `main` 分支和 `workflow_dispatch`（避免每次任意分支 push 都覆盖线上站点）；权限 `contents: write`；并发组 `pages` 取消进行中旧任务。
+  - 导出预设 `export_presets.cfg` 改为 `export_path="build/web/index.html"`（相对路径，不含任何本机用户名/目录），从 `.gitignore` 移除并正式入库，本地与 CI 共用同一份 Web 预设；`build/` 目录本身已在 `.gitignore` 中。其它密钥/环境文件（`.env*`、`*.pem`、`*.key`）继续保持忽略。
+  - Runner（`ubuntu-latest`）安装 Godot `4.8-stable` Linux 单线程无头导出环境：通过 `actions/cache@v4` 缓存 `~/godot-bin` 与 `~/.local/share/godot/export_templates/4.8.stable`；未命中缓存时从 GitHub Releases 下载（失败自动回退到官方对象存储镜像），TPZ 内只解压 `web_nothreads_release.zip` 与 `web_nothreads_debug.zip` 后删除原包节省磁盘。执行 `godot --headless --path . --import` 后执行 `godot --headless --path . --export-release "Web" build/web/index.html`（注意必须预先 `mkdir -p build/web`，否则 Godot 报「目标文件夹不存在或无法访问」）。
+  - 产物写入 `.nojekyll` 后使用 `peaceiris/actions-gh-pages@v4` 发布到 `gh-pages` 分支（`force_orphan: true`，不累积大体积 wasm 历史）；Pages 站点源设置为 `gh-pages` 分支 `/ (root)`（`build_type=legacy`），单线程 `variant/thread_support=false` 使站点在 GitHub Pages 默认响应头下即可直接运行，无需跨域隔离头。
+- **验证与注意**：本地用相同导出命令实测生成完整 `index.html / index.js / index.wasm / index.pck`；`gh` CLI 已具备 `repo` 与 `workflow` 权限可直接推送工作流与调用 Pages API。GitHub Pages 首次上线有数分钟 CDN 传播延迟；更新后浏览器若缓存旧包可按 `Ctrl+F5` 强刷。

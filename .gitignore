@@ -8,8 +8,7 @@
 build/
 export/
 
-# 本地导出与私密配置（含本机路径 / 证书密码）
-export_presets.cfg
+# 私密配置与密钥文件（export_presets.cfg 已改为相对路径并入库供 CI 使用）
 .env
 .env.*
 *.pem
