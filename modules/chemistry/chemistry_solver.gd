@@ -484,6 +484,8 @@ func overlay_for(node: Variant) -> Dictionary:
 		return {}
 	var state := str(n.get_prop("content", ""))
 	if state == "":
+		if n.def_id == "measuring_cylinder":
+			return {"readout": "量筒读数 %.1f mL" % float(n.get_prop("reading", 0.0))}
 		return {}
 	_seen_states[state] = true
 	var nkey := n.get_instance_id()
@@ -507,4 +509,7 @@ func overlay_for(node: Variant) -> Dictionary:
 	}
 	if heated2:
 		out["warning"] = "外焰加热中 · 反应加快" if _is_flame_aligned(n) else "加热中 · 反应加快"
+	# v0.26.0（C1）：量筒精确读数显示在读数胶囊（药品名 · 读数 mL）
+	if n.def_id == "measuring_cylinder":
+		out["readout"] = "%s · %.1f mL" % [str(info.get("name", "")), float(n.get_prop("reading", 0.0))]
 	return out

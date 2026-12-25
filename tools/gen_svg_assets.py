@@ -1286,6 +1286,118 @@ APPARATUS["fuse"] = svg_wide(
 )
 
 
+# --------------------------------------------------------------------------
+# 化学板块常见容器与量取器材（v0.26.0 C1 批次 1）：广口瓶 / 锥形瓶 / 圆底烧瓶 /
+# 量筒 / 集气瓶 / 水槽 / 蒸发皿 / 漏斗（含滤纸层）/ 陶土网。
+# 玻璃轮廓与 lab/apparatus_node.gd 的 ChemLayer.VESSEL_PRESETS 坐标一一对应（160 网格，中心 80,80）。
+# --------------------------------------------------------------------------
+APPARATUS["wide_mouth_bottle"] = svg_art(
+    f"""
+  {SHADOW}
+  <rect x="62" y="26" width="36" height="15" rx="4" fill="#CBD5E1" stroke="#475569" stroke-width="2.4"/>
+  <path d="M66 41 L66 55 C52 61 48 72 48 84 L48 124 C48 132 54 136 62 136 L98 136 C106 136 112 132 112 124 L112 84 C112 72 108 61 94 55 L94 41 Z"
+        fill="#E0F2FE" fill-opacity="0.35" stroke="#475569" stroke-width="2.6" stroke-linejoin="round"/>
+  <path d="M60 46h40" stroke="#FFFFFF" stroke-opacity="0.6" stroke-width="2.4" stroke-linecap="round"/>
+  <rect x="55" y="86" width="50" height="34" rx="5" fill="#F8FAFC" stroke="#CBD5E1" stroke-width="1.6"/>
+  <path d="M63 99h34M63 109h26" stroke="#94A3B8" stroke-width="3" stroke-linecap="round"/>
+  <path d="M54 76v50" stroke="#FFFFFF" stroke-opacity="0.82" stroke-width="3" stroke-linecap="round"/>
+""",
+)
+
+APPARATUS["conical_flask"] = svg_art(
+    f"""
+  {SHADOW}
+  <path d="M70 22 H90 V46 L120 126 C123 133 120 138 113 138 H47 C40 138 37 133 40 126 L70 46 Z"
+        fill="#E0F2FE" fill-opacity="0.32" stroke="#475569" stroke-width="2.8" stroke-linejoin="round"/>
+  <rect x="63" y="15" width="34" height="11" rx="5.5" fill="#CBD5E1" stroke="#475569" stroke-width="2.2"/>
+  <path d="M84 52 L94 88" stroke="#FFFFFF" stroke-opacity="0.85" stroke-width="3" stroke-linecap="round"/>
+  <path d="M58 124 h14 M72 108 h10 M78 86 h8" stroke="#475569" stroke-opacity="0.4" stroke-width="2" stroke-linecap="round"/>
+  <path d="M56 132 h48" stroke="#FFFFFF" stroke-opacity="0.55" stroke-width="2" stroke-linecap="round"/>
+""",
+)
+
+APPARATUS["round_flask"] = svg_art(
+    f"""
+  {SHADOW}
+  <path d="M68 18 H92 V52 C105 58 120 74 120 96 C120 119 102 138 80 138 C58 138 40 119 40 96 C40 74 55 58 68 52 Z"
+        fill="#E0F2FE" fill-opacity="0.32" stroke="#475569" stroke-width="2.8" stroke-linejoin="round"/>
+  <rect x="61" y="12" width="38" height="11" rx="5.5" fill="#CBD5E1" stroke="#475569" stroke-width="2.2"/>
+  <path d="M60 88 C58 74 64 64 72 58" fill="none" stroke="#FFFFFF" stroke-opacity="0.85" stroke-width="3" stroke-linecap="round"/>
+  <path d="M70 40h20" stroke="#FFFFFF" stroke-opacity="0.55" stroke-width="2.2" stroke-linecap="round"/>
+""",
+)
+
+APPARATUS["measuring_cylinder"] = svg_art(
+    f"""
+  <ellipse cx="80" cy="143" rx="38" ry="5" fill="#0F1B2D" fill-opacity="0.10"/>
+  <path d="M66 24 L66 122 C60 126 52 130 52 136 C52 140 60 143 80 143 C100 143 108 140 108 136 C108 130 100 126 94 122 L94 24 Z"
+        fill="#E0F2FE" fill-opacity="0.30" stroke="#475569" stroke-width="2.6" stroke-linejoin="round"/>
+  <path d="M62 31 L57 37" stroke="#475569" stroke-width="2.8" stroke-linecap="round"/>
+  <ellipse cx="80" cy="24" rx="14" ry="4.2" fill="#E2E8F0" stroke="#475569" stroke-width="2.2"/>
+  <path d="M88 40h8M88 52h13M88 64h8M88 76h13M88 88h8M88 100h13M88 112h8" stroke="#475569" stroke-opacity="0.5"
+        stroke-width="2" stroke-linecap="round"/>
+  <path d="M68 34 v84" stroke="#FFFFFF" stroke-opacity="0.85" stroke-width="3" stroke-linecap="round"/>
+  <rect x="50" y="132" width="60" height="10" rx="5" fill="#CBD5E1" stroke="#475569" stroke-width="2.2"/>
+""",
+)
+
+APPARATUS["gas_jar"] = svg_art(
+    f"""
+  {SHADOW}
+  <path d="M48 44 H112 V124 C112 132 106 136 98 136 H62 C54 136 48 132 48 124 Z"
+        fill="#E0F2FE" fill-opacity="0.32" stroke="#475569" stroke-width="2.8" stroke-linejoin="round"/>
+  <rect x="42" y="36" width="76" height="11" rx="5.5" fill="#CBD5E1" stroke="#475569" stroke-width="2.2"/>
+  <path d="M56 54 v70" stroke="#FFFFFF" stroke-opacity="0.85" stroke-width="3" stroke-linecap="round"/>
+  <path d="M100 62 h6 M100 76 h6 M100 104 h6" stroke="#475569" stroke-opacity="0.35" stroke-width="2" stroke-linecap="round"/>
+""",
+)
+
+APPARATUS["water_trough"] = svg_art(
+    """
+  <ellipse cx="80" cy="146" rx="66" ry="5" fill="#0F1B2D" fill-opacity="0.10"/>
+  <path d="M20 82 H140 V126 C140 136 132 140 122 140 H38 C28 140 20 136 20 126 Z"
+        fill="#E0F2FE" fill-opacity="0.30" stroke="#475569" stroke-width="2.8" stroke-linejoin="round"/>
+  <path d="M12 82 H148" stroke="#475569" stroke-width="4.2" stroke-linecap="round"/>
+  <path d="M12 82 H148" stroke="#FFFFFF" stroke-opacity="0.4" stroke-width="1.4" stroke-linecap="round"/>
+  <path d="M29 91 v42" stroke="#FFFFFF" stroke-opacity="0.8" stroke-width="3" stroke-linecap="round"/>
+""",
+)
+
+APPARATUS["evaporating_dish"] = svg_art(
+    """
+  <ellipse cx="80" cy="143" rx="52" ry="5" fill="#0F1B2D" fill-opacity="0.10"/>
+  <path d="M28 96 C36 122 56 136 80 136 C104 136 124 122 132 96 Z"
+        fill="#E0F2FE" fill-opacity="0.32" stroke="#475569" stroke-width="2.8" stroke-linejoin="round"/>
+  <path d="M26 96 H134" stroke="#475569" stroke-width="3.6" stroke-linecap="round"/>
+  <path d="M26 96 H134" stroke="#FFFFFF" stroke-opacity="0.4" stroke-width="1.4" stroke-linecap="round"/>
+  <path d="M38 103 C44 119 56 127 68 131" fill="none" stroke="#FFFFFF" stroke-opacity="0.8" stroke-width="2.8" stroke-linecap="round"/>
+""",
+)
+
+APPARATUS["funnel"] = svg_art(
+    """
+  <ellipse cx="80" cy="149" rx="30" ry="4" fill="#0F1B2D" fill-opacity="0.08"/>
+  <path d="M40 34 H120 L86 92 V142 C86 146 82 149 80 149 C78 149 74 146 74 142 V92 Z"
+        fill="#E0F2FE" fill-opacity="0.30" stroke="#475569" stroke-width="2.8" stroke-linejoin="round"/>
+  <path d="M32 34 H128" stroke="#475569" stroke-width="3.6" stroke-linecap="round"/>
+  <path d="M32 34 H128" stroke="#FFFFFF" stroke-opacity="0.4" stroke-width="1.4" stroke-linecap="round"/>
+  <path d="M46 42 L72 84" stroke="#FFFFFF" stroke-opacity="0.8" stroke-width="2.6" stroke-linecap="round"/>
+""",
+)
+
+APPARATUS["wire_gauze"] = svg_art(
+    """
+  <ellipse cx="80" cy="139" rx="62" ry="6" fill="#0F1B2D" fill-opacity="0.10"/>
+  <rect x="16" y="112" width="128" height="24" rx="4" fill="#CBD5E1" stroke="#64748B" stroke-width="2.6"/>
+  <path d="M28 114 v20 M40 114 v20 M52 114 v20 M64 114 v20 M76 114 v20 M88 114 v20 M100 114 v20 M112 114 v20 M124 114 v20"
+        stroke="#94A3B8" stroke-width="1.4" stroke-opacity="0.8"/>
+  <path d="M18 119 h124 M18 129 h124" stroke="#94A3B8" stroke-width="1.4" stroke-opacity="0.8"/>
+  <ellipse cx="80" cy="124" rx="34" ry="9" fill="#F8FAFC" stroke="#94A3B8" stroke-width="2.2"/>
+  <ellipse cx="80" cy="122.5" rx="24" ry="4.4" fill="#FFFFFF" fill-opacity="0.6"/>
+""",
+)
+
+
 def gen_apparatus() -> None:
     for name, content in APPARATUS.items():
         write(f"assets/apparatus/{name}.svg", content)

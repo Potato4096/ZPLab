@@ -39,13 +39,14 @@ func _ready() -> void:
 	await _test_sandbox()
 	await _test_tools()
 	await _test_bottles()
+	await _test_glassware()
 	_finish()
 
 
 func _test_rules() -> void:
 	_check(_mod.status == "available" and _mod.is_available(), "化学板块状态为 available")
 	_check(_mod.reagents.size() == 11, "药品库 11 种药品")
-	_check(_mod.apparatus.size() == 12 and _mod.experiments.size() == 6, "12 件器材 / 6 个可运行实验")
+	_check(_mod.apparatus.size() == 22 and _mod.experiments.size() == 6, "22 件器材 / 6 个可运行实验")
 	_check(_mod.categories == ["常用仪器", "测量与加热", "道具"], "分类：常用仪器 / 测量与加热 / 道具")
 	for e in _mod.experiments:
 		_check(not (e.get("layout", []) as Array).is_empty(), "实验「%s」带初始布局" % str(e.get("title", "")))
@@ -1115,6 +1116,109 @@ func _test_bottles() -> void:
 	page.call("_do_undo")
 	await get_tree().process_frame
 	_check(canvas.get_nodes().size() == before, "撤销放置试剂瓶后画布节点数恢复")
+
+
+## 化学容器与量取器材（v0.26.0 C1 批次 1）：10 件新器材定义 / vessel 几何 / 可加热与倾倒规则 / 量筒读数 / 实验台集成。
+func _test_glassware() -> void:
+	_check(_mod.apparatus.size() == 22, "化学器材 22 件（新增 10 件容器与量取器材）")
+	var new_ids := ["wide_mouth_bottle", "narrow_mouth_bottle", "conical_flask", "round_flask",
+		"measuring_cylinder", "gas_jar", "water_trough", "evaporating_dish", "funnel", "wire_gauze"]
+	for id in new_ids:
+		var d: Dictionary = _mod.find_apparatus(id)
+		_check(not d.is_empty() and ResourceLoader.exists(str(d.get("icon", ""))), "器材 %s：定义与自绘 SVG 存在" % id)
+	var presets: Dictionary = ApparatusNode.ChemLayer.VESSEL_PRESETS
+	for id in ["wide_mouth_bottle", "narrow_mouth_bottle", "conical_flask", "round_flask",
+			"measuring_cylinder", "gas_jar", "water_trough", "evaporating_dish", "funnel"]:
+		var d2: Dictionary = _mod.find_apparatus(id)
+		var vk := str(d2.get("vessel", ""))
+		_check(vk != "" and presets.has(vk), "器材 %s 的 vessel 几何已登记（%s）" % [id, vk])
+	# 可加热 / 可倾倒 / 接收规则
+	var flask := _make_node("conical_flask", {"content": "hcl"})
+	var cyl := _make_node("measuring_cylinder", {"content": "na2co3", "reading": 12.5})
+	var dish := _make_node("evaporating_dish", {"content": "water"})
+	var funnel := _make_node("funnel", {"content": ""})
+	var gc := _make_node("gas_jar", {"content": ""})
+	_check(SandboxRules.is_heatable(flask) and SandboxRules.is_heatable(dish), "锥形瓶 / 蒸发皿可拖到酒精灯上直接加热")
+	_check(not SandboxRules.is_heatable(cyl) and not SandboxRules.is_heatable(funnel) and not SandboxRules.is_heatable(gc),
+		"量筒 / 漏斗 / 集气瓶不可直接加热")
+	_check(not SandboxRules.is_pour_source(funnel) and SandboxRules.is_pour_target(funnel), "漏斗只能接收倾倒（不作倾倒源）")
+	_check(SandboxRules.is_pour_source(flask) and SandboxRules.is_pour_target(flask), "锥形瓶可倾倒也可接收")
+	# 量筒精确读数胶囊
+	var s := ChemistrySolver.new()
+	s.setup(_mod, {}, [flask, cyl, dish, funnel])
+	_check(str(s.overlay_for(cyl).get("readout", "")) == "碳酸钠溶液 · 12.5 mL", "量筒读数胶囊：药品名 · 读数 mL")
+	cyl.set_prop("reading", 30.0)
+	_check(str(s.overlay_for(cyl).get("readout", "")) == "碳酸钠溶液 · 30.0 mL", "调整液面读数后量筒读数同步更新")
+	cyl.set_prop("content", "")
+	_check(str(s.overlay_for(cyl).get("readout", "")) == "量筒读数 30.0 mL", "空量筒也显示液面读数")
+	var ov_f: Dictionary = s.overlay_for(flask)
+	_check(str(ov_f.get("chem", {}).get("effect", "")) == "" and str(ov_f.get("readout", "")) == "稀盐酸",
+		"锥形瓶叠加层：无现象时报出药品名")
+	# 蒸发皿对准外焰加热（空间规则）
+	var lamp := _make_node("alcohol_lamp", {"lit": true})
+	lamp.position = Vector2(0, 120)
+	dish.position = SandboxRules.snap_heat_pos(lamp, dish)
+	_check(bool(SandboxRules.heat_alignment(lamp, dish).get("aligned", false)), "蒸发皿吸附后对准酒精灯外焰")
+	var s2 := ChemistrySolver.new()
+	s2.setup(_mod, {}, [lamp, dish])
+	_check(str(s2.overlay_for(lamp).get("readout", "")) == "外焰加热中", "外焰对准蒸发皿时酒精灯显示「外焰加热中」")
+	# 页面级：添加锥形瓶与量筒 → 量筒靠近锥形瓶倾倒 → 反应 → 撤销恢复
+	var packed: PackedScene = load("res://app/main.tscn")
+	var app: Control = packed.instantiate()
+	add_child(app)
+	await get_tree().process_frame
+	await get_tree().process_frame
+	Router.navigate("lab", {"module": "chemistry", "experiment": "ca_co3_hcl"})
+	await get_tree().process_frame
+	await get_tree().process_frame
+	var host: Control = app.get_node("PageHost")
+	var page: Node = host.get_child(0)
+	var canvas: LabCanvas = page.get("canvas")
+	if canvas == null:
+		_check(false, "载入化学实验台用于容器器材测试")
+		return
+	# 把实验自带试管移到一边，避免成为量筒最近倾倒目标
+	for en in canvas.get_nodes():
+		if en is ApparatusNode and (en as ApparatusNode).def_id == "test_tube":
+			canvas.move_node_to(en as ApparatusNode, Vector2(520, 380))
+	page.call("_add_apparatus", "conical_flask", Vector2(-90, 80), false)
+	await get_tree().process_frame
+	var pf: ApparatusNode = canvas.get_selected()
+	page.call("_apply_prop", pf, "content", "hcl")
+	page.call("_add_apparatus", "measuring_cylinder", Vector2(40, 80), false)
+	await get_tree().process_frame
+	var pc: ApparatusNode = canvas.get_selected()
+	page.call("_apply_prop", pc, "content", "na2co3")
+	page.call("_apply_prop", pc, "reading", 15.0)
+	_check(pf != null and pf.def_id == "conical_flask" and str(pf.solver_overlay.get("readout", "")) == "稀盐酸",
+		"实验台添加锥形瓶并显示叠加层读数")
+	_check(pc != null and pc.def_id == "measuring_cylinder"
+		and str(pc.solver_overlay.get("readout", "")) == "碳酸钠溶液 · 15.0 mL", "实验台添加量筒并显示精确读数")
+	if pf == null or pc == null:
+		return
+	canvas.select_node(pc)
+	page.set("_sandbox_tick", 0.0)
+	page.call("_tick_sandbox", 0.1)
+	var bar: Control = page.get("_sandbox_bar")
+	var sbtn: Button = page.get("_sandbox_btn")
+	_check(bar != null and bar.visible and sbtn != null and sbtn.text == "把量筒倒入锥形瓶", "量筒靠近锥形瓶：浮出「把量筒倒入锥形瓶」")
+	page.call("_on_pour_pressed")
+	await get_tree().process_frame
+	_check(str(pc.get_prop("content", "")) == "" and str(pf.get_prop("content", "")) != "hcl",
+		"倾倒后量筒倒空、锥形瓶得到生成物")
+	_check(str(pf.solver_overlay.get("chem", {}).get("effect", "")) == "bubbles", "锥形瓶内混合后产生气泡现象")
+	page.call("_do_undo")
+	await get_tree().process_frame
+	_check(str(pc.get_prop("content", "")) == "na2co3" and str(pf.get_prop("content", "")) == "hcl",
+		"撤销倾倒：量筒与锥形瓶恢复原状态（守恒）")
+	page.call("_add_apparatus", "funnel", Vector2(300, -160), false)
+	await get_tree().process_frame
+	var pfunnel: ApparatusNode = canvas.get_selected()
+	_check(pfunnel != null and pfunnel.def_id == "funnel" and not SandboxRules.is_heatable(pfunnel), "实验台添加漏斗：不可直接加热")
+	page.call("_add_apparatus", "wire_gauze", Vector2(-240, 200), false)
+	await get_tree().process_frame
+	var pgauze: ApparatusNode = canvas.get_selected()
+	_check(pgauze != null and pgauze.def_id == "wire_gauze" and not pgauze.props.has("content"), "实验台添加陶土网：非容器支撑器材")
 
 
 func _finish() -> void:

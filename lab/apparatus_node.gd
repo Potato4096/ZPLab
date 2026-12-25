@@ -4,10 +4,39 @@ extends Node2D
 ## 动态现象层（溶液颜色 / 气泡 / 沉淀 / 析出铜 / 火焰）由求解器 overlay 的 "chem" 字段驱动，按器材轮廓自绘。
 
 class ChemLayer extends Node2D:
+	## 容器几何预设（v0.26.0 C1）：以 160 逻辑网格中心为原点的液体 / 内容物绘制区域，
+	## shape 支持 rect（圆角矩形）/ conical（锥形瓶）/ bowl（圆底烧瓶 / 蒸发皿）/ funnel（漏斗）。
+	## 新增容器只需在此登记几何或由器材定义直接传 vessel 字典。
+	const VESSEL_PRESETS := {
+		"beaker": {"shape": "rect", "l": -40.0, "r": 40.0, "t": -46.0, "b": 56.0, "rad": 16.0},
+		"test_tube": {"shape": "rect", "l": -16.0, "r": 16.0, "t": -50.0, "b": 48.0, "rad": 16.0},
+		"wide_mouth_bottle": {"shape": "rect", "l": -28.0, "r": 28.0, "t": -18.0, "b": 52.0, "rad": 12.0},
+		"narrow_mouth_bottle": {"shape": "rect", "l": -35.0, "r": 35.0, "t": -8.0, "b": 52.0, "rad": 12.0},
+		"conical_flask": {"shape": "conical", "l": -38.0, "r": 38.0, "t": -32.0, "b": 54.0, "top_w": 9.0, "rad": 10.0, "fill": 0.5},
+		"round_flask": {"shape": "bowl", "l": -37.0, "r": 37.0, "t": -21.0, "b": 53.0, "cx": 0.0, "cy": 16.0, "rx": 37.0, "ry": 37.0, "rad": 28.0, "fill": 0.6},
+		"measuring_cylinder": {"shape": "rect", "l": -12.0, "r": 12.0, "t": -50.0, "b": 44.0, "rad": 4.0},
+		"gas_jar": {"shape": "rect", "l": -29.0, "r": 29.0, "t": -30.0, "b": 52.0, "rad": 8.0},
+		"water_trough": {"shape": "rect", "l": -54.0, "r": 54.0, "t": 8.0, "b": 54.0, "rad": 8.0},
+		"evaporating_dish": {"shape": "bowl", "l": -46.0, "r": 46.0, "t": 18.0, "b": 52.0, "cx": 0.0, "cy": 18.0, "rx": 46.0, "ry": 34.0, "rad": 18.0, "fill": 0.3},
+		"funnel": {"shape": "funnel", "l": -36.0, "r": 36.0, "t": -40.0, "cone_b": 10.0, "stem_w": 5.0, "b": 64.0, "rad": 4.0, "fill": 0.3, "filter": true},
+	}
 	var overlay: Dictionary = {}
 	var box := Vector2(120, 120)
 	var vessel := ""
+	var vessel_geom: Dictionary = {}
 	var phase := 0.0
+
+	func setup_vessel(v: Variant, filter_layer: bool = false) -> void:
+		vessel = ""
+		vessel_geom = {}
+		if v is Dictionary:
+			vessel_geom = (v as Dictionary).duplicate(true)
+		elif v is String:
+			vessel = str(v)
+			if VESSEL_PRESETS.has(vessel):
+				vessel_geom = (VESSEL_PRESETS[vessel] as Dictionary).duplicate(true)
+		if filter_layer:
+			vessel_geom["filter"] = true
 
 	func _draw() -> void:
 		var rays: Array = overlay.get("rays", [])
@@ -36,10 +65,8 @@ class ChemLayer extends Node2D:
 		if effect == "lamp":
 			_draw_flame(u)
 			return
-		if vessel == "beaker":
-			_draw_vessel(u, -40.0, 40.0, -46.0, 56.0, 16.0, chem)
-		elif vessel == "test_tube":
-			_draw_vessel(u, -16.0, 16.0, -50.0, 48.0, 16.0, chem)
+		if not vessel_geom.is_empty():
+			_draw_vessel(chem)
 
 	func _draw_ray(r: Dictionary) -> void:
 		var pts: Array = r.get("points", [])
@@ -180,39 +207,133 @@ class ChemLayer extends Node2D:
 		else:
 			draw_polyline(pts, Color(0.42, 0.75, 0.6, 0.62), 1.8, true)
 
-	func _draw_vessel(u: float, x0: float, x1: float, top_v: float, bot_v: float, rad_v: float, chem: Dictionary) -> void:
-		var l := x0 * u
-		var r := x1 * u
-		var t := top_v * u
-		var b := bot_v * u
+	## 通用容器内容物绘制（v0.26.0）：rect 保持旧烧杯 / 试管的圆角矩形液面，
+	## conical / bowl / funnel 用多边形液面，沉淀 / 气泡 / 金属 / 固体堆共用同一套边界。
+	func _grid_half_width(g: Dictionary, y: float, u: float) -> float:
+		var shape := str(g.get("shape", "rect"))
+		if shape == "conical":
+			var t := float(g.get("t", -32.0))
+			var bg := float(g.get("b", 54.0))
+			var top_w := float(g.get("top_w", 9.0))
+			var bot_w := float(g.get("r", 38.0))
+			var k := clampf((y - t) / maxf(bg - t, 0.001), 0.0, 1.0)
+			return lerpf(top_w, bot_w, k) * u
+		if shape == "funnel":
+			var t2 := float(g.get("t", -40.0))
+			var cb := float(g.get("cone_b", 10.0))
+			var top_w2 := float(g.get("r", 36.0))
+			var stem_w := float(g.get("stem_w", 5.0))
+			var k2 := clampf((y - t2) / maxf(cb - t2, 0.001), 0.0, 1.0)
+			return lerpf(top_w2, stem_w, k2) * u
+		return float(g.get("rx", g.get("r", 40.0))) * u
+
+	func _liquid_polygon(g: Dictionary, u: float, fill_frac: float) -> PackedVector2Array:
+		var shape := str(g.get("shape", "rect"))
+		var pts := PackedVector2Array()
+		var f := clampf(fill_frac, 0.02, 0.98)
+		if shape == "bowl":
+			var cx := float(g.get("cx", 0.0))
+			var cy := float(g.get("cy", 0.0))
+			var rx := float(g.get("rx", 37.0))
+			var ry := float(g.get("ry", 37.0))
+			var t := float(g.get("t", cy - ry))
+			var bg := float(g.get("b", cy + ry))
+			var sy := lerpf(bg, t, f)
+			var ratio := clampf((sy - cy) / maxf(ry, 0.001), -0.98, 0.98)
+			var a := asin(ratio)
+			var steps := 24
+			for i in steps + 1:
+				var th := lerpf(a, PI - a, float(i) / float(steps))
+				pts.append(Vector2((cx + rx * cos(th)) * u, (cy + ry * sin(th)) * u))
+			return pts
+		var t3 := float(g.get("t", -32.0))
+		var b3 := float(g.get("b", 54.0))
+		if shape == "funnel":
+			var cb := float(g.get("cone_b", 10.0))
+			var stem_w := float(g.get("stem_w", 5.0))
+			var cone_sy := lerpf(cb, t3, f)
+			var hw := _grid_half_width(g, cone_sy, u)
+			pts.append(Vector2(-hw, cone_sy * u))
+			pts.append(Vector2(hw, cone_sy * u))
+			pts.append(Vector2(stem_w * u, cb * u))
+			pts.append(Vector2(stem_w * u, (b3 - 2.0) * u))
+			pts.append(Vector2(-stem_w * u, (b3 - 2.0) * u))
+			pts.append(Vector2(-stem_w * u, cb * u))
+			return pts
+		var sy3 := lerpf(b3, t3, f)
+		var hw3 := _grid_half_width(g, sy3, u)
+		var bot_w := float(g.get("r", 38.0)) * u
+		pts.append(Vector2(-hw3, sy3 * u))
+		pts.append(Vector2(hw3, sy3 * u))
+		pts.append(Vector2(bot_w - 2.0 * u, (b3 - 2.0) * u))
+		pts.append(Vector2(-bot_w + 2.0 * u, (b3 - 2.0) * u))
+		return pts
+
+	func _draw_filter_paper(u: float, g: Dictionary) -> void:
+		var t := float(g.get("t", -40.0))
+		var cb := float(g.get("cone_b", 10.0))
+		var top_w := float(g.get("r", 36.0)) - 4.0
+		var bot_w := float(g.get("stem_w", 5.0)) + 1.0
+		var pts := PackedVector2Array([
+			Vector2(-top_w * 0.92 * u, (t + 3.0) * u),
+			Vector2(top_w * 0.92 * u, (t + 3.0) * u),
+			Vector2(bot_w * u, (cb - 1.0) * u),
+			Vector2(-bot_w * u, (cb - 1.0) * u),
+		])
+		draw_colored_polygon(pts, Color("#F8FAFC"))
+		draw_line(Vector2(-top_w * 0.5 * u, (t + 7.0) * u), Vector2(-2.0 * u, (cb - 3.0) * u), Color("#CBD5E1"), 1.2, true)
+		draw_line(Vector2(top_w * 0.5 * u, (t + 7.0) * u), Vector2(2.0 * u, (cb - 3.0) * u), Color("#CBD5E1"), 1.2, true)
+		draw_line(Vector2(-top_w * 0.9 * u, (t + 3.2) * u), Vector2(top_w * 0.9 * u, (t + 3.2) * u), Color("#94A3B8"), 1.8, true)
+
+	func _draw_vessel(chem: Dictionary) -> void:
+		var g := vessel_geom
+		var u: float = minf(box.x, box.y) / 160.0
+		var l := float(g.get("l", -40.0)) * u
+		var r := float(g.get("r", 40.0)) * u
+		var t := float(g.get("t", -46.0)) * u
+		var b := float(g.get("b", 56.0)) * u
+		var rad := float(g.get("rad", 12.0)) * u
+		var shape := str(g.get("shape", "rect"))
 		var w := r - l
 		var h := b - t
-		var glass := StyleBoxFlat.new()
-		glass.bg_color = Color("#F1F7FE")
-		glass.corner_radius_bottom_left = int(rad_v * u)
-		glass.corner_radius_bottom_right = int(rad_v * u)
-		glass.anti_aliasing = true
-		draw_style_box(glass, Rect2(l, t, w, h))
 		var effect := str(chem.get("effect", ""))
 		var color: Color = chem.get("color", Color("#E2E8F0"))
+		var fill_frac := float(g.get("fill", 0.60))
+		if shape == "rect":
+			var glass := StyleBoxFlat.new()
+			glass.bg_color = Color("#F1F7FE")
+			glass.corner_radius_bottom_left = int(rad)
+			glass.corner_radius_bottom_right = int(rad)
+			glass.anti_aliasing = true
+			draw_style_box(glass, Rect2(l, t, w, h))
+		elif shape == "funnel" and bool(g.get("filter", false)):
+			_draw_filter_paper(u, g)
 		if effect == "solid":
 			var melt := clampf(float(chem.get("melt", 0.0)), 0.0, 1.0)
 			var pile_r := w * 0.34
 			var pile_c := Vector2(0.0, b - h * 0.14)
 			if melt > 0.0:
-				# 熔化中：底部先出现液体，剩余固体堆随熔化比例缩小并浮在液面上
-				var lh := (b - 1.5 * u - t) * (0.10 + 0.50 * melt)
-				var lt := b - 1.5 * u - lh
-				var sb0 := StyleBoxFlat.new()
-				sb0.bg_color = Color(color.r, color.g, color.b, 0.82)
-				var br0 := int(maxf(rad_v * u - 2.0, 2.0))
-				sb0.corner_radius_bottom_left = br0
-				sb0.corner_radius_bottom_right = br0
-				sb0.anti_aliasing = true
-				draw_style_box(sb0, Rect2(l + 1.5 * u, lt, w - 3.0 * u, b - lt - 1.5 * u))
-				draw_line(Vector2(l + 3.0 * u, lt), Vector2(r - 3.0 * u, lt), Color(1, 1, 1, 0.6), 1.6, true)
-				pile_r = w * 0.34 * (1.0 - 0.66 * melt)
-				pile_c = Vector2(0.0, lt - pile_r * 0.5)
+				if shape == "rect":
+					# 熔化中：底部先出现液体，剩余固体堆随熔化比例缩小并浮在液面上
+					var lh := (b - 1.5 * u - t) * (0.10 + 0.50 * melt)
+					var lt := b - 1.5 * u - lh
+					var sb0 := StyleBoxFlat.new()
+					sb0.bg_color = Color(color.r, color.g, color.b, 0.82)
+					var br0 := int(maxf(rad - 2.0, 2.0))
+					sb0.corner_radius_bottom_left = br0
+					sb0.corner_radius_bottom_right = br0
+					sb0.anti_aliasing = true
+					draw_style_box(sb0, Rect2(l + 1.5 * u, lt, w - 3.0 * u, b - lt - 1.5 * u))
+					draw_line(Vector2(l + 3.0 * u, lt), Vector2(r - 3.0 * u, lt), Color(1, 1, 1, 0.6), 1.6, true)
+					pile_r = w * 0.34 * (1.0 - 0.66 * melt)
+					pile_c = Vector2(0.0, lt - pile_r * 0.5)
+				else:
+					var mpoly := _liquid_polygon(g, u, lerpf(0.14, 0.56, melt))
+					if mpoly.size() >= 3:
+						draw_colored_polygon(mpoly, Color(color.r, color.g, color.b, 0.82))
+					var lt2 := b - h * (0.14 + 0.50 * melt)
+					pile_r = w * 0.30 * (1.0 - 0.66 * melt)
+					pile_c = Vector2(0.0, lt2 - pile_r * 0.5)
 			draw_circle(pile_c, pile_r, Color("#FFFFFF"))
 			draw_circle(pile_c + Vector2(-pile_r * 0.47, pile_r * 0.14), pile_r * 0.62, Color("#F8FAFC"))
 			draw_arc(pile_c, pile_r, PI, TAU, 20, Color("#CBD5E1"), 1.4, true)
@@ -223,39 +344,60 @@ class ChemLayer extends Node2D:
 			draw_rect(Rect2(bar.position.x + 1.5 * u, bar.position.y, bar.size.x * 0.28, bar.size.y), Color("#CBD5E1"))
 			draw_rect(bar, Color("#64748B"), false, 1.6)
 			return
-		var liquid_top := b - h * 0.60
-		var sb := StyleBoxFlat.new()
-		sb.bg_color = Color(color.r, color.g, color.b, 0.9)
-		var br := int(maxf(rad_v * u - 2.0, 2.0))
-		sb.corner_radius_bottom_left = br
-		sb.corner_radius_bottom_right = br
-		sb.anti_aliasing = true
-		draw_style_box(sb, Rect2(l + 1.5 * u, liquid_top, w - 3.0 * u, b - liquid_top - 1.5 * u))
-		draw_line(Vector2(l + 3.0 * u, liquid_top), Vector2(r - 3.0 * u, liquid_top), Color(1, 1, 1, 0.6), 1.6, true)
-		draw_line(Vector2(l + 5.0 * u, liquid_top + 8.0 * u), Vector2(l + 5.0 * u, b - 12.0 * u), Color(1, 1, 1, 0.32), maxf(2.0 * u, 1.0), true)
+		var liquid_top := b - h * fill_frac
+		if shape == "rect":
+			liquid_top = b - h * 0.60
+			var sb := StyleBoxFlat.new()
+			sb.bg_color = Color(color.r, color.g, color.b, 0.9)
+			var br := int(maxf(rad - 2.0, 2.0))
+			sb.corner_radius_bottom_left = br
+			sb.corner_radius_bottom_right = br
+			sb.anti_aliasing = true
+			draw_style_box(sb, Rect2(l + 1.5 * u, liquid_top, w - 3.0 * u, b - liquid_top - 1.5 * u))
+			draw_line(Vector2(l + 3.0 * u, liquid_top), Vector2(r - 3.0 * u, liquid_top), Color(1, 1, 1, 0.6), 1.6, true)
+			draw_line(Vector2(l + 5.0 * u, liquid_top + 8.0 * u), Vector2(l + 5.0 * u, b - 12.0 * u), Color(1, 1, 1, 0.32), maxf(2.0 * u, 1.0), true)
+		else:
+			var poly := _liquid_polygon(g, u, fill_frac)
+			if poly.size() < 3:
+				return
+			draw_colored_polygon(poly, Color(color.r, color.g, color.b, 0.9))
+			if shape == "bowl":
+				draw_line(poly[0], poly[poly.size() - 1], Color(1, 1, 1, 0.6), 1.6, true)
+			else:
+				draw_line(poly[0], poly[1], Color(1, 1, 1, 0.6), 1.6, true)
+			if shape != "funnel":
+				draw_line(Vector2(l + w * 0.16, liquid_top + 8.0 * u), Vector2(l + w * 0.12, b - 12.0 * u), Color(1, 1, 1, 0.32), maxf(2.0 * u, 1.0), true)
+			else:
+				liquid_top = float(g.get("cone_b", 10.0)) * u
+		var ew := w
+		var el := l
+		if shape == "funnel":
+			ew = maxf(float(g.get("stem_w", 5.0)) * 4.0 * u, 10.0)
+			el = -ew * 0.5
+		var w2 := ew
 		if effect == "copper":
-			var bar2 := Rect2(-w * 0.10, b - h * 0.64, w * 0.20, h * 0.60)
+			var bar2 := Rect2(-w2 * 0.10, b - h * 0.64, w2 * 0.20, h * 0.60)
 			draw_rect(bar2, Color("#94A3B8"))
 			draw_rect(bar2, Color("#64748B"), false, 1.4)
 			var pc: Color = chem.get("precip_color", Color("#B45309"))
 			for i in 9:
 				var yy := bar2.position.y + bar2.size.y * (0.12 + 0.1 * i)
 				var xx := bar2.position.x + (0.04 + 0.12 * float(i % 2)) * bar2.size.x
-				draw_circle(Vector2(xx, yy), maxf(w * 0.075, 1.3), Color(pc.r, pc.g, pc.b, 0.92))
+				draw_circle(Vector2(xx, yy), maxf(w2 * 0.075, 1.3), Color(pc.r, pc.g, pc.b, 0.92))
 		elif effect == "precipitate":
 			var pc2: Color = chem.get("precip_color", Color("#2563EB"))
 			for i in 16:
-				var fx := l + w * (0.16 + 0.68 * fposmod(sin(float(i) * 12.9898) * 43758.5, 1.0))
+				var fx := el + w2 * (0.16 + 0.68 * fposmod(sin(float(i) * 12.9898) * 43758.5, 1.0))
 				var fy := b - 3.5 * u - (b - liquid_top) * 0.36 * fposmod(float(i) * 0.618, 1.0)
-				var rr := maxf(w * (0.05 + 0.035 * float(i % 3)), 1.2)
+				var rr := maxf(w2 * (0.05 + 0.035 * float(i % 3)), 1.2)
 				draw_circle(Vector2(fx, fy + sin(phase * 1.6 + float(i)) * 0.8 * u), rr, Color(pc2.r, pc2.g, pc2.b, 0.78))
-			draw_rect(Rect2(l + 3.0 * u, b - 7.5 * u, w - 6.0 * u, 5.5 * u), Color(pc2.r, pc2.g, pc2.b, 0.55))
+			draw_rect(Rect2(el + 3.0 * u, b - 7.5 * u, w2 - 6.0 * u, 5.5 * u), Color(pc2.r, pc2.g, pc2.b, 0.55))
 		elif effect == "bubbles":
 			for i in 12:
 				var p := fposmod(phase * 0.75 + float(i) * 0.371, 1.0)
-				var fx2 := l + w * (0.2 + 0.6 * fposmod(sin(float(i) * 7.233 + 1.3) * 9137.0, 1.0))
+				var fx2 := el + w2 * (0.2 + 0.6 * fposmod(sin(float(i) * 7.233 + 1.3) * 9137.0, 1.0))
 				var fy2 := b - 2.5 * u - p * (b - liquid_top - 2.0 * u)
-				var rr2 := maxf(w * 0.14, 1.6) * (1.0 + 0.25 * float(i % 3))
+				var rr2 := maxf(w2 * 0.14, 1.6) * (1.0 + 0.25 * float(i % 3))
 				draw_arc(Vector2(fx2, fy2), rr2, 0.0, TAU, 10, Color(0.22, 0.42, 0.72, 0.75), 1.1, true)
 				draw_circle(Vector2(fx2, fy2), rr2, Color(1, 1, 1, 0.88 * (1.0 - p * 0.45)))
 
@@ -382,10 +524,10 @@ func setup(def_data: Dictionary, initial_props: Dictionary = {}) -> void:
 	if _fx_layer == null:
 		_fx_layer = ChemLayer.new()
 		add_child(_fx_layer)
-		_fx_layer.vessel = str(def.get("vessel", def_id if def_id in ["beaker", "test_tube"] else ""))
-		_fx_layer.box = size
 		if def_id == "test_tube":
 			_fx_layer.rotation = deg_to_rad(-16.0)
+	_fx_layer.setup_vessel(def.get("vessel", def_id if def_id in ["beaker", "test_tube"] else ""), bool(def.get("filter", false)))
+	_fx_layer.box = size
 	_sync_fx()
 	if _term_layer == null:
 		_term_layer = TerminalLayerScript.new()

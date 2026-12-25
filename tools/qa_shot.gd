@@ -89,6 +89,8 @@ func RunIt() -> void:
 			Router.navigate("lab", {"module": "chemistry", "experiment": "na2co3_hcl_order"})
 		"lab_sandbox_bottle":
 			Router.navigate("lab", {"module": "chemistry", "experiment": "na2co3_hcl_order"})
+		"lab_chem_glassware":
+			Router.navigate("lab", {"module": "chemistry", "experiment": "acid_base_indicator"})
 		"lab_optics":
 			Router.navigate("lab", {"module": "optics", "experiment": "convex_lens_imaging"})
 		"lab_optics_virtual":
@@ -442,6 +444,56 @@ func RunIt() -> void:
 					nc.select_node(n)
 					break
 			nc.fit_view()
+			await _frames(30)
+	if shot == "lab_chem_glassware" and host != null and host.get_child_count() > 0:
+		# v0.26.0（C1 批次 1）：常见容器与量取器材——各 vessel 几何液体绘制、量筒读数、漏斗滤纸层
+		var gp: Node = host.get_child(0)
+		var gc: LabCanvas = gp.get("canvas")
+		if gc != null:
+			gc.clear()
+			await get_tree().process_frame
+			gp.call("_add_apparatus", "conical_flask", Vector2(-330, -70), false)
+			gp.call("_add_apparatus", "round_flask", Vector2(-195, -75), false)
+			gp.call("_add_apparatus", "measuring_cylinder", Vector2(-65, -30), false)
+			gp.call("_add_apparatus", "gas_jar", Vector2(50, -65), false)
+			gp.call("_add_apparatus", "evaporating_dish", Vector2(175, -75), false)
+			gp.call("_add_apparatus", "funnel", Vector2(300, -65), false)
+			gp.call("_add_apparatus", "water_trough", Vector2(-285, 120), false)
+			gp.call("_add_apparatus", "wide_mouth_bottle", Vector2(-120, 105), false)
+			gp.call("_add_apparatus", "narrow_mouth_bottle", Vector2(15, 105), false)
+			gp.call("_add_apparatus", "wire_gauze", Vector2(155, 135), false)
+			await get_tree().process_frame
+			var gns := {}
+			for n in gc.get_nodes():
+				if not gns.has(n.def_id):
+					gns[n.def_id] = n
+			var set_g := func(key: String, prop: String, value: Variant) -> void:
+				var gn: ApparatusNode = gns.get(key)
+				if gn != null:
+					gp.call("_apply_prop", gn, prop, value)
+			set_g.call("conical_flask", "content", "naoh_cuso4")
+			set_g.call("round_flask", "content", "hcl_litmus")
+			set_g.call("measuring_cylinder", "content", "cuso4")
+			set_g.call("measuring_cylinder", "reading", 45.0)
+			set_g.call("evaporating_dish", "content", "na2co3")
+			set_g.call("funnel", "content", "caco3")
+			set_g.call("water_trough", "content", "water")
+			set_g.call("wide_mouth_bottle", "content", "caco3")
+			set_g.call("narrow_mouth_bottle", "content", "h2so4")
+			gp.call("_ensure_running")
+			await get_tree().process_frame
+			var gsel: ApparatusNode = gns.get("conical_flask")
+			if gsel != null:
+				gc.select_node(gsel)
+			gc.fit_view()
+			await _frames(12)
+			# 展示容器绘制：暂时不显示靠近倾倒操作条（避免浮动按钮遮住读数胶囊）
+			gp.set("_sandbox_tick", -60.0)
+			gp.set("_sandbox_pair", {})
+			gc.set_pour_hint({})
+			var gbar: Control = gp.get("_sandbox_bar")
+			if gbar != null:
+				gbar.visible = false
 			await _frames(30)
 	if (shot == "lab_chem" or shot == "lab_chem_reagents" or shot == "lab_chem_records") and host != null and host.get_child_count() > 0:
 		var chem_page: Node = host.get_child(0)
