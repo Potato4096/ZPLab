@@ -30,6 +30,7 @@ func _ready() -> void:
 	_test_oo()
 	_test_ions_c2()
 	_test_c3_batch1()
+	_test_c3_batch2()
 	_test_solver()
 	_test_titration()
 	_test_hydrogen_gas()
@@ -50,7 +51,7 @@ func _ready() -> void:
 func _test_rules() -> void:
 	_check(_mod.status == "available" and _mod.is_available(), "化学板块状态为 available")
 	_check(_mod.reagents.size() == 35, "药品库 35 种药品")
-	_check(_mod.apparatus.size() == 23 and _mod.experiments.size() == 10, "23 件器材 / 10 个可运行实验（C3 批次 1 新增 4 个）")
+	_check(_mod.apparatus.size() == 23 and _mod.experiments.size() == 14, "23 件器材 / 14 个可运行实验（C3 批次 1·2 各新增 4 个）")
 	_check(_mod.categories == ["常用仪器", "测量与加热", "道具"], "分类：常用仪器 / 测量与加热 / 道具")
 	for e in _mod.experiments:
 		_check(not (e.get("layout", []) as Array).is_empty(), "实验「%s」带初始布局" % str(e.get("title", "")))
@@ -1203,7 +1204,9 @@ func _test_tools() -> void:
 	var r6: Dictionary = _mod.use_tool("glass_rod", _make_node("beaker", {"content": ""}), rod_u)
 	_check(not bool(r6.get("ok", true)) and str(r6.get("message", "")).contains("空的"), "玻璃棒搅拌空容器给出提示")
 	var r7: Dictionary = _mod.use_tool("glass_rod", bk2_u, rod_u)
-	_check(bool(r7.get("ok", false)) and (r7.get("changes", []) as Array).is_empty(), "玻璃棒搅拌盛液容器：提示但不改变化学状态")
+	_check(bool(r7.get("ok", false)) and str(bk2_u.get_prop("content", "")) == "na2co3"
+		and (r7.get("changes", []) as Array).size() == 1 and str(r7.changes[0].key) == "stirred" and bool(r7.changes[0].value),
+		"玻璃棒搅拌盛液容器：不改变化学状态，仅记录「已搅拌」标记（v0.30.0）")
 	# --- 页面级：拖道具到目标物品上直接操控（自动回位 + 撤销） ---
 	var packed: PackedScene = load("res://app/main.tscn")
 	var app: Control = packed.instantiate()
@@ -1774,7 +1777,7 @@ func _c3_rig(exp: Dictionary) -> Array:
 
 ## v0.29.0（C3 批次 1）：4 个新化学实验的判定逻辑自检（全部走 ChemRules 通用规则推导出的状态）。
 func _test_c3_batch1() -> void:
-	_check(_mod.experiments.size() == 10, "化学 10 个可运行实验（新增金属活动性 / 沉淀颜色 / Na₂CO₃·NaHCO₃ 对比 / 指示剂家族）")
+	_check(_mod.experiments.size() == 14, "化学 14 个可运行实验（新增金属活动性 / 沉淀颜色 / Na₂CO₃·NaHCO₃ 对比 / 指示剂家族）")
 	for eid in ["metal_activity_order", "precipitate_colors", "na2co3_nahco3_compare", "indicator_family"]:
 		var e: Dictionary = _mod.find_experiment(eid)
 		var checks: Array = _mod.step_checks(e, {"nodes": [], "readings": [], "solver": null})
@@ -1903,6 +1906,250 @@ func _test_c3_batch1() -> void:
 	_check(_count_done(_mod.step_checks(exp, ctx)) == 5, "pH 试纸蘸取并读数后 5 / 5 达成")
 
 
+## v0.30.0（C3 批次 2）：4 个新化学实验的判定逻辑自检（粗盐提纯 / 溶液配制 / 中和综合 / 自由沙盘）。
+func _test_c3_batch2() -> void:
+	for eid in ["pure_salt_purification", "prepare_solution", "neutralization_ph", "free_sandbox"]:
+		var e: Dictionary = _mod.find_experiment(eid)
+		var checks: Array = _mod.step_checks(e, {"nodes": [], "readings": [], "solver": null})
+		var layout_ok := true
+		for item in e.get("layout", []):
+			if _mod.find_apparatus(str(item.get("def", ""))).is_empty():
+				layout_ok = false
+		_check(not e.is_empty() and (e.get("steps", []) as Array).size() == 5 and checks.size() == 5 and _mod.demo_plan(e).size() >= 10 and layout_ok,
+			"实验「%s」5 步 + 5 项判定 + 演示脚本 + 初始器材齐备" % eid)
+
+	# ⓪ 通用规则：可溶物 + 蒸馏水按溶解性显示为溶液
+	var sol := ReactionEngine.mix_states("nacl", "water")
+	var sol_st := str(sol.get("state", ""))
+	_check(str(ReactionEngine.state_info(sol_st).get("name", "")) == "氯化钠溶液" and str(ReactionEngine.state_info(sol_st).get("kind", "")) == "solution",
+		"可溶物 + 蒸馏水按溶解性规则显示为「氯化钠溶液」（kind=solution）")
+	var m_salt: Dictionary = ReactionEngine.mix_states("mix:caco3+nacl", "water")
+	var st_salt := str(m_salt.get("state", ""))
+	_check(bool(m_salt.get("changed", false)) and ReactionEngine.state_parts(st_salt).size() == 3
+		and str(ReactionEngine.state_info(st_salt).get("kind", "")) != "solution",
+		"粗盐 + 蒸馏水：CaCO₃ / NaCl / H₂O 三组分共存，含不溶固体时不改名为溶液")
+
+	# ① 粗盐提纯：溶解搅拌 → 过滤 → 滤液入蒸发皿 → 外焰蒸发结晶 → 记录
+	var exp: Dictionary = _mod.find_experiment("pure_salt_purification")
+	var nodes := _c3_rig(exp)
+	var rod := _make_node("glass_rod")
+	nodes.append(rod)
+	var s := ChemistrySolver.new()
+	s.setup(_mod, exp, nodes)
+	var ctx := {"nodes": nodes, "readings": [], "left_mode": "reagents", "solver": s}
+	_check(_count_done(_mod.step_checks(exp, ctx)) == 0, "粗盐提纯：初始 0 / 5 自动达成")
+	var b0 := nodes[0] as ApparatusNode
+	var b1 := nodes[1] as ApparatusNode
+	var funnel := nodes[2] as ApparatusNode
+	var recv := nodes[3] as ApparatusNode
+	var dish := nodes[4] as ApparatusNode
+	var lamp := nodes[5] as ApparatusNode
+	var al := SandboxRules.heat_alignment(lamp, dish)
+	_check(bool(al.get("aligned", false)), "粗盐提纯初始布局：蒸发皿正对酒精灯外焰（dx=%.0f, dy=%.1f）" % [float(al.get("dx", 0.0)), float(al.get("dy", 0.0))])
+	b0.set_prop("content", st_salt)
+	b1.set_prop("content", "")
+	s.overlay_for(b0)
+	var rr: Dictionary = _mod.use_tool("glass_rod", b0, rod)
+	_check(bool(rr.get("ok", false)) and str(b0.get_prop("content", "")) == st_salt and str(rr.changes[0].key) == "stirred",
+		"粗盐溶液用玻璃棒搅拌：只记录已搅拌，不改变三组分共存状态")
+	rod.set_prop("stirred", true)
+	var c1 := _mod.step_checks(exp, ctx)
+	_check(_count_done(c1) == 1 and bool(c1[0].done), "粗盐加水搅拌溶解后第 1 步达成")
+	# 第 2 步：倒入漏斗过滤
+	var split := ReactionEngine.filter_split(st_salt)
+	funnel.set_prop("content", st_salt)
+	b0.set_prop("content", "")
+	s.start()
+	for i in 6:
+		s.step_once(0.1)
+	var fil_state := str(split.get("filtrate_state", ""))
+	_check(str(funnel.get_prop("content", "")) == "caco3" and str(recv.get_prop("content", "")) == fil_state
+		and not ReactionEngine.state_parts(fil_state).has("caco3"),
+		"粗盐过滤：不溶 CaCO₃ 截留在滤纸上，澄清滤液（NaCl 溶液）流入下方烧杯")
+	var c2 := _mod.step_checks(exp, ctx)
+	_check(_count_done(c2) == 2 and bool(c2[1].done), "过滤完成后第 2 步达成")
+	# 第 3 步：滤液倒入蒸发皿
+	dish.set_prop("content", fil_state)
+	recv.set_prop("content", "")
+	var c3 := _mod.step_checks(exp, ctx)
+	_check(_count_done(c3) == 3 and bool(c3[2].done), "滤液倒入蒸发皿后第 3 步达成")
+	# 第 4 步：点燃酒精灯外焰加热蒸发至干
+	lamp.set_prop("lit", true)
+	s.step_once(0.1)
+	for i in 50:
+		s.step_once(0.1)
+	_check(str(dish.get_prop("content", "")) == "nacl" and float(dish.get_prop("evaporated", 0.0)) >= 99.5,
+		"外焰加热约 4 s：水分蒸干，蒸发皿中留下 NaCl 晶体")
+	ctx["readings"] = s.readings()
+	var c5 := _mod.step_checks(exp, ctx)
+	_check(_count_done(c5) == 5 and bool(c5[3].done) and bool(c5[4].done), "蒸发结晶并有「蒸发皿蒸发水分」记录后 5 / 5 达成")
+
+	# ② 溶液配制：天平称量 → 量筒读数 → 烧杯溶解 → 运行采样 → 质量分数计算
+	exp = _mod.find_experiment("prepare_solution")
+	nodes = _c3_rig(exp)
+	rod = _make_node("glass_rod")
+	nodes.append(rod)
+	s = ChemistrySolver.new()
+	s.setup(_mod, exp, nodes)
+	ctx = {"nodes": nodes, "readings": [], "left_mode": "reagents", "solver": s}
+	_check(_count_done(_mod.step_checks(exp, ctx)) == 0, "溶液配制：初始 0 / 5 自动达成")
+	var bal := nodes[0] as ApparatusNode
+	var cyl := nodes[1] as ApparatusNode
+	var bk := nodes[2] as ApparatusNode
+	bal.set_prop("load", 5.0)
+	s.overlay_for(bal)
+	var p1 := _mod.step_checks(exp, ctx)
+	_check(_count_done(p1) == 1 and bool(p1[0].done), "托盘天平称量质量调到 5.0 g：第 1 步达成")
+	cyl.set_prop("content", "water")
+	cyl.set_prop("reading", 45.0)
+	s.overlay_for(cyl)
+	var p2 := _mod.step_checks(exp, ctx)
+	_check(_count_done(p2) == 2 and bool(p2[1].done), "量筒加入蒸馏水并把液面读数调到 45.0 mL：第 2 步达成")
+	var m_wr: Dictionary = ReactionEngine.mix_states("water", "nacl")
+	var st_wr := str(m_wr.get("state", ""))
+	bk.set_prop("content", st_wr)
+	cyl.set_prop("content", "")
+	s.overlay_for(bk)
+	_mod.use_tool("glass_rod", bk, rod)
+	rod.set_prop("stirred", true)
+	var p3 := _mod.step_checks(exp, ctx)
+	_check(_count_done(p3) == 3 and bool(p3[2].done) and str(ReactionEngine.state_info(st_wr).get("name", "")) == "氯化钠溶液",
+		"量筒水倒入烧杯 + 加入 NaCl + 玻璃棒搅拌：得到氯化钠溶液，第 3 步达成")
+	for i in 20:
+		s.step_once(0.1)
+	ctx["readings"] = s.readings()
+	var p4 := _mod.step_checks(exp, ctx)
+	_check((ctx["readings"] as Array).size() >= 4 and bool(p4[3].done), "运行采样后第 4 步达成（记录 %d 条 ≥ 4）" % (ctx["readings"] as Array).size())
+	var p5 := _mod.step_checks(exp, ctx)
+	_check(_count_done(p5) == 5 and bool(p5[4].done), "按 m(溶质) ÷ m(溶液) 计算 5.0 ÷ 50.0 = 10.0%：第 5 步达成")
+	cyl.set_prop("reading", 50.0)
+	_check(not bool((_mod.step_checks(exp, ctx) as Array)[4].done), "量筒读数改成 50.0 mL 时计算结果 9.09% 偏离 10.0%，第 5 步自动未达成（由读数实时计算）")
+
+	# ③ 中和反应综合：酚酞变红 → 滴定突跃（褪色 / 中性 / 酸性）→ pH 试纸（实时读取滴定 pH）
+	exp = _mod.find_experiment("neutralization_ph")
+	nodes = _c3_rig(exp)
+	s = ChemistrySolver.new()
+	s.setup(_mod, exp, nodes)
+	ctx = {"nodes": nodes, "readings": [], "left_mode": "reagents", "solver": s}
+	var nbk := nodes[0] as ApparatusNode
+	var bur := nodes[1] as ApparatusNode
+	var paper := nodes[3] as ApparatusNode
+	_check(_count_done(_mod.step_checks(exp, ctx)) == 0, "中和反应综合：初始 0 / 5 自动达成")
+	var m_phen: Dictionary = _mod.mix_content("naoh", "phenolphthalein")
+	nbk.set_prop("content", str(m_phen.get("state", "")))
+	s.start()
+	s.step_once(0.05)
+	var t1 := s.titration_summary()
+	_check(str(nbk.get_prop("content", "")) == "naoh_phen" and bool(t1.get("active", false)) and bool(t1.get("saw_red_phen", false)),
+		"氢氧化钠溶液加无色酚酞变红，滴定模型进入实时 pH 模式")
+	_check(bool((_mod.step_checks(exp, ctx) as Array)[0].done), "加入酚酞后第 1 步达成")
+	bur.set_prop("volume", 10.0)
+	s.step_once(0.05)
+	_check(str(s.overlay_for(nbk).get("readout", "")).contains("酚酞变红") and not bool((_mod.step_checks(exp, ctx) as Array)[1].done),
+		"滴加 10.0 mL：pH 仍偏碱，酚酞红色未褪")
+	bur.set_prop("volume", 19.5)
+	s.step_once(0.05)
+	bur.set_prop("volume", 20.0)
+	s.step_once(0.05)
+	var t20 := s.titration_summary()
+	_check(bool(t20.get("saw_fade", false)) and bool(t20.get("saw_neutral", false)) and absf(float(t20.get("ph", 0.0)) - 7.0) < 0.05,
+		"滴加到 20.0 mL：pH = 7.00，酚酞褪为无色（褪色与恰好完全反应两步同时达成）")
+	var p20 := _mod.step_checks(exp, ctx)
+	_check(bool(p20[1].done) and bool(p20[2].done) and not bool(p20[3].done), "20.0 mL 时第 2、3 步达成，酸过量突跃未达成")
+	bur.set_prop("volume", 21.0)
+	s.step_once(0.05)
+	var t21 := s.titration_summary()
+	_check(bool(t21.get("saw_acidic", false)) and float(t21.get("ph", 7.0)) < 4.0, "滴加到 21.0 mL：pH 突跃到强酸性（≤ 4）")
+	_check(bool((_mod.step_checks(exp, ctx) as Array)[3].done), "pH 突跃到强酸性后第 4 步达成")
+	var eff_ph := s.effective_ph(nbk)
+	var st_ph := ReactionEngine.state_ph(str(nbk.get_prop("content", "")))
+	_check(eff_ph < 4.0 and st_ph > 8.0, "effective_ph 读取滴定实时 pH（%.2f），不等同于静态 content（%.1f）" % [eff_ph, st_ph])
+	var pr: Dictionary = _mod.use_tool("ph_paper", nbk, paper, {"solver": s})
+	_check(bool(pr.get("ok", false)) and absf(float(pr.changes[0].value) - eff_ph) < 0.05,
+		"pH 试纸在滴定模式下按实时 pH（%.2f）显色读数" % float(pr.changes[0].value))
+	paper.set_prop("ph", float(pr.changes[0].value))
+	paper.set_prop("dipped", true)
+	_check(_count_done(_mod.step_checks(exp, ctx)) == 5, "pH 试纸蘸取反应后溶液读数：5 / 5 达成")
+
+	# ④ 化学自由沙盘：开放判定（混合 / 现象 / 道具 / 集气≥20% / 记录≥6）
+	exp = _mod.find_experiment("free_sandbox")
+	nodes = _c3_rig(exp)
+	_push_sandbox_pour(nodes, "bottle_caco3", "test_tube")
+	_push_sandbox_pour(nodes, "bottle_hcl", "test_tube")
+	var fctx := {"nodes": nodes, "readings": [], "left_mode": "reagents", "solver": null}
+	var tube: ApparatusNode = null
+	var sbk: ApparatusNode = null
+	var sb_paper: ApparatusNode = null
+	var bottle_caco3: ApparatusNode = null
+	var bottle_hcl: ApparatusNode = null
+	for n in nodes:
+		if n is ApparatusNode and (n as ApparatusNode).def_id == "test_tube":
+			tube = n as ApparatusNode
+		if n is ApparatusNode and (n as ApparatusNode).def_id == "beaker":
+			sbk = n as ApparatusNode
+		if n is ApparatusNode and (n as ApparatusNode).def_id == "bottle_caco3":
+			bottle_caco3 = n as ApparatusNode
+		if n is ApparatusNode and (n as ApparatusNode).def_id == "bottle_hcl":
+			bottle_hcl = n as ApparatusNode
+		if n is ApparatusNode and str((n as ApparatusNode).def.get("tool_kind", "")) == "ph_paper":
+			sb_paper = n as ApparatusNode
+	var f0 := _mod.step_checks(exp, fctx)
+	_check(bottle_caco3 != null and bottle_hcl != null and str(bottle_caco3.get_prop("content", "")) == "caco3"
+		and str(bottle_hcl.get_prop("content", "")) == "hcl",
+		"自由沙盘：试剂瓶倾倒后瓶内药品不减少（caco3 / hcl 仍在瓶中）")
+	_check(tube != null and str(tube.get_prop("content", "")) == "caco3_hcl" and bool(f0[0].done) and bool(f0[1].done) and not bool(f0[2].done),
+		"试管中依次倒入 CaCO₃ 与稀盐酸：通用规则推导产生 CO₂，混合与现象两步达成、道具步未达成")
+	var fs := ChemistrySolver.new()
+	fs.setup(_mod, exp, nodes)
+	fs.start()
+	for i in 24:
+		fs.step_once(0.1)
+	var finfo := fs.process_summary()
+	var jar_fill := 0.0
+	for g in (finfo.get("gas", {}) as Dictionary).keys():
+		jar_fill = maxf(jar_fill, float((finfo.get("gas", {}) as Dictionary).get(g, 0.0)))
+	var method_ok := false
+	for mk in (finfo.get("gas_method", {}) as Dictionary).keys():
+		if str((finfo.get("gas_method", {}) as Dictionary).get(mk, "")) != "":
+			method_ok = true
+	_check(jar_fill >= 20.0 and method_ok,
+		"试管产气 2.4 s：集气瓶自动收集气体达到 %.1f%% ≥ 20%%（收集方法由密度 / 溶解性规则给出）" % jar_fill)
+	var f1 := _mod.step_checks(exp, fctx)
+	_check(bool(f1[3].done) and not bool(f1[2].done) and not bool(f1[4].done), "集气进度达标后第 4 步达成，道具与记录两步未达成")
+	_push_sandbox_pour(nodes, "bottle_cuso4", "beaker")
+	_push_sandbox_pour(nodes, "bottle_naoh", "beaker")
+	_check(sbk != null and str(sbk.get_prop("content", "")) == "naoh_cuso4" and str(ReactionEngine.state_info("naoh_cuso4").get("effect", "")) == "precipitate",
+		"烧杯依次倒入 CuSO₄ 溶液与 NaOH 溶液：生成蓝色 Cu(OH)₂ 沉淀（naoh_cuso4）")
+	var sf: Dictionary = _mod.use_tool("ph_paper", sbk, sb_paper)
+	sb_paper.set_prop("ph", float(sf.changes[0].value))
+	sb_paper.set_prop("dipped", true)
+	fctx["solver"] = fs
+	fctx["readings"] = []
+	for i in 24:
+		fctx["readings"].append({"item": "收集 CO₂", "value": 20.0})
+	fctx["readings"].append({"item": "试管温度", "value": 25.0})
+	var f2 := _mod.step_checks(exp, fctx)
+	_check(_count_done(f2) == 5, "自由沙盘：pH 试纸蘸取 + 6 条以上运行记录后 5 / 5 达成")
+
+
+## 测试辅助：在 rig 节点中按 def_id 找节点并执行一次「倒入并混合」（与页面倾倒同一通用规则入口）。
+func _push_sandbox_pour(nodes: Array, from_def: String, to_def: String) -> void:
+	var src: ApparatusNode = null
+	var tgt: ApparatusNode = null
+	for n in nodes:
+		if n is ApparatusNode and (n as ApparatusNode).def_id == from_def and src == null:
+			src = n as ApparatusNode
+		if n is ApparatusNode and (n as ApparatusNode).def_id == to_def and tgt == null:
+			tgt = n as ApparatusNode
+	if src == null or tgt == null:
+		return
+	var res: Dictionary = _mod.mix_states_content(str(tgt.get_prop("content", "")), str(src.get_prop("content", "")))
+	if bool(res.get("changed", false)):
+		tgt.set_prop("content", str(res.get("state", tgt.get_prop("content", ""))))
+		if not bool(src.def.get("reusable_source", false)):
+			src.set_prop("content", "")
+
+
 ## v0.29.0（C3 批次 1）：页面级一键演示 —— 4 个新实验各自动播放完毕并 5 / 5 步自动达成。
 func _c3_run_demo(exp_id: String, limit: float) -> Dictionary:
 	var packed: PackedScene = load("res://app/main.tscn")
@@ -1935,7 +2182,9 @@ func _c3_run_demo(exp_id: String, limit: float) -> Dictionary:
 		if n is ApparatusNode:
 			rows.append({"def": n.def_id, "content": str(n.get_prop("content", "")),
 				"tool": str(n.def.get("tool_kind", "")), "dipped": bool(n.get_prop("dipped", false)),
-				"ph": float(n.get_prop("ph", 0.0))})
+				"ph": float(n.get_prop("ph", 0.0)), "stirred": bool(n.get_prop("stirred", false)),
+				"load": float(n.get_prop("load", 0.0)), "reading": float(n.get_prop("reading", 0.0)),
+				"gas_fill": float(n.get_prop("gas_fill", 0.0)), "evaporated": float(n.get_prop("evaporated", 0.0))})
 	var readings: Array = []
 	var s: LabSolver = page.get("solver")
 	if s != null:
@@ -1951,10 +2200,14 @@ func _test_c3_page() -> void:
 		{"id": "precipitate_colors", "states": ["agno3_nacl", "agno3_na2co3", "fecl3_naoh", "naoh_cuso4"], "reading": ""},
 		{"id": "na2co3_nahco3_compare", "states": ["hcl_na2co3", "hcl_nahco3"], "reading": "生成 CO₂ 体积"},
 		{"id": "indicator_family", "states": ["hcl_litmus", "naoh_litmus", "hcl_methylorange", "methylorange_naoh", "hcl_phen", "naoh_phen"], "reading": ""},
+		{"id": "pure_salt_purification", "states": ["caco3", "nacl"], "reading": "蒸发水分"},
+		{"id": "prepare_solution", "parts": ["nacl", "water"], "reading": ""},
+		{"id": "neutralization_ph", "states": ["naoh_phen"], "reading": "溶液 pH"},
+		{"id": "free_sandbox", "states": ["caco3_hcl", "naoh_cuso4"], "reading": "收集"},
 	]
 	for tc in cases:
 		var cid := str(tc.get("id", ""))
-		var r: Dictionary = await _c3_run_demo(cid, 50.0)
+		var r: Dictionary = await _c3_run_demo(cid, 70.0)
 		_check(not r.is_empty() and not bool(r.get("active", true)),
 			"「%s」一键演示自动播放完毕（%.1f s）" % [cid, float(r.get("waited", 0.0))])
 		if r.is_empty():
@@ -1968,11 +2221,23 @@ func _test_c3_page() -> void:
 		for st in tc.get("states", []):
 			if not contents.has(str(st)):
 				all_states = false
-		_check(all_states, "「%s」演示后容器状态为通用规则推导结果" % cid)
+		if tc.has("states"):
+			_check(all_states, "「%s」演示后容器状态为通用规则推导结果" % cid)
+		if tc.has("parts"):
+			var parts_ok := false
+			for c in contents:
+				var sp: Array = ReactionEngine.state_parts(str(c))
+				var okp := true
+				for rq in tc.get("parts", []):
+					if not sp.has(str(rq)):
+						okp = false
+				if okp:
+					parts_ok = true
+			_check(parts_ok, "「%s」演示后存在同时含 %s 的容器状态" % [cid, str(tc.get("parts", []))])
 		if str(tc.get("reading", "")) != "":
 			var found := false
 			for rd in r.get("readings", []):
-				if str(rd.get("item", "")) == str(tc.get("reading", "")):
+				if str(rd.get("item", "")).contains(str(tc.get("reading", ""))):
 					found = true
 			_check(found, "「%s」演示记录到「%s」" % [cid, str(tc.get("reading", ""))])
 		if cid == "indicator_family":
@@ -1983,6 +2248,47 @@ func _test_c3_page() -> void:
 					dipped = true
 					phv = float(row.get("ph", -1.0))
 			_check(dipped and phv >= 0.0 and phv < 3.0, "指示剂演示：pH 试纸蘸取稀盐酸读出 pH ≈ %.1f（酸性）" % phv)
+		elif cid == "pure_salt_purification":
+			var rod_ok := false
+			var funnel_ok := false
+			for row in r.get("rows", []):
+				if str(row.get("tool", "")) == "glass_rod" and bool(row.get("stirred", false)):
+					rod_ok = true
+				if str(row.get("def", "")) == "funnel" and str(row.get("content", "")) == "caco3":
+					funnel_ok = true
+			_check(rod_ok and funnel_ok and contents.has("nacl"),
+				"粗盐提纯演示：搅拌标记 + 漏斗截留 caco3 + 蒸发皿最终为 nacl 晶体")
+		elif cid == "prepare_solution":
+			var bal_ok := false
+			var cyl_ok := false
+			for row in r.get("rows", []):
+				if str(row.get("def", "")) == "balance" and absf(float(row.get("load", 0.0)) - 5.0) <= 0.051:
+					bal_ok = true
+				if str(row.get("def", "")) == "measuring_cylinder" and absf(float(row.get("reading", 0.0)) - 45.0) <= 0.051:
+					cyl_ok = true
+			_check(bal_ok and cyl_ok and (r.get("readings", []) as Array).size() >= 4,
+				"溶液配制演示：天平 5.0 g + 量筒 45.0 mL 读数保留，运行记录 ≥ 4 条")
+		elif cid == "neutralization_ph":
+			var nph := -1.0
+			var ndip := false
+			for row in r.get("rows", []):
+				if str(row.get("tool", "")) == "ph_paper" and bool(row.get("dipped", false)):
+					ndip = true
+					nph = float(row.get("ph", -1.0))
+			_check(ndip and nph >= 2.0 and nph < 4.0, "中和综合演示：pH 试纸按滴定实时 pH 读出 ≈ %.2f（酸过量）" % nph)
+		elif cid == "free_sandbox":
+			var jar_ok := false
+			var sph := -1.0
+			var sdip := false
+			for row in r.get("rows", []):
+				if str(row.get("def", "")) == "gas_jar" and str(row.get("content", "")).begins_with(ReactionEngine.GAS_PREFIX) \
+					and float(row.get("gas_fill", 0.0)) >= 20.0:
+					jar_ok = true
+				if str(row.get("tool", "")) == "ph_paper" and bool(row.get("dipped", false)):
+					sdip = true
+					sph = float(row.get("ph", -1.0))
+			_check(jar_ok and (r.get("readings", []) as Array).size() >= 6 and sdip and absf(sph - 7.0) < 0.2,
+				"自由沙盘演示：集气瓶集满 CO₂ ≥ 20%%、记录 ≥ 6 条、pH 试纸读出中性 %.1f" % sph)
 
 
 func _finish() -> void:

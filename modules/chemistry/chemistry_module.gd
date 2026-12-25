@@ -287,8 +287,10 @@ func _build_apparatus() -> void:
 			"icon": "res://assets/apparatus/glass_rod.svg",
 			"size": Vector2(56, 140),
 			"tool_kind": "glass_rod",
-			"desc": "自由沙盘道具：拖到盛液容器中松手，用玻璃棒搅拌使溶液混合均匀。",
-			"props": [],
+			"desc": "自由沙盘道具：拖到盛液容器中松手，用玻璃棒搅拌使溶液混合均匀（加速溶解）。",
+			"props": [
+				{"key": "stirred", "label": "已搅拌", "type": "bool", "value": false},
+			],
 		},
 		{
 			"id": "ph_paper",
@@ -445,9 +447,12 @@ func use_tool(tool_kind: String, target: Variant, tool: Variant, _ctx: Dictionar
 				return {"ok": false, "message": "玻璃棒要伸入烧杯或试管中搅拌", "changes": []}
 			if str(tgt.get_prop("content", "")).strip_edges() == "":
 				return {"ok": false, "message": "容器是空的，无需搅拌", "changes": []}
-			return {"ok": true, "message": "用玻璃棒搅拌，使溶液混合均匀", "changes": []}
+			# v0.30.0：记录已搅拌状态（不改变化学状态，供步骤判定 / 存档 / 撤销）
+			return {"ok": true, "message": "用玻璃棒搅拌，使溶液混合均匀、加速溶解",
+				"changes": [{"node": "tool", "key": "stirred", "value": true}]}
 		"ph_paper":
 			# v0.27.0（C1 批次 2）：pH 试纸蘸取溶液 → 通用 pH 估算（试剂对象 ph 属性 + 酸碱规则）→ 显色与读数
+			# v0.30.0：若上下文带求解器（滴定模式），优先读取求解器实时计算的溶液 pH
 			if tool_node == null:
 				return {"ok": false, "message": "", "changes": []}
 			if tgt == null or not tgt.props.has("content"):
@@ -458,10 +463,16 @@ func use_tool(tool_kind: String, target: Variant, tool: Variant, _ctx: Dictionar
 			if not ReactionEngine.has_liquid(p_state):
 				return {"ok": false, "message": "pH 试纸要蘸取溶液，不能测固体", "changes": []}
 			var ph_val := ReactionEngine.state_ph(p_state)
+			var ph_src := str(ReactionEngine.state_info(p_state).get("name", "溶液"))
+			var sv: Variant = _ctx.get("solver")
+			if sv != null and is_instance_valid(sv) and sv.has_method("effective_ph"):
+				var ep := float(sv.call("effective_ph", tgt))
+				if absf(ep - ph_val) > 0.001:
+					ph_val = ep
+					ph_src = "烧杯中的溶液"
 			var ph_kind := ReactionEngine.ph_kind(ph_val)
 			return {"ok": true,
-				"message": "pH 试纸蘸取%s后显色：pH ≈ %.1f（%s）" % [
-					str(ReactionEngine.state_info(p_state).get("name", "溶液")), ph_val, ph_kind],
+				"message": "pH 试纸蘸取%s后显色：pH ≈ %.1f（%s）" % [ph_src, ph_val, ph_kind],
 				"changes": [{"node": "tool", "key": "ph", "value": ph_val},
 					{"node": "tool", "key": "dipped", "value": true}]}
 	return {"ok": false, "message": "", "changes": []}
@@ -682,6 +693,108 @@ func _build_experiments() -> void:
 				{"def": "test_tube", "pos": Vector2(250, 25), "props": {"content": ""}},
 			],
 		},
+		# v0.30.0（C3 批次 2）：化学新实验 4 个 —— 粗盐提纯（溶解 · 过滤 · 蒸发结晶）、溶液配制、中和反应综合、自由沙盘。
+		# 全部由通用溶解性 / 过滤 / 蒸发结晶 / 中和滴定 / 仪器读数推导，不写死任何成对反应。
+		{
+			"id": "pure_salt_purification",
+			"title": "粗盐提纯：溶解 · 过滤 · 蒸发结晶",
+			"chapter": "化学 · 酸碱盐",
+			"difficulty": "进阶",
+			"minutes": 25,
+			"tags": ["化学", "粗盐提纯", "过滤", "蒸发结晶", "溶解性", "实验探究"],
+			"summary": "粗盐中含有不溶性杂质：先加蒸馏水溶解并用玻璃棒搅拌，再经漏斗过滤把不溶杂质截留在滤纸上，滤液倒入蒸发皿加热蒸发水分、达到溶解度上限后析出氯化钠晶体，最终蒸干得到食盐晶体。",
+			"steps": [
+				"选中盛有粗盐的烧杯，把装蒸馏水的容器拖近并倾倒（或用玻璃棒搅拌），使粗盐充分溶解。",
+				"把混合液倒入漏斗（下方放好承接烧杯）：不溶杂质截留在滤纸上，澄清滤液流入下方烧杯。",
+				"把承接烧杯中的滤液倒入蒸发皿。",
+				"点燃酒精灯并移到蒸发皿下方外焰加热：水分不断蒸发，溶液达到饱和后析出氯化钠晶体，最终蒸干得到食盐晶体。",
+				"点击顶部「运行」，在记录页查看「蒸发皿蒸发水分」记录与温度曲线。",
+			],
+			"layout": [
+				{"def": "beaker", "pos": Vector2(-272, 112), "props": {"content": "mix:caco3+nacl"}},
+				{"def": "beaker", "pos": Vector2(-144, 112), "props": {"content": "water"}},
+				{"def": "funnel", "pos": Vector2(16, -24), "props": {"content": ""}},
+				{"def": "beaker", "pos": Vector2(16, 168), "props": {"content": ""}},
+				{"def": "evaporating_dish", "pos": Vector2(216, 88), "props": {"content": ""}},
+				{"def": "alcohol_lamp", "pos": Vector2(216, 192), "props": {"lit": false}},
+			],
+		},
+		{
+			"id": "prepare_solution",
+			"title": "配制一定溶质质量分数的氯化钠溶液",
+			"chapter": "化学 · 酸碱盐",
+			"difficulty": "入门",
+			"minutes": 20,
+			"tags": ["化学", "溶液配制", "溶质质量分数", "量筒", "托盘天平", "实验探究"],
+			"summary": "用托盘天平称取 5.0 g 氯化钠，用量筒量取 45.0 mL 蒸馏水倒入烧杯，加入氯化钠并用玻璃棒搅拌溶解，得到 50.0 g 溶质质量分数为 10.0% 的氯化钠溶液：w = m(溶质) ÷ m(溶液) × 100%。",
+			"steps": [
+				"选中托盘天平，把属性「称量质量」调到 5.0 g。",
+				"选中量筒，在「药品」页签加入蒸馏水，把「液面读数」调到 45.0 mL。",
+				"把量筒拖到烧杯上倾倒，再向烧杯中加入氯化钠，并用玻璃棒搅拌使其完全溶解。",
+				"点击顶部「运行」，在记录页查看溶液温度等数据记录。",
+				"计算溶质质量分数：w = 5.0 g ÷ (5.0 g + 45.0 g) × 100% = 10.0%，对照实验台数据验证。",
+			],
+			"layout": [
+				{"def": "balance", "pos": Vector2(-232, 40), "props": {"load": 0.0}},
+				{"def": "measuring_cylinder", "pos": Vector2(-120, 72), "props": {"content": "", "reading": 0.0}},
+				{"def": "beaker", "pos": Vector2(24, 168), "props": {"content": ""}},
+			],
+		},
+		{
+			"id": "neutralization_ph",
+			"title": "中和反应综合探究：酚酞 · pH 计 · pH 试纸",
+			"chapter": "化学 · 常见的酸和碱",
+			"difficulty": "进阶",
+			"minutes": 25,
+			"tags": ["化学", "中和反应", "pH", "pH 试纸", "滴定曲线", "实验探究"],
+			"summary": "向氢氧化钠溶液中滴入酚酞试液后，用滴定管逐滴加入稀盐酸，借助 pH 计观察 pH 突跃与酚酞褪色，找到恰好完全反应的点，并用 pH 试纸检验反应后溶液的酸碱性。",
+			"steps": [
+				"选中烧杯，切换到左侧「药品」页签，点击「无色酚酞试液」：溶液由无色变为红色。",
+				"点击顶部「运行」，逐渐调大滴定管「滴加体积」：pH 降到 8.2 以下时，酚酞由红色褪为无色。",
+				"继续滴加到 pH ≈ 7（V(HCl) ≈ 20.0 mL），找到酸碱恰好完全反应的点。",
+				"把滴加体积调到 20.5 mL 以上，观察 pH 从碱性突跃到强酸性（≤ 4）。",
+				"从左侧「道具」把 pH 试纸拖到烧杯上蘸取溶液，按测得的 pH 显色并读出数值。",
+			],
+			"layout": [
+				{"def": "beaker", "pos": Vector2(0, 70), "props": {"content": "naoh"}},
+				{"def": "burette", "pos": Vector2(-115, -75), "props": {"volume": 0.0}},
+				{"def": "ph_meter", "pos": Vector2(135, 70), "props": {}},
+				{"def": "ph_paper", "pos": Vector2(256, 128), "props": {}},
+			],
+		},
+		{
+			"id": "free_sandbox",
+			"title": "化学自由沙盘：自主探究",
+			"chapter": "化学 · 酸碱盐",
+			"difficulty": "进阶",
+			"minutes": 30,
+			"tags": ["化学", "自由沙盘", "开放探究", "气泡", "沉淀", "气体收集"],
+			"summary": "实验台预置 10 瓶常见试剂（酸、碱、盐、金属、指示剂）与烧杯、试管、集气瓶、酒精灯、pH 试纸等器材：自由把试剂瓶拖到容器上倾倒、用道具操控物品、把集气瓶放到产气容器旁收集气体，自主发现颜色变化、沉淀与气泡，并尝试写出反应方程式。",
+			"steps": [
+				"把至少两种试剂瓶拖到同一个容器（烧杯或试管）上松手倾倒并混合。",
+				"观察到一种明显现象：产生气泡、生成沉淀或溶液变色。",
+				"用道具直接操控物品：用 pH 试纸蘸取溶液、用玻璃棒搅拌、用滴管吸液滴加或点燃酒精灯加热。",
+				"成功制得并收集一种气体：把集气瓶放到产气容器附近，观察集气进度达到 20% 以上。",
+				"点击顶部「运行」，在记录页查看温度、气体生成与收集进度等数据，并写出至少一个反应的化学方程式。",
+			],
+			"layout": [
+				{"def": "bottle_hcl", "pos": Vector2(-248, -240), "props": {}},
+				{"def": "bottle_h2so4", "pos": Vector2(-124, -240), "props": {}},
+				{"def": "bottle_naoh", "pos": Vector2(0, -240), "props": {}},
+				{"def": "bottle_caco3", "pos": Vector2(124, -240), "props": {}},
+				{"def": "bottle_na2co3", "pos": Vector2(248, -240), "props": {}},
+				{"def": "bottle_cuso4", "pos": Vector2(-248, -80), "props": {}},
+				{"def": "bottle_agno3", "pos": Vector2(-124, -80), "props": {}},
+				{"def": "bottle_nacl", "pos": Vector2(0, -80), "props": {}},
+				{"def": "bottle_zn", "pos": Vector2(124, -80), "props": {}},
+				{"def": "bottle_phenolphthalein", "pos": Vector2(248, -80), "props": {}},
+				{"def": "beaker", "pos": Vector2(-128, 184), "props": {"content": ""}},
+				{"def": "test_tube", "pos": Vector2(24, 184), "props": {"content": ""}},
+				{"def": "gas_jar", "pos": Vector2(168, 184), "props": {"content": "", "gas_fill": 0.0}},
+				{"def": "ph_paper", "pos": Vector2(296, 48), "props": {}},
+				{"def": "alcohol_lamp", "pos": Vector2(296, 184), "props": {"lit": false}},
+			],
+		},
 	]
 
 
@@ -785,6 +898,58 @@ func step_checks(experiment: Dictionary, ctx: Dictionary) -> Array:
 				"向第 3、6 支试管加入无色酚酞试液：氢氧化钠溶液中变红，稀盐酸中仍为无色"))
 			out.append(_chk(float(ph_info.get("ph", -1.0)) >= 0.0,
 				"用 pH 试纸蘸取溶液读出 pH（< 7 酸性、= 7 中性、> 7 碱性）"))
+		"pure_salt_purification":
+			# v0.30.0（C3 批次 2）：粗盐提纯 —— 溶解搅拌 → 过滤 → 滤液入蒸发皿 → 蒸发结晶 → 记录
+			var pinfo := _process_info(nodes, ctx)
+			out.append(_chk(_saw_parts_all(contents, seen, ["caco3", "nacl", "water"]) and _tool_flag(nodes, "glass_rod", "stirred"),
+				"把蒸馏水倒入盛有粗盐的烧杯，并用玻璃棒搅拌使粗盐充分溶解"))
+			out.append(_chk(_filter_done(nodes) or bool(pinfo.get("filtered", false)),
+				"把混合液倒入漏斗（下方放好承接烧杯）：不溶杂质截留在滤纸上，滤液流入下方烧杯"))
+			out.append(_chk(_dish_contains(nodes, "nacl"), "把承接烧杯中的滤液倒入蒸发皿"))
+			out.append(_chk(bool(pinfo.get("crystals", false)),
+				"点燃酒精灯对准蒸发皿外焰加热：水分蒸发至干，析出氯化钠晶体"))
+			out.append(_chk(readings.size() >= 4 and _has_reading_containing(readings, "蒸发水分"),
+				"点击顶部「运行」，在记录页查看「蒸发皿蒸发水分」记录与温度曲线"))
+		"prepare_solution":
+			# v0.30.0（C3 批次 2）：溶液配制 —— 天平称量 / 量筒读数 / 溶解搅拌 / 运行记录 / 由质量与体积计算溶质质量分数
+			var bal := _balance_load(nodes)
+			out.append(_chk(absf(bal - 5.0) <= 0.051, "选中托盘天平，把「称量质量」调到 5.0 g"))
+			var cyl_r := _cylinder_reading(nodes)
+			out.append(_chk(absf(cyl_r - 45.0) <= 0.051 and _ever_parts(contents, seen, "water"),
+				"选中量筒加入蒸馏水，把「液面读数」调到 45.0 mL"))
+			out.append(_chk(_saw_parts_all(contents, seen, ["nacl", "water"]) and _tool_flag(nodes, "glass_rod", "stirred"),
+				"把量筒中的水倒入烧杯、加入氯化钠，并用玻璃棒搅拌使其完全溶解"))
+			out.append(_chk(readings.size() >= 4, "点击顶部「运行」，在记录页查看溶液温度等数据记录"))
+			var w := 0.0
+			if absf(bal + cyl_r) > 0.001:
+				w = bal / (bal + cyl_r) * 100.0
+			out.append(_chk(readings.size() >= 4 and absf(w - 10.0) <= 0.5,
+				"计算溶质质量分数：w = m(溶质) ÷ m(溶液) × 100% = 5.0 g ÷ 50.0 g × 100% = 10.0%，对照实验台数据验证"))
+		"neutralization_ph":
+			# v0.30.0（C3 批次 2）：中和反应综合 —— 酚酞指示 + 滴定 pH 突跃 + pH 试纸检验
+			var t2 := _titration_info(experiment, ctx)
+			var ph2 := _process_info(nodes, ctx)
+			out.append(_chk(_ever_parts(contents, seen, "phenolphthalein") and _ever_parts(contents, seen, "naoh"),
+				"选中烧杯，在「药品」页签加入无色酚酞试液：溶液由无色变为红色"))
+			out.append(_chk(bool(t2.get("saw_fade", false)),
+				"点击「运行」并逐渐调大滴定管「滴加体积」：pH 降到 8.2 以下时酚酞褪为无色"))
+			out.append(_chk(bool(t2.get("saw_neutral", false)), "继续滴加到 pH ≈ 7（V(HCl) ≈ 20.0 mL），找到恰好完全反应点"))
+			out.append(_chk(bool(t2.get("saw_acidic", false)), "把滴加体积调到 20.5 mL 以上，观察 pH 突跃到强酸性（≤ 4）"))
+			out.append(_chk(float(ph2.get("ph", -1.0)) >= 0.0,
+				"把 pH 试纸拖到烧杯上蘸取溶液，按测得的 pH 显色并读出数值"))
+		"free_sandbox":
+			# v0.30.0（C3 批次 2）：自由沙盘 —— 开放任务：混合 / 现象 / 道具 / 集气 / 记录
+			var fi := _process_info(nodes, ctx)
+			var gas_ok := false
+			var gmap: Dictionary = fi.get("gas", {})
+			for g in gmap.keys():
+				if float(gmap[g]) >= 20.0:
+					gas_ok = true
+			out.append(_chk(_saw_mixed(contents, seen), "把至少两种试剂瓶拖到同一个容器上倾倒混合"))
+			out.append(_chk(_saw_effect(contents, seen), "观察到明显现象：产生气泡、生成沉淀或溶液变色"))
+			out.append(_chk(_any_tool_action(nodes), "用道具直接操控物品（pH 试纸蘸取 / 玻璃棒搅拌 / 滴管 / 点燃酒精灯）"))
+			out.append(_chk(gas_ok, "把集气瓶放到产气容器附近收集一种气体，集气进度达到 20% 以上"))
+			out.append(_chk(readings.size() >= 6, "点击「运行」，在记录页查看温度、气体生成与集气进度记录并写出方程式"))
 	return out
 
 
@@ -1118,6 +1283,161 @@ func demo_plan(experiment: Dictionary) -> Array:
 				{"action": "pause"},
 				{"action": "toast", "text": "演示完成：不同指示剂变色范围不同，可用 pH 试纸读出 pH"},
 			]
+		"pure_salt_purification":
+			return [
+				{"action": "tab", "tab": "steps"},
+				{"action": "toast", "text": "演示：粗盐提纯——溶解、过滤、蒸发结晶"},
+				{"action": "wait", "seconds": 0.8},
+				{"action": "select", "def": "beaker", "index": 0},
+				{"action": "pour", "from": "beaker", "from_index": 1, "to": "beaker", "to_index": 0},
+				{"action": "wait", "seconds": 0.4},
+				{"action": "toast", "text": "把蒸馏水倒入盛有粗盐的烧杯"},
+				{"action": "wait", "seconds": 0.5},
+				{"action": "use_tool", "tool": "glass_rod", "target": "beaker", "target_index": 0,
+					"auto_add": true, "add_pos": Vector2(-240, -80)},
+				{"action": "wait", "seconds": 0.5},
+				{"action": "toast", "text": "用玻璃棒搅拌：可溶的氯化钠溶解，难溶杂质仍为固体"},
+				{"action": "wait", "seconds": 0.6},
+				{"action": "move", "def": "beaker", "index": 0, "pos": Vector2(160, -56)},
+				{"action": "pour", "from": "beaker", "from_index": 0, "to": "funnel", "to_index": 0},
+				{"action": "wait", "seconds": 0.5},
+				{"action": "toast", "text": "把混合液倒入漏斗：不溶杂质截留在滤纸上，澄清滤液流入下方烧杯"},
+				{"action": "wait", "seconds": 0.7},
+				{"action": "move", "def": "beaker", "index": 2, "pos": Vector2(72, 112)},
+				{"action": "pour", "from": "beaker", "from_index": 2, "to": "evaporating_dish", "to_index": 0},
+				{"action": "wait", "seconds": 0.5},
+				{"action": "toast", "text": "把滤液倒入蒸发皿"},
+				{"action": "wait", "seconds": 0.5},
+				{"action": "set_prop", "def": "alcohol_lamp", "key": "lit", "value": true},
+				{"action": "run"},
+				{"action": "wait", "seconds": 0.6},
+				{"action": "toast", "text": "点燃酒精灯，用外焰加热蒸发皿：水分不断蒸发，溶液逐渐浓缩"},
+				{"action": "wait", "seconds": 4.3},
+				{"action": "toast", "text": "达到溶解度上限后析出氯化钠晶体，蒸干得到白色食盐晶体"},
+				{"action": "wait", "seconds": 0.7},
+				{"action": "tab", "tab": "records"},
+				{"action": "wait", "seconds": 1.1},
+				{"action": "pause"},
+				{"action": "toast", "text": "演示完成：记录页可查看蒸发皿蒸发水分、温度记录并导出报告"},
+			]
+		"prepare_solution":
+			return [
+				{"action": "tab", "tab": "steps"},
+				{"action": "toast", "text": "演示：配制 50.0 g 溶质质量分数为 10.0% 的氯化钠溶液"},
+				{"action": "wait", "seconds": 0.8},
+				{"action": "select", "def": "balance"},
+				{"action": "set_prop", "def": "balance", "key": "load", "value": 5.0},
+				{"action": "wait", "seconds": 0.5},
+				{"action": "toast", "text": "用托盘天平称取 5.0 g 氯化钠"},
+				{"action": "wait", "seconds": 0.6},
+				{"action": "left_mode", "mode": "reagents"},
+				{"action": "select", "def": "measuring_cylinder"},
+				{"action": "mix", "def": "measuring_cylinder", "reagent": "water"},
+				{"action": "wait", "seconds": 0.35},
+				{"action": "set_prop", "def": "measuring_cylinder", "key": "reading", "value": 45.0},
+				{"action": "wait", "seconds": 0.5},
+				{"action": "toast", "text": "用量筒量取 45.0 mL 蒸馏水（质量约 45.0 g）"},
+				{"action": "wait", "seconds": 0.7},
+				{"action": "select", "def": "beaker"},
+				{"action": "move", "def": "measuring_cylinder", "pos": Vector2(-64, 104)},
+				{"action": "pour", "from": "measuring_cylinder", "to": "beaker"},
+				{"action": "wait", "seconds": 0.45},
+				{"action": "toast", "text": "把量筒中的水沿内壁倒入烧杯"},
+				{"action": "wait", "seconds": 0.5},
+				{"action": "mix", "def": "beaker", "reagent": "nacl"},
+				{"action": "wait", "seconds": 0.45},
+				{"action": "toast", "text": "向烧杯中加入称好的 5.0 g 氯化钠"},
+				{"action": "wait", "seconds": 0.5},
+				{"action": "use_tool", "tool": "glass_rod", "target": "beaker",
+					"auto_add": true, "add_pos": Vector2(208, 32)},
+				{"action": "wait", "seconds": 0.5},
+				{"action": "toast", "text": "用玻璃棒搅拌，加速溶解，得到澄清的氯化钠溶液"},
+				{"action": "wait", "seconds": 0.6},
+				{"action": "run"},
+				{"action": "wait", "seconds": 1.2},
+				{"action": "toast", "text": "w = m(溶质) ÷ m(溶液) × 100% = 5.0 g ÷ (5.0 g + 45.0 g) × 100% = 10.0%"},
+				{"action": "wait", "seconds": 0.7},
+				{"action": "tab", "tab": "records"},
+				{"action": "wait", "seconds": 1.0},
+				{"action": "pause"},
+				{"action": "toast", "text": "演示完成：记录页可查看溶液温度等数据并导出报告"},
+			]
+		"neutralization_ph":
+			return [
+				{"action": "tab", "tab": "steps"},
+				{"action": "toast", "text": "演示：中和反应综合探究——酚酞指示、pH 计读数与 pH 试纸检验"},
+				{"action": "wait", "seconds": 0.8},
+				{"action": "left_mode", "mode": "reagents"},
+				{"action": "select", "def": "beaker"},
+				{"action": "mix", "def": "beaker", "reagent": "phenolphthalein"},
+				{"action": "wait", "seconds": 0.5},
+				{"action": "toast", "text": "无色酚酞遇氢氧化钠溶液变红：pH 计读数 13.00，溶液显碱性"},
+				{"action": "wait", "seconds": 0.8},
+				{"action": "run"},
+				{"action": "wait", "seconds": 0.45},
+				{"action": "set_prop", "def": "burette", "key": "volume", "value": 10.0},
+				{"action": "wait", "seconds": 0.45},
+				{"action": "toast", "text": "滴加 10.0 mL 稀盐酸：pH 缓慢下降，仍为碱性，酚酞红色未褪"},
+				{"action": "wait", "seconds": 0.7},
+				{"action": "set_prop", "def": "burette", "key": "volume", "value": 19.5},
+				{"action": "wait", "seconds": 0.45},
+				{"action": "toast", "text": "滴加到 19.5 mL：pH ≈ 11.1，酚酞仍为红色"},
+				{"action": "wait", "seconds": 0.7},
+				{"action": "set_prop", "def": "burette", "key": "volume", "value": 20.0},
+				{"action": "wait", "seconds": 0.5},
+				{"action": "toast", "text": "20.0 mL：pH = 7.00，酚酞恰好褪为无色，酸碱完全中和"},
+				{"action": "wait", "seconds": 0.9},
+				{"action": "set_prop", "def": "burette", "key": "volume", "value": 20.5},
+				{"action": "wait", "seconds": 0.45},
+				{"action": "toast", "text": "20.5 mL：pH 突跃到约 2.9，盐酸过量，溶液显酸性"},
+				{"action": "wait", "seconds": 0.7},
+				{"action": "set_prop", "def": "burette", "key": "volume", "value": 21.0},
+				{"action": "wait", "seconds": 0.45},
+				{"action": "use_tool", "tool": "ph_paper", "target": "beaker"},
+				{"action": "wait", "seconds": 0.7},
+				{"action": "toast", "text": "pH 试纸蘸取反应后溶液显红橙色：pH ≈ 2.9（酸性）"},
+				{"action": "wait", "seconds": 0.8},
+				{"action": "tab", "tab": "records"},
+				{"action": "wait", "seconds": 1.0},
+				{"action": "pause"},
+				{"action": "toast", "text": "演示完成：记录页可查看 pH–滴加体积曲线的突跃并导出报告"},
+			]
+		"free_sandbox":
+			return [
+				{"action": "tab", "tab": "steps"},
+				{"action": "toast", "text": "演示：化学自由沙盘——自由倾倒、道具操控、反应现象与气体收集"},
+				{"action": "wait", "seconds": 0.8},
+				{"action": "move", "def": "bottle_caco3", "pos": Vector2(-52, 64)},
+				{"action": "pour", "from": "bottle_caco3", "to": "test_tube"},
+				{"action": "wait", "seconds": 0.5},
+				{"action": "toast", "text": "把碳酸钙试剂瓶拖到试管上倾倒：瓶内药品不减少，试管中盛有碳酸钙固体"},
+				{"action": "wait", "seconds": 0.6},
+				{"action": "move", "def": "bottle_hcl", "pos": Vector2(92, 64)},
+				{"action": "pour", "from": "bottle_hcl", "to": "test_tube"},
+				{"action": "wait", "seconds": 0.5},
+				{"action": "toast", "text": "把稀盐酸试剂瓶拖到试管上倾倒：产生大量气泡（CO₂）"},
+				{"action": "wait", "seconds": 0.5},
+				{"action": "run"},
+				{"action": "wait", "seconds": 2.0},
+				{"action": "toast", "text": "集气瓶靠近产气试管自动收集 CO₂：密度比空气大，用向上排空气法"},
+				{"action": "wait", "seconds": 0.7},
+				{"action": "move", "def": "bottle_cuso4", "pos": Vector2(-212, 72)},
+				{"action": "pour", "from": "bottle_cuso4", "to": "beaker"},
+				{"action": "wait", "seconds": 0.45},
+				{"action": "move", "def": "bottle_naoh", "pos": Vector2(-252, 148)},
+				{"action": "pour", "from": "bottle_naoh", "to": "beaker"},
+				{"action": "wait", "seconds": 0.5},
+				{"action": "toast", "text": "氢氧化钠溶液倒入硫酸铜溶液：生成蓝色沉淀 Cu(OH)₂"},
+				{"action": "wait", "seconds": 0.8},
+				{"action": "use_tool", "tool": "ph_paper", "target": "beaker"},
+				{"action": "wait", "seconds": 0.7},
+				{"action": "toast", "text": "pH 试纸蘸取上层清液：pH ≈ 7（中性）"},
+				{"action": "wait", "seconds": 0.7},
+				{"action": "tab", "tab": "records"},
+				{"action": "wait", "seconds": 1.0},
+				{"action": "pause"},
+				{"action": "toast", "text": "演示完成：自由沙盘中还可继续用玻璃棒、滴管、酒精灯与更多试剂自主探究"},
+			]
 	return []
 
 
@@ -1183,6 +1503,138 @@ func _ever_parts(contents: Array, seen: Dictionary, reagent: String) -> bool:
 		return true
 	for k in seen.keys():
 		if (ReactionEngine.state_info(str(k)).get("parts", []) as Array).has(reagent):
+			return true
+	return false
+
+
+## v0.30.0（C3 批次 2）：当前 / 历史状态中是否存在同时含有全部指定组成（parts）的状态（如 caco3+nacl+water）。
+func _saw_parts_all(contents: Array, seen: Dictionary, reagents: Array) -> bool:
+	var all: Array = contents.duplicate()
+	for k in seen.keys():
+		all.append(str(k))
+	for c in all:
+		var sp: Array = ReactionEngine.state_parts(str(c))
+		if sp.is_empty():
+			continue
+		var ok := true
+		for r in reagents:
+			if not sp.has(str(r)):
+				ok = false
+				break
+		if ok:
+			return true
+	return false
+
+
+## 记录中是否存在项目名包含指定关键字的读数（如「蒸发皿蒸发水分」）。
+func _has_reading_containing(readings: Array, keyword: String) -> bool:
+	for r in readings:
+		if str(r.get("item", "")).contains(keyword):
+			return true
+	return false
+
+
+## 过滤完成：任一漏斗内只剩不溶固体（无液体可穿透）。
+func _filter_done(nodes: Array) -> bool:
+	for n in nodes:
+		if not (n is ApparatusNode):
+			continue
+		var nd := n as ApparatusNode
+		if not bool(nd.def.get("filter", false)):
+			continue
+		var st := str(nd.get_prop("content", ""))
+		if st.strip_edges() == "":
+			continue
+		var sp := ReactionEngine.filter_split(st)
+		if bool(sp.get("has_solid", false)) and not bool(sp.get("has_liquid", true)):
+			return true
+	return false
+
+
+## 是否有某类道具记录过指定布尔标记（如玻璃棒 stirred）。
+func _tool_flag(nodes: Array, tool_kind: String, key: String) -> bool:
+	for n in nodes:
+		if not (n is ApparatusNode):
+			continue
+		var nd := n as ApparatusNode
+		if str(nd.def.get("tool_kind", "")) == tool_kind and bool(nd.get_prop(key, false)):
+			return true
+	return false
+
+
+## 蒸发皿中是否盛有含指定物质（如滤液中的 nacl，含干态晶体）。
+func _dish_contains(nodes: Array, reagent: String) -> bool:
+	for n in nodes:
+		if not (n is ApparatusNode):
+			continue
+		var nd := n as ApparatusNode
+		if not nd.props.has("evaporated"):
+			continue
+		if ReactionEngine.state_parts(str(nd.get_prop("content", ""))).has(reagent):
+			return true
+	return false
+
+
+func _balance_load(nodes: Array) -> float:
+	for n in nodes:
+		if n is ApparatusNode and (n as ApparatusNode).props.has("load"):
+			return float((n as ApparatusNode).get_prop("load", 0.0))
+	return 0.0
+
+
+func _cylinder_reading(nodes: Array) -> float:
+	for n in nodes:
+		if n is ApparatusNode and (n as ApparatusNode).props.has("reading"):
+			return float((n as ApparatusNode).get_prop("reading", 0.0))
+	return 0.0
+
+
+## v0.30.0（C3 批次 2）：自由沙盘 —— 当前 / 历史状态里是否出现过多种物质共存的混合态（parts ≥ 2）。
+func _saw_mixed(contents: Array, seen: Dictionary) -> bool:
+	var all: Array = contents.duplicate()
+	for k in seen.keys():
+		all.append(str(k))
+	for c in all:
+		var st := str(c)
+		if st == "" or st.begins_with(ReactionEngine.GAS_PREFIX):
+			continue
+		if ReactionEngine.state_parts(st).size() >= 2:
+			return true
+	return false
+
+
+## 是否观察到明显现象：气泡 / 沉淀 / 析出铜，或指示剂在酸碱溶液中显色变化。
+func _saw_effect(contents: Array, seen: Dictionary) -> bool:
+	var all: Array = contents.duplicate()
+	for k in seen.keys():
+		all.append(str(k))
+	for c in all:
+		var st := str(c)
+		if st == "" or st.begins_with(ReactionEngine.GAS_PREFIX):
+			continue
+		var info := ReactionEngine.state_info(st)
+		var eff := str(info.get("effect", ""))
+		if eff == "bubbles" or eff == "precipitate" or eff == "copper":
+			return true
+		if bool(info.get("reacted", false)) and not ReactionEngine.inds_of(info.get("parts", [])).is_empty():
+			return true
+	return false
+
+
+## 是否已用道具直接操控过物品（pH 试纸蘸取、玻璃棒搅拌、滴管吸液、点燃酒精灯）。
+func _any_tool_action(nodes: Array) -> bool:
+	for n in nodes:
+		if not (n is ApparatusNode):
+			continue
+		var nd := n as ApparatusNode
+		var tk := str(nd.def.get("tool_kind", ""))
+		if tk == "ph_paper" and bool(nd.get_prop("dipped", false)):
+			return true
+		if tk == "glass_rod" and bool(nd.get_prop("stirred", false)):
+			return true
+		if tk == "dropper" and str(nd.get_prop("state", "")).strip_edges() != "":
+			return true
+		if nd.def_id == "alcohol_lamp" and bool(nd.get_prop("lit", false)):
 			return true
 	return false
 

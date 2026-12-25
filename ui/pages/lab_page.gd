@@ -959,7 +959,7 @@ func _use_tool_at(tool: ApparatusNode, tool_kind: String, drop_pos: Vector2, hom
 	if target == null:
 		EventBus.toast("%s 要对准实验台上的物品使用" % tool.title)
 		return
-	var res: Dictionary = module.use_tool(tool_kind, target, tool, {"canvas": canvas})
+	var res: Dictionary = module.use_tool(tool_kind, target, tool, {"canvas": canvas, "solver": solver})
 	if not bool(res.get("ok", false)):
 		var fail_msg := str(res.get("message", ""))
 		if fail_msg != "":
@@ -1963,6 +1963,8 @@ func _after_history() -> void:
 # 模拟内核驱动：运行 / 暂停 / 单步 / 叠加显示
 # --------------------------------------------------------------------------
 func _create_solver() -> LabSolver:
+	# v0.30.0：重建时保留上一求解器的会话历史（曾出现状态 / 过程标记），重置与切换实验时 solver 已置空故不继承
+	var prev: LabSolver = solver
 	solver = null
 	if module == null:
 		return null
@@ -1973,6 +1975,8 @@ func _create_solver() -> LabSolver:
 	if solver.has_method("set_wires"):
 		solver.call("set_wires", canvas.get_live_wires())
 	solver.setup(module, experiment, canvas.get_nodes())
+	if prev != null and prev != solver and is_instance_valid(prev) and solver.has_method("inherit_history"):
+		solver.call("inherit_history", prev)
 	solver.readings_changed.connect(_on_readings_changed)
 	if solver.has_signal("fault_changed"):
 		solver.connect("fault_changed", func(text: String) -> void: EventBus.toast(text))

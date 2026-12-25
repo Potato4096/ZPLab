@@ -105,6 +105,26 @@ func seen_states() -> Dictionary:
 	return _seen_states
 
 
+## v0.30.0（C3 批次 2）：页面重建求解器（增删器材 / 首次运行）时，继承上一求解器的会话历史，
+## 避免「曾出现过」的状态与过滤 / 蒸发结晶 / 滴定突跃等过程标记丢失导致步骤判定回退。
+func inherit_history(prev: Variant) -> void:
+	if not (prev is ChemistrySolver) or prev == self:
+		return
+	var p := prev as ChemistrySolver
+	for k in p._seen_states.keys():
+		_seen_states[k] = true
+	_filtered_done = _filtered_done or p._filtered_done
+	_evap_done = _evap_done or p._evap_done
+	_saw_red_phen = _saw_red_phen or p._saw_red_phen
+	_saw_fade = _saw_fade or p._saw_fade
+	_saw_neutral = _saw_neutral or p._saw_neutral
+	_saw_basic = _saw_basic or p._saw_basic
+	_saw_acidic = _saw_acidic or p._saw_acidic
+	_saw_low_acid = _saw_low_acid or p._saw_low_acid
+	_saw_excess_co2 = _saw_excess_co2 or p._saw_excess_co2
+	_saw_reverse_drop = _saw_reverse_drop or p._saw_reverse_drop
+
+
 ## 记录「用量 / 滴加顺序」相关的状态迁移：
 ## hcl_na2co3_1 为可溶碳酸盐 + 少量酸的碳酸氢盐中间体（无明显现象）；
 ## hcl_na2co3 为酸过量放出 CO₂（由中间体继续加酸，或把碳酸钠溶液滴入稀盐酸）。
@@ -299,6 +319,18 @@ func _titration_view(parts: Array, ph: float) -> Dictionary:
 	if ph > 7.2:
 		return {"name": "氢氧化钠溶液 · 碱性", "color": Color("#BAE6FD"), "note": "氢氧化钠过量，溶液显碱性"}
 	return {"name": "氯化钠溶液 · 中性", "color": Color("#E0F2FE"), "note": "酸碱恰好完全反应，生成氯化钠和水"}
+
+
+## 某容器当前的真实 pH（v0.30.0）：滴定模式下烧杯内溶液的 pH 由滴定模型实时给出（不再等于静态 content 的估算），
+## 其它情况按通用 pH 规则估算。供 pH 试纸等道具读取与界面检验使用。
+func effective_ph(node: Variant) -> float:
+	_refresh_titration()
+	if node is ApparatusNode:
+		var n := node as ApparatusNode
+		if _tit_mode and _tit_container != null and n == _tit_container:
+			return _tit_ph
+		return ReactionEngine.state_ph(str(n.get_prop("content", "")))
+	return 7.0
 
 
 func _push_titration_readings() -> void:

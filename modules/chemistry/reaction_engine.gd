@@ -169,10 +169,14 @@ static func _apply_indicator(base: Dictionary, ind_id: String, nature: String, p
 
 
 ## 未观察到现象的多物质共存状态：颜色取各自颜色的平均。
+## v0.30.0（C3 批次 2）：若其中含蒸馏水且其余组分全部可溶（无难溶固体），按通用溶解规则显示为「<溶质>溶液」。
 static func _mix_info(sid: String, parts: Array) -> Dictionary:
 	var names: Array[String] = []
 	var total := Color(0, 0, 0, 0)
 	var n := 0
+	var has_water := false
+	var all_soluble := true
+	var sol_names: Array[String] = []
 	for p in parts:
 		var r := ChemLibrary.get_reagent(str(p))
 		if r == null:
@@ -180,9 +184,22 @@ static func _mix_info(sid: String, parts: Array) -> Dictionary:
 		names.append(r.name)
 		total = total + r.color
 		n += 1
+		if r.is_water():
+			has_water = true
+		elif r.is_soluble():
+			var nm := r.name
+			if nm.ends_with("溶液"):
+				nm = nm.trim_suffix("溶液")
+			sol_names.append(nm)
+		else:
+			all_soluble = false
 	var col := Color("#E2E8F0")
 	if n > 0:
 		col = Color(total.r / n, total.g / n, total.b / n, 1.0)
+	if has_water and all_soluble and not sol_names.is_empty():
+		return {"id": sid, "name": "、".join(PackedStringArray(sol_names)) + "溶液", "color": col,
+			"parts": parts.duplicate(), "effect": "", "note": "可溶物溶于蒸馏水形成的溶液。",
+			"gas_rate": 0.0, "gas_name": GAS_CO2, "precip_color": DEFAULT_PRECIP, "reacted": false, "kind": "solution"}
 	return {"id": sid, "name": " 与 ".join(PackedStringArray(names)) + "（无明显现象）", "color": col,
 		"parts": parts.duplicate(), "effect": "", "note": "混合后未观察到明显现象，仅作容器内共存示意。",
 		"gas_rate": 0.0, "gas_name": GAS_CO2, "precip_color": DEFAULT_PRECIP, "reacted": false, "kind": "none"}

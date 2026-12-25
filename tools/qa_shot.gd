@@ -101,6 +101,14 @@ func RunIt() -> void:
 			Router.navigate("lab", {"module": "chemistry", "experiment": "precipitate_colors"})
 		"lab_chem_c3_indicator":
 			Router.navigate("lab", {"module": "chemistry", "experiment": "indicator_family"})
+		"lab_chem_c3_salt":
+			Router.navigate("lab", {"module": "chemistry", "experiment": "pure_salt_purification"})
+		"lab_chem_c3_prepare":
+			Router.navigate("lab", {"module": "chemistry", "experiment": "prepare_solution"})
+		"lab_chem_c3_neutral":
+			Router.navigate("lab", {"module": "chemistry", "experiment": "neutralization_ph"})
+		"lab_chem_c3_sandbox":
+			Router.navigate("lab", {"module": "chemistry", "experiment": "free_sandbox"})
 		"lab_optics":
 			Router.navigate("lab", {"module": "optics", "experiment": "convex_lens_imaging"})
 		"lab_optics_virtual":
@@ -618,6 +626,93 @@ func RunIt() -> void:
 			if c3bar != null:
 				c3bar.visible = false
 			await _frames(25)
+
+	if host != null and host.get_child_count() > 0 and shot in ["lab_chem_c3_salt", "lab_chem_c3_prepare", "lab_chem_c3_neutral", "lab_chem_c3_sandbox"]:
+		# v0.30.0（C3 批次 2）：粗盐提纯（过滤 + 蒸发结晶）/ 溶液配制（天平 + 量筒）/ 中和反应综合 / 化学自由沙盘
+		var b2p: Node = host.get_child(0)
+		var b2c: LabCanvas = b2p.get("canvas")
+		if b2c != null:
+			var b2_nodes: Array = []
+			for n in b2c.get_nodes():
+				if n is ApparatusNode:
+					b2_nodes.append(n)
+			if shot == "lab_chem_c3_salt":
+				b2p.call("_add_apparatus", "glass_rod", Vector2(-212, 96), false)
+				await get_tree().process_frame
+				var rod1 = b2c.get_selected()
+				if rod1 is ApparatusNode:
+					b2p.call("_apply_prop", rod1, "stirred", true)
+				for n in b2c.get_nodes():
+					if n is ApparatusNode:
+						var nd1 := n as ApparatusNode
+						if nd1.def_id == "beaker" and nd1.position.x < -200.0:
+							b2p.call("_apply_prop", nd1, "content", "")
+						elif nd1.def_id == "beaker" and nd1.position.x < 0.0 and nd1.position.y > 100.0:
+							b2p.call("_apply_prop", nd1, "content", "mix:caco3+nacl+water")
+						elif nd1.def_id == "beaker" and nd1.position.y > 140.0:
+							b2p.call("_apply_prop", nd1, "content", "mix:nacl+water")
+						elif nd1.def_id == "funnel":
+							b2p.call("_apply_prop", nd1, "content", "caco3")
+						elif nd1.def_id == "evaporating_dish":
+							b2p.call("_apply_prop", nd1, "content", "nacl")
+							b2p.call("_apply_prop", nd1, "evaporated", 100.0)
+						elif nd1.def_id == "alcohol_lamp":
+							b2p.call("_apply_prop", nd1, "lit", true)
+				b2p.call("_ensure_running")
+			elif shot == "lab_chem_c3_prepare":
+				b2p.call("_add_apparatus", "glass_rod", Vector2(208, 32), false)
+				await get_tree().process_frame
+				var rod2 = b2c.get_selected()
+				if rod2 is ApparatusNode:
+					b2p.call("_apply_prop", rod2, "stirred", true)
+				for n in b2_nodes:
+					var nd2 := n as ApparatusNode
+					if nd2.def_id == "balance":
+						b2p.call("_apply_prop", nd2, "load", 5.0)
+					elif nd2.def_id == "measuring_cylinder":
+						b2p.call("_apply_prop", nd2, "content", "water")
+						b2p.call("_apply_prop", nd2, "reading", 45.0)
+					elif nd2.def_id == "beaker":
+						b2c.move_node_to(nd2, b2c.snap(Vector2(48, 152)))
+						b2p.call("_apply_prop", nd2, "content", "mix:nacl+water")
+				b2p.call("_ensure_running")
+			elif shot == "lab_chem_c3_neutral":
+				b2p.call("_ensure_running")
+				await get_tree().process_frame
+				for n in b2_nodes:
+					var nd3 := n as ApparatusNode
+					if nd3.def_id == "beaker":
+						b2p.call("_apply_prop", nd3, "content", "naoh_phen")
+					elif nd3.def_id == "burette":
+						b2p.call("_apply_prop", nd3, "volume", 20.0)
+					elif str(nd3.def.get("tool_kind", "")) == "ph_paper":
+						b2p.call("_apply_prop", nd3, "ph", 7.0)
+						b2p.call("_apply_prop", nd3, "dipped", true)
+				await get_tree().create_timer(0.6).timeout
+			elif shot == "lab_chem_c3_sandbox":
+				for n in b2_nodes:
+					var nd4 := n as ApparatusNode
+					if nd4.def_id == "test_tube":
+						b2p.call("_apply_prop", nd4, "content", "caco3_hcl")
+					elif nd4.def_id == "beaker":
+						b2p.call("_apply_prop", nd4, "content", "naoh_cuso4")
+					elif nd4.def_id == "gas_jar":
+						b2p.call("_apply_prop", nd4, "content", "gas:CO₂")
+						b2p.call("_apply_prop", nd4, "gas_fill", 46.0)
+					elif str(nd4.def.get("tool_kind", "")) == "ph_paper":
+						b2p.call("_apply_prop", nd4, "ph", 7.0)
+						b2p.call("_apply_prop", nd4, "dipped", true)
+				b2p.call("_ensure_running")
+			b2c.call("_select", null)
+			b2c.fit_view()
+			await _frames(12)
+			b2p.set("_sandbox_tick", -60.0)
+			b2p.set("_sandbox_pair", {})
+			b2c.set_pour_hint({})
+			var b2bar: Control = b2p.get("_sandbox_bar")
+			if b2bar != null:
+				b2bar.visible = false
+			await _frames(30)
 
 	if (shot == "lab_chem" or shot == "lab_chem_reagents" or shot == "lab_chem_records") and host != null and host.get_child_count() > 0:
 		var chem_page: Node = host.get_child(0)
