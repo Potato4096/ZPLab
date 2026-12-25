@@ -51,6 +51,10 @@ func RunIt() -> void:
 			Router.navigate("lab", {"module": "circuits", "experiment": "intro_circuit"})
 		"lab_parallel":
 			Router.navigate("lab", {"module": "circuits", "experiment": "series_parallel"})
+		"lab_circuit_components":
+			Router.navigate("lab", {"module": "circuits", "experiment": "intro_circuit"})
+		"lab_circuit_actuators":
+			Router.navigate("lab", {"module": "circuits", "experiment": "intro_circuit"})
 		"lab_chem":
 			Router.navigate("lab", {"module": "chemistry", "experiment": "ca_co3_hcl"})
 		"lab_chem_reagents":
@@ -321,6 +325,77 @@ func RunIt() -> void:
 			bp.set("_sandbox_tick", 0.0)
 			bp.call("_tick_sandbox", 0.1)
 			await _frames(20)
+	if (shot == "lab_circuit_components" or shot == "lab_circuit_actuators") and host != null and host.get_child_count() > 0:
+		# v0.24.0：电路常见元件——学生电源 + 单刀双掷开关 + 滑动变阻器 + 定值电阻 + 发光二极管 /
+		# 电池组 + 开关 + 保险丝 + 电铃 + 电动机
+		var ccp: Node = host.get_child(0)
+		var ccc: LabCanvas = ccp.get("canvas")
+		if ccc != null:
+			ccc.clear()
+			await get_tree().process_frame
+			if shot == "lab_circuit_components":
+				ccp.call("_add_apparatus", "power_supply", Vector2(-340, 60), false)
+				ccp.call("_add_apparatus", "switch_dpdt", Vector2(-160, -100), false)
+				ccp.call("_add_apparatus", "rheostat", Vector2(30, -100), false)
+				ccp.call("_add_apparatus", "resistor", Vector2(250, -100), false)
+				ccp.call("_add_apparatus", "led", Vector2(300, 80), false)
+				await get_tree().process_frame
+				var ns := {}
+				for n in ccc.get_nodes():
+					ns[n.def_id] = n
+				var ps: ApparatusNode = ns.get("power_supply")
+				var dp: ApparatusNode = ns.get("switch_dpdt")
+				var rh: ApparatusNode = ns.get("rheostat")
+				var rr: ApparatusNode = ns.get("resistor")
+				var led2: ApparatusNode = ns.get("led")
+				if ps != null and dp != null and rh != null and rr != null and led2 != null:
+					ps.set_prop("voltage", 5.0)
+					rh.set_prop("max_resistance", 20.0)
+					rh.set_prop("slider", 0.3)
+					rr.set_prop("resistance", 30.0)
+					dp.set_prop("throw2", false)
+					ccp.call("_on_wire_requested", ps, "+", dp, "a")
+					ccp.call("_on_wire_requested", dp, "b", rh, "c")
+					ccp.call("_on_wire_requested", rh, "a", rr, "a")
+					ccp.call("_on_wire_requested", rr, "b", led2, "+")
+					ccp.call("_on_wire_requested", led2, "-", ps, "-")
+				ccp.call("_ensure_running")
+				await get_tree().process_frame
+				if rh != null:
+					ccc.select_node(rh)
+				ccc.fit_view()
+				await _frames(40)
+			else:
+				ccp.call("_add_apparatus", "battery", Vector2(-300, 60), false)
+				ccp.call("_add_apparatus", "switch", Vector2(-120, 160), false)
+				ccp.call("_add_apparatus", "fuse", Vector2(60, 160), false)
+				ccp.call("_add_apparatus", "bell", Vector2(230, 80), false)
+				ccp.call("_add_apparatus", "motor", Vector2(230, -170), false)
+				await get_tree().process_frame
+				var ns2 := {}
+				for n in ccc.get_nodes():
+					ns2[n.def_id] = n
+				var bat: ApparatusNode = ns2.get("battery")
+				var sw: ApparatusNode = ns2.get("switch")
+				var fu: ApparatusNode = ns2.get("fuse")
+				var bl: ApparatusNode = ns2.get("bell")
+				var mo: ApparatusNode = ns2.get("motor")
+				if bat != null and sw != null and fu != null and bl != null and mo != null:
+					bat.set_prop("voltage", 3.0)
+					bat.set_prop("internal_resistance", 0.5)
+					sw.set_prop("closed", true)
+					fu.set_prop("rated_current", 0.5)
+					ccp.call("_on_wire_requested", bat, "+", sw, "a")
+					ccp.call("_on_wire_requested", sw, "b", fu, "a")
+					ccp.call("_on_wire_requested", fu, "b", bl, "a")
+					ccp.call("_on_wire_requested", bl, "b", mo, "a")
+					ccp.call("_on_wire_requested", mo, "b", bat, "-")
+				ccp.call("_ensure_running")
+				await get_tree().process_frame
+				if fu != null:
+					ccc.select_node(fu)
+				ccc.fit_view()
+				await _frames(40)
 	if (shot == "lab_chem" or shot == "lab_chem_reagents" or shot == "lab_chem_records") and host != null and host.get_child_count() > 0:
 		var chem_page: Node = host.get_child(0)
 		var cc: LabCanvas = chem_page.get("canvas")

@@ -60,8 +60,14 @@ func _ready() -> void:
 		print("CORE apparatus_in 力学=", physics.apparatus_in("力学").size())
 	if circuits != null:
 		print("CORE circuits apparatus=", circuits.apparatus.size(), " experiments=", circuits.experiments.size(), " accent=", circuits.accent.to_html(false), " available=", circuits.is_available())
-		ok = ok and circuits.is_available() and circuits.categories == ["电学"] and circuits.apparatus.size() == 5 and circuits.experiments.size() >= 3
+		ok = ok and circuits.is_available() and circuits.categories == ["电学"] and circuits.apparatus.size() == 14 and circuits.experiments.size() >= 3
 		ok = ok and not circuits.find_apparatus("battery").is_empty() and circuits.default_props(circuits.find_apparatus("bulb")).has("rated_power")
+		for new_id in ["power_supply", "bulb_small", "resistor", "rheostat", "switch_dpdt", "led", "bell", "motor", "fuse"]:
+			var nd: Dictionary = circuits.find_apparatus(new_id)
+			ok = ok and not nd.is_empty() and ResourceLoader.exists(str(nd.get("icon", "")))
+			ok = ok and not (nd.get("terminals", []) as Array).is_empty()
+		ok = ok and (circuits.find_apparatus("rheostat").get("terminals", []) as Array).size() == 4
+		ok = ok and (circuits.find_apparatus("switch_dpdt").get("terminals", []) as Array).size() == 3
 		ok = ok and circuits.find_experiment("intro_circuit").get("title", "") == "认识电学实验器材"
 		ok = ok and circuits.find_experiment("ohm_law").get("title", "") == "探究电流与电压、电阻的关系"
 		ok = ok and circuits.find_experiment("series_parallel").get("title", "") != ""

@@ -43,6 +43,15 @@ func _ready() -> void:
 	_test_parallel()
 	_test_short()
 	_test_reverse_polarity()
+	_test_resistor()
+	_test_rheostat()
+	_test_power_supply()
+	_test_dpdt()
+	_test_bulb_multi()
+	_test_led()
+	_test_bell_motor()
+	_test_fuse()
+	await _test_components_page()
 	await _test_page_integration()
 	_finish()
 
@@ -187,6 +196,346 @@ func _test_reverse_polarity() -> void:
 	var ov: Dictionary = s.overlay_for(am)
 	print("  reverse ammeter overlay: ", ov)
 	_check(str(ov.get("warning", "")).contains("接反"), "电流表反接提示正负接线柱接反")
+
+
+func _test_resistor() -> void:
+	var bat := _make_node("battery", {"voltage": 3.0, "internal_resistance": 0.5})
+	var sw := _make_node("switch", {"closed": true})
+	var r1 := _make_node("resistor", {"resistance": 10.0})
+	var s := _new_solver([bat, sw, r1], [
+		_wire(bat, "+", sw, "a"), _wire(sw, "b", r1, "a"), _wire(r1, "b", bat, "-"),
+	])
+	s.start()
+	var i_exp := 3.0 / (10.0 + 0.5 + 2.0 * 0.0001)
+	var ov: Dictionary = s.overlay_for(r1)
+	print("  resistor overlay: ", ov)
+	_check(s.status_text == "通路", "定值电阻串联回路通路")
+	_check(str(ov.get("readout", "")).contains("R=10Ω"), "定值电阻读数含 R=10Ω")
+	_check(str(ov.get("readout", "")).contains("I=%.3fA" % i_exp), "定值电阻电流 ≈ %.3f A" % i_exp)
+	var has_extra := false
+	for r in s.readings():
+		if str(r.get("item", "")).contains("定值电阻 · 电流 I"):
+			has_extra = true
+	_check(has_extra, "记录含定值电阻电流")
+	# 两只定值电阻串联分压：U1 / U2 = R1 / R2
+	var b2 := _make_node("battery", {"voltage": 6.0, "internal_resistance": 0.1})
+	var ra := _make_node("resistor", {"resistance": 5.0})
+	var rb := _make_node("resistor", {"resistance": 15.0})
+	var s2 := _new_solver([b2, ra, rb], [
+		_wire(b2, "+", ra, "a"), _wire(ra, "b", rb, "a"), _wire(rb, "b", b2, "-"),
+	])
+	s2.start()
+	var i2 := 6.0 / (20.0 + 0.1)
+	_check(str(s2.overlay_for(ra).get("readout", "")).contains("I=%.3fA" % i2), "串联电阻电流相等")
+	_check(str(s2.overlay_for(ra).get("readout", "")).contains("U=%.2fV" % (i2 * 5.0)), "R1 分压 = I·R1")
+	_check(str(s2.overlay_for(rb).get("readout", "")).contains("U=%.2fV" % (i2 * 15.0)), "R2 分压 = I·R2")
+
+
+func _test_rheostat() -> void:
+	# 接 A + C（滑片侧）：R = Rmax · s
+	var bat := _make_node("battery", {"voltage": 3.0, "internal_resistance": 0.1})
+	var rh := _make_node("rheostat", {"max_resistance": 20.0, "slider": 0.25})
+	var s := _new_solver([bat, rh], [_wire(bat, "+", rh, "c"), _wire(rh, "a", bat, "-")])
+	s.start()
+	var ov: Dictionary = s.overlay_for(rh)
+	print("  rheostat A-C: ", ov)
+	_check(str(ov.get("readout", "")).contains("R接=5.0Ω"), "A+C 滑片 25% → 接入 5.0 Ω")
+	_check(str(ov.get("readout", "")).contains("滑片25%"), "读数含滑片 25%")
+	_check(str(ov.get("readout", "")).contains("I=%.2fA" % (3.0 / 5.1)), "A+C 电流 ≈ 3/(5+0.1) A")
+	# 接 B + C：R = Rmax · (1 − s)
+	var bat2 := _make_node("battery", {"voltage": 3.0, "internal_resistance": 0.1})
+	var rh2 := _make_node("rheostat", {"max_resistance": 20.0, "slider": 0.25})
+	var s2 := _new_solver([bat2, rh2], [_wire(bat2, "+", rh2, "c"), _wire(rh2, "b", bat2, "-")])
+	s2.start()
+	_check(str(s2.overlay_for(rh2).get("readout", "")).contains("R接=15.0Ω"), "B+C 滑片 25% → 接入 15.0 Ω")
+	_check(str(s2.overlay_for(rh2).get("readout", "")).contains("I=%.2fA" % (3.0 / 15.1)), "B+C 电流 ≈ 3/(15+0.1) A")
+	# 接 A + B（两下接线柱）：全部电阻，滑片不起作用
+	var bat3 := _make_node("battery", {"voltage": 3.0, "internal_resistance": 0.1})
+	var rh3 := _make_node("rheostat", {"max_resistance": 20.0, "slider": 0.9})
+	var s3 := _new_solver([bat3, rh3], [_wire(bat3, "+", rh3, "a"), _wire(rh3, "b", bat3, "-")])
+	s3.start()
+	_check(str(s3.overlay_for(rh3).get("readout", "")).contains("R接=20.0Ω"), "A+B 两下接线柱 → 全部 20 Ω")
+	_check(str(s3.overlay_for(rh3).get("readout", "")).contains("I=%.2fA" % (3.0 / 20.1)), "A+B 电流 ≈ 3/(20+0.1) A")
+	# 改变滑片位置 → 回路电流变化（限流式调光：A+C 接法 R = Rmax · s，s 越大接入电阻越大）
+	var bat4 := _make_node("battery", {"voltage": 3.0, "internal_resistance": 0.5})
+	var rh4 := _make_node("rheostat", {"max_resistance": 20.0, "slider": 0.2})
+	var bulb := _make_node("bulb", {"rated_voltage": 2.5, "rated_power": 0.75})
+	var s4 := _new_solver([bat4, rh4, bulb], [
+		_wire(bat4, "+", rh4, "c"), _wire(rh4, "a", bulb, "a"), _wire(bulb, "b", bat4, "-"),
+	])
+	s4.start()
+	var i_hi := float(s4.overlay_for(bulb).get("glow", 0.0))
+	rh4.set_prop("slider", 1.0)
+	s4.refresh_live()
+	var i_lo := float(s4.overlay_for(bulb).get("glow", 0.0))
+	print("  rheostat dim: glow ", i_hi, " → ", i_lo)
+	_check(i_hi > i_lo + 0.05, "滑片由 20%% → 100%% 接入电阻增大，灯泡变暗（%.2f → %.2f）" % [i_hi, i_lo])
+
+
+func _test_power_supply() -> void:
+	var ps := _make_node("power_supply", {"voltage": 4.5, "internal_resistance": 0.2})
+	var sw := _make_node("switch", {"closed": true})
+	var r1 := _make_node("resistor", {"resistance": 10.0})
+	var s := _new_solver([ps, sw, r1], [
+		_wire(ps, "+", sw, "a"), _wire(sw, "b", r1, "a"), _wire(r1, "b", ps, "-"),
+	])
+	s.start()
+	var i_exp := 4.5 / (10.0 + 0.2 + 0.0001)
+	print("  power_supply battery overlay: ", s.overlay_for(ps))
+	_check(str(s.overlay_for(ps).get("readout", "")).contains("I = %.2f A" % i_exp), "学生电源 4.5 V 输出：I ≈ %.2f A" % i_exp)
+	_check(str(s.overlay_for(ps).get("readout", "")).contains("U = %.2f V" % (i_exp * 10.0)), "学生电源路端电压 ≈ %.2f V" % (i_exp * 10.0))
+	ps.set_prop("voltage", 0.0)
+	s.refresh_live()
+	_check(s.status_text == "断路" or absf(float(s.overlay_for(r1).get("readout", "").get_slice("I=", 1).get_slice("A", 0).to_float())) < 0.001, "学生电源 0 V 时无电流")
+
+
+func _test_dpdt() -> void:
+	var bat := _make_node("battery", {"voltage": 3.0, "internal_resistance": 0.1})
+	var dp := _make_node("switch_dpdt", {"throw2": false})
+	var r1 := _make_node("resistor", {"resistance": 10.0})
+	var r2 := _make_node("resistor", {"resistance": 20.0})
+	var s := _new_solver([bat, dp, r1, r2], [
+		_wire(bat, "+", dp, "a"),
+		_wire(dp, "b", r1, "a"), _wire(r1, "b", bat, "-"),
+		_wire(dp, "c", r2, "a"), _wire(r2, "b", bat, "-"),
+	])
+	s.start()
+	print("  dpdt throw1: ", s.overlay_for(dp), " r1=", s.overlay_for(r1), " r2=", s.overlay_for(r2))
+	var i1 := 3.0 / (10.0 + 0.1)
+	var i2 := 3.0 / (20.0 + 0.1)
+	_check(str(s.overlay_for(dp).get("readout", "")).contains("掷向触点 1"), "单刀双掷默认掷向触点 1")
+	_check(str(s.overlay_for(r1).get("readout", "")).contains("I=%.3fA" % i1), "触点 1 支路 R1 通电（I ≈ %.3f A）" % i1)
+	_check(str(s.overlay_for(r2).get("readout", "")).contains("I=0.000A"), "触点 2 支路 R2 断路无电流")
+	dp.set_prop("throw2", true)
+	s.refresh_live()
+	print("  dpdt throw2: ", s.overlay_for(dp), " r1=", s.overlay_for(r1), " r2=", s.overlay_for(r2))
+	_check(str(s.overlay_for(dp).get("readout", "")).contains("掷向触点 2"), "切换后掷向触点 2")
+	_check(str(s.overlay_for(r2).get("readout", "")).contains("I=%.3fA" % i2), "触点 2 支路 R2 通电（I ≈ %.3f A）" % i2)
+	_check(str(s.overlay_for(r1).get("readout", "")).contains("I=0.000A"), "触点 1 支路 R1 断路无电流")
+
+
+func _test_bulb_multi() -> void:
+	# 小功率灯泡 2.5 V 0.3 W（R ≈ 20.83 Ω）在 2.5 V 额定电压附近正常发光
+	var bat := _make_node("battery", {"voltage": 2.5, "internal_resistance": 0.05})
+	var b := _make_node("bulb_small", {"rated_voltage": 2.5, "rated_power": 0.3})
+	var s := _new_solver([bat, b], [_wire(bat, "+", b, "a"), _wire(b, "b", bat, "-")])
+	s.start()
+	var ov: Dictionary = s.overlay_for(b)
+	print("  bulb_small: ", ov)
+	var r := 2.5 * 2.5 / 0.3
+	var i_exp := 2.5 / (r + 0.05)
+	_check(str(ov.get("readout", "")).contains("P = %.2f W" % (i_exp * i_exp * r)), "小功率灯泡功率 ≈ %.2f W" % (i_exp * i_exp * r))
+	_check(absf(float(ov.get("glow", 0.0)) - (i_exp * i_exp * r / 0.3)) < 0.03, "小功率灯泡 glow ≈ 实际功率 / 额定功率")
+	# 远超额定（12 V 加到 2.5 V 0.3 W 上）→ 警告烧毁灯丝
+	var bat2 := _make_node("battery", {"voltage": 12.0, "internal_resistance": 0.1})
+	var b2 := _make_node("bulb_small")
+	var s2 := _new_solver([bat2, b2], [_wire(bat2, "+", b2, "a"), _wire(b2, "b", bat2, "-")])
+	s2.start()
+	print("  bulb_small over: ", s2.overlay_for(b2))
+	_check(str(s2.overlay_for(b2).get("warning", "")).contains("烧毁灯丝"), "远超额定功率提示可能烧毁灯丝")
+
+
+func _test_led() -> void:
+	# 正向：5 V 电源 + 100 Ω 限流电阻 + LED（Vf = 2.0 V，Ron = 30 Ω）
+	var ps := _make_node("power_supply", {"voltage": 5.0, "internal_resistance": 0.1})
+	var rr := _make_node("resistor", {"resistance": 100.0})
+	var led := _make_node("led", {"forward_voltage": 2.0})
+	var s := _new_solver([ps, rr, led], [
+		_wire(ps, "+", rr, "a"), _wire(rr, "b", led, "+"), _wire(led, "-", ps, "-"),
+	])
+	s.start()
+	var i_exp := (5.0 - 2.0) / (100.0 + 30.0 + 0.1)
+	var ov: Dictionary = s.overlay_for(led)
+	print("  led forward: ", ov, " resistor=", s.overlay_for(rr))
+	_check(bool((ov.get("led", {}) as Dictionary).get("on", false)), "LED 正向导通发光")
+	_check(str(ov.get("readout", "")).contains("正向导通"), "LED 读数：正向导通")
+	_check(absf(float(((ov.get("led", {}) as Dictionary).get("i", 0.0))) - i_exp) < 0.0015, "LED 正向电流 ≈ %.1f mA" % (i_exp * 1000.0))
+	_check(str(s.overlay_for(rr).get("readout", "")).contains("I=%.3fA" % i_exp), "串联电阻电流与 LED 相同")
+	# 反向接入：LED 截止，电流几乎为 0
+	var ps2 := _make_node("power_supply", {"voltage": 5.0, "internal_resistance": 0.1})
+	var rr2 := _make_node("resistor", {"resistance": 100.0})
+	var led2 := _make_node("led", {"forward_voltage": 2.0})
+	var s2 := _new_solver([ps2, rr2, led2], [
+		_wire(ps2, "+", rr2, "a"), _wire(rr2, "b", led2, "-"), _wire(led2, "+", ps2, "-"),
+	])
+	s2.start()
+	var ov2: Dictionary = s2.overlay_for(led2)
+	print("  led reverse: ", ov2, " resistor=", s2.overlay_for(rr2))
+	_check(not bool((ov2.get("led", {}) as Dictionary).get("on", true)), "LED 反向接入截止不发光")
+	_check(str(ov2.get("readout", "")).contains("反向截止"), "LED 读数：反向截止")
+	_check(float(s2.overlay_for(rr2).get("readout", "").get_slice("I=", 1).get_slice("A", 0).to_float()) < 1e-6, "LED 反向截止时电流 ≈ 0")
+	# 低于导通电压：不导通
+	var ps3 := _make_node("power_supply", {"voltage": 1.5, "internal_resistance": 0.1})
+	var led3 := _make_node("led", {"forward_voltage": 2.0})
+	var s3 := _new_solver([ps3, led3], [_wire(ps3, "+", led3, "+"), _wire(led3, "-", ps3, "-")])
+	s3.start()
+	print("  led below Vf: ", s3.overlay_for(led3))
+	_check(not bool((s3.overlay_for(led3).get("led", {}) as Dictionary).get("on", true)), "1.5 V 低于导通电压 2.0 V → 不导通")
+	_check(str(s3.overlay_for(led3).get("readout", "")).contains("未导通"), "低于导通电压读数：未导通")
+	# 改变导通电压参数：Vf = 1.8 V 时 1.5 V 仍不导通；换成 3 V 电源 + Vf 2.0 导通
+	led.set_prop("forward_voltage", 1.6)
+	s.refresh_live()
+	var i_exp2 := (5.0 - 1.6) / (100.0 + 30.0 + 0.1)
+	_check(absf(float(((s.overlay_for(led).get("led", {}) as Dictionary).get("i", 0.0))) - i_exp2) < 0.0015, "调低导通电压后正向电流增大")
+
+
+func _test_bell_motor() -> void:
+	var bat := _make_node("battery", {"voltage": 3.0, "internal_resistance": 0.5})
+	var bell := _make_node("bell", {"resistance": 20.0})
+	var motor := _make_node("motor", {"resistance": 10.0})
+	var sw := _make_node("switch", {"closed": true})
+	var s := _new_solver([bat, sw, bell, motor], [
+		_wire(bat, "+", sw, "a"), _wire(sw, "b", bell, "a"), _wire(bell, "b", motor, "a"), _wire(motor, "b", bat, "-"),
+	])
+	s.start()
+	var ovb: Dictionary = s.overlay_for(bell)
+	var ovm: Dictionary = s.overlay_for(motor)
+	print("  bell: ", ovb, " motor: ", ovm)
+	_check(bool((ovb.get("ring", {}) as Dictionary).get("active", false)), "电铃通电响起（ring.active）")
+	_check(str(ovb.get("readout", "")).contains("响铃中"), "电铃读数：响铃中")
+	_check(bool((ovm.get("spin", {}) as Dictionary).get("active", false)), "电动机通电转动（spin.active）")
+	_check(str(ovm.get("readout", "")).contains("转动中"), "电动机读数：转动中")
+	# 串联小电阻后电流小于电铃起振阈值 → 未通电
+	var bat2 := _make_node("battery", {"voltage": 1.5, "internal_resistance": 0.5})
+	var bell2 := _make_node("bell", {"resistance": 100.0})
+	var s2 := _new_solver([bat2, bell2], [_wire(bat2, "+", bell2, "a"), _wire(bell2, "b", bat2, "-")])
+	s2.start()
+	_check(not bool((s2.overlay_for(bell2).get("ring", {}) as Dictionary).get("active", true)), "电流过小电铃不响")
+	_check(str(s2.overlay_for(bell2).get("readout", "")) == "未通电", "电铃电流不足读数：未通电")
+
+
+func _test_fuse() -> void:
+	# 正常工作：3 V（r=0.5）+ 10 Ω，I ≈ 0.286 A < 0.5 A，不熔断
+	var bat := _make_node("battery", {"voltage": 3.0, "internal_resistance": 0.5})
+	var fu := _make_node("fuse", {"rated_current": 0.5})
+	var r1 := _make_node("resistor", {"resistance": 10.0})
+	var s := _new_solver([bat, fu, r1], [
+		_wire(bat, "+", fu, "a"), _wire(fu, "b", r1, "a"), _wire(r1, "b", bat, "-"),
+	])
+	s.start()
+	for i in 10:
+		s.step(0.05)
+	print("  fuse normal: ", s.overlay_for(fu), " status=", s.status_text)
+	_check(not bool(fu.get_prop("blown", false)), "额定电流内保险丝不熔断")
+	_check(not str(s.overlay_for(fu).get("warning", "")).contains("熔断"), "正常时无熔断警告")
+	_check(str(s.overlay_for(fu).get("readout", "")).contains("额定 0.5 A"), "保险丝读数显示额定电流")
+	# 过载：额定 0.1 A，实际 ≈ 0.286 A → 警告并持续一段时间后熔断
+	var bat2 := _make_node("battery", {"voltage": 3.0, "internal_resistance": 0.5})
+	var fu2 := _make_node("fuse", {"rated_current": 0.1})
+	var r2 := _make_node("resistor", {"resistance": 10.0})
+	var s2 := _new_solver([bat2, fu2, r2], [
+		_wire(bat2, "+", fu2, "a"), _wire(fu2, "b", r2, "a"), _wire(r2, "b", bat2, "-"),
+	])
+	s2.start()
+	_check(str(s2.overlay_for(fu2).get("warning", "")).contains("保险丝将熔断"), "超额定电流先提示即将熔断")
+	_check(s2.status_text == "通路", "熔断前电路仍为通路")
+	s2.start()
+	for i in 12:
+		s2.step(0.05)
+	print("  fuse overload: ", s2.overlay_for(fu2), " status=", s2.status_text)
+	_check(bool(fu2.get_prop("blown", false)), "过载持续后保险丝熔断")
+	_check(str(s2.overlay_for(fu2).get("warning", "")).contains("熔断"), "熔断后显示熔断警告")
+	_check(s2.status_text == "断路", "保险丝熔断后电路变为断路")
+	_check(str(s2.overlay_for(r2).get("readout", "")).contains("I=0.000A"), "熔断后负载电流为 0")
+	# 更换保险丝 → 恢复通路
+	fu2.set_prop("blown", false)
+	s2.refresh_live()
+	_check(not bool(fu2.get_prop("blown", false)) and s2.status_text == "通路", "属性面板更换保险丝后恢复通路")
+	# 短路保护：保险丝串联在短路回路中会熔断并切断短路
+	var bat3 := _make_node("battery", {"voltage": 3.0, "internal_resistance": 0.5})
+	var fu3 := _make_node("fuse", {"rated_current": 0.5})
+	var sw3 := _make_node("switch", {"closed": true})
+	var s3 := _new_solver([bat3, fu3, sw3], [
+		_wire(bat3, "+", fu3, "a"), _wire(fu3, "b", sw3, "a"), _wire(sw3, "b", bat3, "-"),
+	])
+	s3.start()
+	print("  fuse short: status=", s3.status_text, " fuse=", s3.overlay_for(fu3))
+	_check(s3.status_text == "短路", "未熔断前判定短路")
+	for i in 15:
+		s3.step(0.05)
+	_check(bool(fu3.get_prop("blown", false)) and s3.status_text == "断路", "保险丝熔断后切断短路（变为断路）")
+
+
+func _test_components_page() -> void:
+	var packed: PackedScene = load("res://app/main.tscn")
+	var app: Control = packed.instantiate()
+	add_child(app)
+	await get_tree().process_frame
+	await get_tree().process_frame
+	Router.navigate("lab", {"module": "circuits", "experiment": "intro_circuit"})
+	await get_tree().process_frame
+	await get_tree().process_frame
+	var host: Control = app.get_node("PageHost")
+	var lab: Control = host.get_child(0)
+	var canvas: LabCanvas = lab.get("canvas")
+	_check(canvas != null and canvas.get_nodes().size() == 3, "新元件页面自检：初始 3 件器材")
+	if canvas == null:
+		return
+	# 添加滑动变阻器、定值电阻、发光二极管、学生电源（撤销 / 重做）
+	lab.call("_add_apparatus", "rheostat", Vector2(-240, -60), false)
+	lab.call("_add_apparatus", "power_supply", Vector2(20, 170), false)
+	lab.call("_add_apparatus", "resistor", Vector2(210, 60), false)
+	await get_tree().process_frame
+	_check(canvas.get_nodes().size() == 6, "页面可添加 3 件新元件（共 6 件）")
+	var rh: ApparatusNode = null
+	var ps: ApparatusNode = null
+	var rr: ApparatusNode = null
+	for n in canvas.get_nodes():
+		match n.def_id:
+			"rheostat": rh = n
+			"power_supply": ps = n
+			"resistor": rr = n
+	_check(rh != null and rh.terminals.size() == 4, "滑动变阻器有 4 个接线柱")
+	_check(ps != null and rr != null, "学生电源与定值电阻定义可实例化")
+	if rh == null or ps == null or rr == null:
+		return
+	# 连线：学生电源 + → 变阻器 C，变阻器 A → 电阻 a，电阻 b → 学生电源 −
+	lab.call("_on_wire_requested", ps, "+", rh, "c")
+	lab.call("_on_wire_requested", rh, "a", rr, "a")
+	lab.call("_on_wire_requested", rr, "b", ps, "-")
+	await get_tree().process_frame
+	lab.call("_ensure_running")
+	await get_tree().process_frame
+	var rh_ov: Dictionary = rh.solver_overlay
+	print("  page rheostat overlay: ", rh_ov, " resistor: ", rr.solver_overlay)
+	_check(str(rh_ov.get("readout", "")).contains("R接="), "页面实时求解：滑动变阻器有接入电阻读数")
+	_check(absf(float(rh.get_prop("max_resistance", 0.0)) - 20.0) < 0.01, "滑动变阻器默认最大 20 Ω")
+	# 调滑片 0.5 → 1.0，接入电阻 10 Ω → 20 Ω，电流减小
+	var i_before := _overlay_current(rr)
+	lab.call("_apply_prop", rh, "slider", 1.0)
+	await get_tree().process_frame
+	var i_after := _overlay_current(rr)
+	print("  page slider: current ", i_before, " → ", i_after)
+	_check(i_before > i_after + 0.01, "调大滑片接入电阻后电阻电流减小（%.3f → %.3f A）" % [i_before, i_after])
+	_check(str(rh.solver_overlay.get("readout", "")).contains("滑片100%"), "页面滑片位置读数同步为 100%")
+	# 断开该器材全部导线：一条撤销记录，可撤销 / 重做
+	var wires_before := canvas.wire_count()
+	lab.call("_disconnect_node_wires", rh)
+	await get_tree().process_frame
+	_check(canvas.wire_count() == wires_before - 2, "断开变阻器全部导线移除 2 根（%d → %d）" % [wires_before, canvas.wire_count()])
+	lab.call("_do_undo")
+	await get_tree().process_frame
+	_check(canvas.wire_count() == wires_before, "撤销恢复 2 根导线")
+	lab.call("_do_redo")
+	await get_tree().process_frame
+	_check(canvas.wire_count() == wires_before - 2, "重做再次移除 2 根导线")
+	# 节点 props 面板状态徽标：保险丝熔断 / 双掷开关
+	var fnode := canvas.make_node("fuse", Vector2.ZERO)
+	canvas.attach_node(fnode)
+	fnode.set_prop("blown", true)
+	_check(bool(fnode.get_prop("blown", false)), "保险丝 blown 属性可切换")
+	fnode.set_prop("blown", false)
+	canvas.detach_node(fnode)
+	# 清理页面
+	app.queue_free()
+	await get_tree().process_frame
+
+
+func _overlay_current(node: ApparatusNode) -> float:
+	var txt := str(node.solver_overlay.get("readout", ""))
+	if not txt.contains("I="):
+		return -1.0
+	return txt.get_slice("I=", 1).get_slice("A", 0).to_float()
 
 
 func _test_page_integration() -> void:

@@ -211,7 +211,7 @@ func _ready() -> void:
 	_check(canvas != null and canvas.get_nodes().size() == 3, "初始布局 3 件器材（认识电学实验器材）")
 	_check(str(AppState.get_last_experiment().get("experiment", "")) == "intro_circuit", "进入实验台自动更新上次实验")
 	var cards := _count_type(lab, "ApparatusCard")
-	_check(cards == 5, "电路实验室器材库卡片数=%d" % cards)
+	_check(cards == 14, "电路实验室器材库卡片数=%d" % cards)
 
 	# 添加 → 撤销 → 重做
 	lab.call("_add_apparatus", "bulb", Vector2(10, 10), false)

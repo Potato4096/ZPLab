@@ -31,6 +31,8 @@ var snap_enabled := true
 var wires: Array = [] # [{from_node, from_terminal, to_node, to_terminal}]
 var _pending_terminal: Dictionary = {}
 var _wire_preview := Vector2.ZERO
+var _hover_node: ApparatusNode
+var _hover_term := ""
 
 ## 自由沙盘（v0.22.0）：可倾倒配对提示与倒液动画状态。
 var pour_hint: Dictionary = {}
@@ -160,6 +162,14 @@ func _gui_input(event: InputEvent) -> void:
 
 func _handle_mouse_button(event: InputEventMouseButton) -> void:
 	var p := event.position
+	if event.button_index == MOUSE_BUTTON_RIGHT:
+		# v0.24.0 修复：任意工具下右键点击导线即可删除
+		if event.pressed:
+			var hit_wire := _wire_at_screen(p)
+			if not hit_wire.is_empty():
+				wire_remove_requested.emit(hit_wire)
+				accept_event()
+		return
 	if event.button_index == MOUSE_BUTTON_WHEEL_UP or event.button_index == MOUSE_BUTTON_WHEEL_DOWN:
 		if event.pressed:
 			var factor := 1.1 if event.button_index == MOUSE_BUTTON_WHEEL_UP else 1.0 / 1.1
@@ -175,12 +185,7 @@ func _handle_mouse_button(event: InputEventMouseButton) -> void:
 	if event.button_index == MOUSE_BUTTON_LEFT:
 		if event.pressed:
 			if tool == "wire":
-				if event.button_index == MOUSE_BUTTON_LEFT:
-					_handle_wire_click(p)
-				elif event.button_index == MOUSE_BUTTON_RIGHT:
-					var hit_wire := _wire_at_screen(p)
-					if not hit_wire.is_empty():
-						wire_remove_requested.emit(hit_wire)
+				_handle_wire_click(p)
 				accept_event()
 				return
 			if tool == "pan":
@@ -224,8 +229,8 @@ func _handle_mouse_motion(event: InputEventMouseMotion) -> void:
 		return
 	if tool == "wire":
 		_wire_preview = screen_to_world(event.position)
-		if not _pending_terminal.is_empty():
-			queue_redraw()
+		_update_wire_hover(event.position)
+		queue_redraw()
 		return
 	if _dragging_node != null and is_instance_valid(_dragging_node):
 		var wp := screen_to_world(event.position)
@@ -320,6 +325,30 @@ func _cancel_pending_wire() -> void:
 			n.set_terminal_highlight("")
 	_pending_terminal = {}
 	queue_redraw()
+
+
+## v0.24.0：连线工具悬停接线柱高亮（提示可吸附的端点）。
+func _update_wire_hover(p: Vector2) -> void:
+	var wp := screen_to_world(p)
+	var hn: ApparatusNode = null
+	var ht := ""
+	for n in get_nodes():
+		var t := n.hit_terminal(wp, 16.0 / maxf(_zoom, 0.01))
+		if t != "":
+			hn = n
+			ht = t
+			break
+	if hn == _hover_node and ht == _hover_term:
+		return
+	var pending_node = _pending_terminal.get("node")
+	if _hover_node != null and is_instance_valid(_hover_node) and _hover_node != pending_node:
+		_hover_node.set_terminal_highlight("")
+	_hover_node = hn
+	_hover_term = ht
+	if hn != null:
+		hn.set_terminal_highlight(ht)
+	elif pending_node != null and is_instance_valid(pending_node):
+		pending_node.set_terminal_highlight(str(_pending_terminal.get("terminal", "")))
 
 
 func _handle_wire_click(p: Vector2) -> void:

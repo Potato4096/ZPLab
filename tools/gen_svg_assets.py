@@ -1112,6 +1112,180 @@ APPARATUS["reagent_bottle"] = svg_art(
 )
 
 
+# --------------------------------------------------------------------------
+# 电路板块常见元件（v0.24.0 B2）：定值电阻 / 滑动变阻器 / 单刀双掷开关 /
+# 学生电源 / 发光二极管 / 电铃 / 电动机 / 保险丝 / 小灯泡（小功率）
+# 统一使用 viewBox = 器材 size（1 逻辑单位 = 1 px），接线柱局部坐标 = viewBox 坐标 − 中心。
+# --------------------------------------------------------------------------
+APPARATUS["resistor"] = svg_wide(
+    """
+  <line x1="14" y1="30" x2="50" y2="30" stroke="#64748B" stroke-width="3.6" stroke-linecap="round"/>
+  <line x1="110" y1="30" x2="146" y2="30" stroke="#64748B" stroke-width="3.6" stroke-linecap="round"/>
+  <rect x="46" y="11" width="68" height="38" rx="9" fill="url(#resBody)" stroke="#92400E" stroke-width="2.6"/>
+  <path d="M54 16h40" stroke="#FFFFFF" stroke-opacity="0.55" stroke-width="3" stroke-linecap="round"/>
+  <rect x="58" y="12" width="7" height="36" fill="#7C2D12" fill-opacity="0.9"/>
+  <rect x="70" y="12" width="5" height="36" fill="#1E293B" fill-opacity="0.9"/>
+  <rect x="80" y="12" width="7" height="36" fill="#DC2626" fill-opacity="0.9"/>
+  <rect x="96" y="12" width="5" height="36" fill="#F59E0B" fill-opacity="0.95"/>
+  <rect x="46" y="11" width="68" height="6" rx="3" fill="#FFFFFF" fill-opacity="0.28"/>
+""",
+    w=160, h=60, scale=2,
+    defs='<linearGradient id="resBody" x1="0" y1="0" x2="0" y2="1">'
+         '<stop offset="0" stop-color="#F5E3BE"/><stop offset="1" stop-color="#D9BC86"/></linearGradient>',
+)
+
+APPARATUS["rheostat"] = svg_wide(
+    """
+  <ellipse cx="80" cy="94" rx="54" ry="4.5" fill="#0F1B2D" fill-opacity="0.10"/>
+  <rect x="30" y="56" width="100" height="22" rx="11" fill="url(#rhTube)" stroke="#64748B" stroke-width="2.4"/>
+  <path d="M36 67 L44 60 M44 67 L52 60 M52 67 L60 60 M60 67 L68 60 M68 67 L76 60 M76 67 L84 60 M84 67 L92 60 M92 67 L100 60 M100 67 L108 60 M108 67 L116 60 M116 67 L124 60"
+        stroke="#B45309" stroke-width="2.4" stroke-linecap="round"/>
+  <path d="M36 62h88" stroke="#FFFFFF" stroke-opacity="0.55" stroke-width="2.2" stroke-linecap="round"/>
+  <path d="M34 76 C 30 82, 26 84, 22 88" fill="none" stroke="#64748B" stroke-width="3.4" stroke-linecap="round"/>
+  <path d="M126 76 C 130 82, 134 84, 138 88" fill="none" stroke="#64748B" stroke-width="3.4" stroke-linecap="round"/>
+  <rect x="28" y="12" width="104" height="9" rx="4.5" fill="url(#rhBar)" stroke="#475569" stroke-width="2.2"/>
+  <rect x="69" y="4" width="22" height="22" rx="5" fill="#F59E0B" stroke="#92400E" stroke-width="2.2"/>
+  <circle cx="80" cy="15" r="4.2" fill="#FEF3C7" stroke="#92400E" stroke-width="1.4"/>
+  <path d="M80 26v28" stroke="#92400E" stroke-width="3.2" stroke-linecap="round"/>
+  <circle cx="80" cy="57" r="4" fill="#FBBF24" stroke="#92400E" stroke-width="1.6"/>
+  <circle cx="44" cy="18" r="5" fill="#475569"/><circle cx="44" cy="18" r="2" fill="#CBD5E1"/>
+  <circle cx="116" cy="18" r="5" fill="#475569"/><circle cx="116" cy="18" r="2" fill="#CBD5E1"/>
+  <circle cx="22" cy="88" r="5" fill="#475569"/><circle cx="22" cy="88" r="2" fill="#CBD5E1"/>
+  <circle cx="138" cy="88" r="5" fill="#475569"/><circle cx="138" cy="88" r="2" fill="#CBD5E1"/>
+""",
+    w=160, h=100, scale=2,
+    defs='<linearGradient id="rhTube" x1="0" y1="0" x2="0" y2="1">'
+         '<stop offset="0" stop-color="#F8FAFC"/><stop offset="1" stop-color="#CBD5E1"/></linearGradient>'
+         '<linearGradient id="rhBar" x1="0" y1="0" x2="0" y2="1">'
+         '<stop offset="0" stop-color="#E2E8F0"/><stop offset="1" stop-color="#94A3B8"/></linearGradient>',
+)
+
+APPARATUS["switch_dpdt"] = svg_wide(
+    """
+  <ellipse cx="80" cy="78" rx="62" ry="4" fill="#0F1B2D" fill-opacity="0.10"/>
+  <rect x="10" y="48" width="140" height="24" rx="9" fill="url(#dpBase)" stroke="#64748B" stroke-width="2.4"/>
+  <rect x="16" y="52" width="128" height="4" rx="2" fill="#FFFFFF" fill-opacity="0.55"/>
+  <path d="M28 60 L82 30" stroke="#F59E0B" stroke-width="7" stroke-linecap="round"/>
+  <circle cx="80" cy="31" r="5.5" fill="#FDE68A" stroke="#B45309" stroke-width="2"/>
+  <path d="M84 62 L126 62" stroke="#94A3B8" stroke-width="2.4" stroke-dasharray="5 4" stroke-linecap="round"/>
+  <circle cx="130" cy="60" r="5" fill="#CBD5E1" stroke="#64748B" stroke-width="1.8"/>
+  <path d="M26 20l16 6-3 7-16-6z" fill="#DC2626" fill-opacity="0.85"/>
+  <circle cx="28" cy="64" r="6" fill="#475569"/><circle cx="28" cy="64" r="2.4" fill="#CBD5E1"/>
+  <circle cx="80" cy="64" r="6" fill="#475569"/><circle cx="80" cy="64" r="2.4" fill="#CBD5E1"/>
+  <circle cx="132" cy="64" r="6" fill="#475569"/><circle cx="132" cy="64" r="2.4" fill="#CBD5E1"/>
+""",
+    w=160, h=80, scale=2,
+    defs='<linearGradient id="dpBase" x1="0" y1="0" x2="0" y2="1">'
+         '<stop offset="0" stop-color="#F1F5F9"/><stop offset="1" stop-color="#CBD5E1"/></linearGradient>',
+)
+
+APPARATUS["power_supply"] = svg_wide(
+    """
+  <ellipse cx="80" cy="104" rx="62" ry="5" fill="#0F1B2D" fill-opacity="0.12"/>
+  <rect x="40" y="6" width="80" height="14" rx="7" fill="none" stroke="#475569" stroke-width="5"/>
+  <rect x="16" y="12" width="128" height="80" rx="12" fill="url(#psBody)" stroke="#0F172A" stroke-width="2.6"/>
+  <rect x="16" y="16" width="128" height="8" rx="4" fill="#FFFFFF" fill-opacity="0.12"/>
+  <rect x="28" y="24" width="68" height="32" rx="5" fill="#0B1220" stroke="#1E293B" stroke-width="2"/>
+  <rect x="34" y="30" width="10" height="20" rx="2" fill="#34D399" fill-opacity="0.35"/>
+  <rect x="46" y="30" width="10" height="20" rx="2" fill="#34D399" fill-opacity="0.65"/>
+  <rect x="58" y="30" width="10" height="20" rx="2" fill="#34D399" fill-opacity="0.35"/>
+  <path d="M74 36h14M74 44h10" stroke="#34D399" stroke-width="2.6" stroke-linecap="round"/>
+  <circle cx="116" cy="38" r="12" fill="#F59E0B" stroke="#92400E" stroke-width="2.4"/>
+  <path d="M116 38 L123 31" stroke="#92400E" stroke-width="2.4" stroke-linecap="round"/>
+  <circle cx="34" cy="70" r="4" fill="#EF4444"/>
+  <path d="M46 70h44" stroke="#94A3B8" stroke-width="2.4" stroke-dasharray="4 4" stroke-linecap="round"/>
+  <rect x="44" y="80" width="8" height="16" rx="3" fill="#94A3B8"/>
+  <rect x="108" y="80" width="8" height="16" rx="3" fill="#94A3B8"/>
+  <path d="M22 78h4M22 84h4M134 78h4M134 84h4" stroke="#0F172A" stroke-width="2" stroke-opacity="0.5" stroke-linecap="round"/>
+""",
+    w=160, h=110, scale=2,
+    defs='<linearGradient id="psBody" x1="0" y1="0" x2="0" y2="1">'
+         '<stop offset="0" stop-color="#475569"/><stop offset="1" stop-color="#1E293B"/></linearGradient>',
+)
+
+APPARATUS["led"] = svg_wide(
+    """
+  <line x1="24" y1="32" x2="58" y2="32" stroke="#64748B" stroke-width="3.4" stroke-linecap="round"/>
+  <line x1="104" y1="32" x2="136" y2="32" stroke="#64748B" stroke-width="3.4" stroke-linecap="round"/>
+  <circle cx="80" cy="32" r="24" fill="#EF4444" fill-opacity="0.18"/>
+  <path d="M56 16 H92 A16 16 0 0 1 92 48 H56 Z" fill="url(#ledBody)" stroke="#991B1B" stroke-width="2.4" stroke-linejoin="round"/>
+  <rect x="102" y="15" width="5" height="34" rx="2" fill="#991B1B"/>
+  <rect x="66" y="25" width="18" height="14" rx="3" fill="#FEE2E2" fill-opacity="0.72"/>
+  <path d="M62 20h22" stroke="#FFFFFF" stroke-opacity="0.7" stroke-width="2.6" stroke-linecap="round"/>
+  <path d="M72 10 L64 2 M84 10 L76 2" stroke="#F87171" stroke-width="2.6" stroke-linecap="round"/>
+  <path d="M64 2l6 1-2 5z M76 2l6 1-2 5z" fill="#F87171"/>
+""",
+    w=160, h=60, scale=2,
+    defs='<radialGradient id="ledBody" cx="0.35" cy="0.3" r="0.9">'
+         '<stop offset="0" stop-color="#FECACA"/><stop offset="0.55" stop-color="#EF4444"/><stop offset="1" stop-color="#B91C1C"/></radialGradient>',
+)
+
+APPARATUS["bell"] = svg_wide(
+    """
+  <ellipse cx="80" cy="92" rx="60" ry="4" fill="#0F1B2D" fill-opacity="0.10"/>
+  <rect x="14" y="72" width="132" height="14" rx="5" fill="#B45309" stroke="#78350F" stroke-width="2.2"/>
+  <rect x="18" y="74" width="124" height="3" rx="1.5" fill="#FDE68A" fill-opacity="0.4"/>
+  <rect x="28" y="40" width="36" height="32" rx="7" fill="url(#bellCoil)" stroke="#78350F" stroke-width="2.2"/>
+  <path d="M32 46h28M32 52h28M32 58h28M32 64h28" stroke="#F59E0B" stroke-width="2" stroke-opacity="0.75"/>
+  <rect x="64" y="52" width="20" height="9" rx="3" fill="#94A3B8" stroke="#475569" stroke-width="1.6"/>
+  <path d="M84 56 L104 46" stroke="#475569" stroke-width="4" stroke-linecap="round"/>
+  <circle cx="106" cy="45" r="6" fill="#CBD5E1" stroke="#475569" stroke-width="2"/>
+  <path d="M92 26 C 96 44, 118 48, 122 56 C 124 60, 124 62, 124 64 L 86 64 C 86 62, 87 60, 88 58 C 92 50, 90 42, 92 26 Z"
+        fill="url(#bellGong)" stroke="#92400E" stroke-width="2.4" stroke-linejoin="round"/>
+  <circle cx="104" cy="22" r="6" fill="#FBBF24" stroke="#92400E" stroke-width="2"/>
+  <circle cx="42" cy="88" r="5" fill="#475569"/><circle cx="42" cy="88" r="2" fill="#CBD5E1"/>
+  <circle cx="118" cy="88" r="5" fill="#475569"/><circle cx="118" cy="88" r="2" fill="#CBD5E1"/>
+""",
+    w=160, h=100, scale=2,
+    defs='<linearGradient id="bellCoil" x1="0" y1="0" x2="0" y2="1">'
+         '<stop offset="0" stop-color="#F97316"/><stop offset="1" stop-color="#9A3412"/></linearGradient>'
+         '<radialGradient id="bellGong" cx="0.35" cy="0.3" r="0.9">'
+         '<stop offset="0" stop-color="#FEF3C7"/><stop offset="0.6" stop-color="#F59E0B"/><stop offset="1" stop-color="#B45309"/></radialGradient>',
+)
+
+APPARATUS["motor"] = svg_wide(
+    """
+  <ellipse cx="80" cy="93" rx="58" ry="4" fill="#0F1B2D" fill-opacity="0.10"/>
+  <rect x="20" y="72" width="120" height="13" rx="5" fill="#334155" stroke="#0F172A" stroke-width="2.2"/>
+  <rect x="32" y="66" width="10" height="10" fill="#64748B"/>
+  <rect x="98" y="66" width="10" height="10" fill="#64748B"/>
+  <circle cx="74" cy="44" r="27" fill="url(#motorBody)" stroke="#475569" stroke-width="2.6"/>
+  <circle cx="74" cy="44" r="18" fill="none" stroke="#94A3B8" stroke-width="2" stroke-dasharray="6 5"/>
+  <circle cx="74" cy="44" r="8" fill="#F59E0B" stroke="#92400E" stroke-width="2"/>
+  <path d="M74 36v16M66 44h16" stroke="#92400E" stroke-width="2" stroke-linecap="round"/>
+  <rect x="100" y="41" width="26" height="6" rx="3" fill="#94A3B8" stroke="#475569" stroke-width="1.6"/>
+  <path d="M126 44 L144 44" stroke="#475569" stroke-width="3.2" stroke-linecap="round"/>
+  <path d="M134 30v28M120 36l28 16M120 52l28-16" stroke="#60A5FA" stroke-width="2.6" stroke-linecap="round" opacity="0.8"/>
+  <circle cx="134" cy="44" r="4" fill="#3B82F6"/>
+  <path d="M38 64 C 36 68, 36 70, 38 72" fill="none" stroke="#64748B" stroke-width="2.6"/>
+  <path d="M110 64 C 112 68, 112 70, 110 72" fill="none" stroke="#64748B" stroke-width="2.6"/>
+  <circle cx="38" cy="88" r="5" fill="#475569"/><circle cx="38" cy="88" r="2" fill="#CBD5E1"/>
+  <circle cx="122" cy="88" r="5" fill="#475569"/><circle cx="122" cy="88" r="2" fill="#CBD5E1"/>
+""",
+    w=160, h=100, scale=2,
+    defs='<radialGradient id="motorBody" cx="0.35" cy="0.3" r="0.9">'
+         '<stop offset="0" stop-color="#F1F5F9"/><stop offset="0.7" stop-color="#CBD5E1"/><stop offset="1" stop-color="#94A3B8"/></radialGradient>',
+)
+
+APPARATUS["fuse"] = svg_wide(
+    """
+  <line x1="16" y1="25" x2="24" y2="25" stroke="#64748B" stroke-width="3.4" stroke-linecap="round"/>
+  <line x1="136" y1="25" x2="144" y2="25" stroke="#64748B" stroke-width="3.4" stroke-linecap="round"/>
+  <rect x="22" y="12" width="18" height="26" rx="5" fill="url(#fuseCap)" stroke="#64748B" stroke-width="2.2"/>
+  <rect x="120" y="12" width="18" height="26" rx="5" fill="url(#fuseCap)" stroke="#64748B" stroke-width="2.2"/>
+  <rect x="40" y="13" width="80" height="24" rx="10" fill="#E0F2FE" fill-opacity="0.55" stroke="#64748B" stroke-width="2.2"/>
+  <path d="M40 25 C 58 34, 66 16, 80 25 C 94 34, 102 16, 120 25" fill="none" stroke="#94A3B8" stroke-width="2.2" stroke-linecap="round"/>
+  <path d="M46 28h66" stroke="#FDE68A" stroke-opacity="0.8" stroke-width="3" stroke-linecap="round"/>
+  <path d="M46 17h22" stroke="#FFFFFF" stroke-opacity="0.85" stroke-width="2.6" stroke-linecap="round"/>
+  <circle cx="30" cy="25" r="4" fill="#475569"/>
+  <circle cx="130" cy="25" r="4" fill="#475569"/>
+""",
+    w=160, h=50, scale=2,
+    defs='<linearGradient id="fuseCap" x1="0" y1="0" x2="0" y2="1">'
+         '<stop offset="0" stop-color="#F1F5F9"/><stop offset="1" stop-color="#94A3B8"/></linearGradient>',
+)
+
+
 def gen_apparatus() -> None:
     for name, content in APPARATUS.items():
         write(f"assets/apparatus/{name}.svg", content)

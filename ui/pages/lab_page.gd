@@ -1093,6 +1093,12 @@ func _build_props_panel() -> void:
 
 	_panel_body.add_child(UiKit.divider())
 
+	if _node_wire_count(node) > 0:
+		var cut := UiKit.btn("断开该器材全部导线 (%d)" % _node_wire_count(node), "trash", "Soft")
+		cut.tooltip_text = "一次性拆掉与选中器材相连的所有导线（可撤销）"
+		cut.pressed.connect(func() -> void: _disconnect_node_wires(node))
+		_panel_body.add_child(cut)
+
 	var actions := UiKit.hbox(8)
 	_panel_body.add_child(actions)
 	var dup := UiKit.btn("复制", "copy", "Soft")
@@ -1205,9 +1211,46 @@ func _build_prop_row(node: ApparatusNode, p: Dictionary) -> Control:
 	return row
 
 
+func _node_wire_count(node: ApparatusNode) -> int:
+	if canvas == null or node == null:
+		return 0
+	var c := 0
+	for w in canvas.get_live_wires():
+		if w.get("from_node") == node or w.get("to_node") == node:
+			c += 1
+	return c
+
+
+## v0.24.0：一次性断开选中器材的全部导线（一条撤销记录）。
+func _disconnect_node_wires(node: ApparatusNode) -> void:
+	if canvas == null or node == null:
+		return
+	var removed: Array = []
+	for w in canvas.get_live_wires():
+		if w.get("from_node") == node or w.get("to_node") == node:
+			removed.append(w)
+	if removed.is_empty():
+		EventBus.toast("该器材没有连接导线")
+		return
+	var redo := func() -> void:
+		for w in removed:
+			canvas.remove_wire(w)
+	var undo := func() -> void:
+		for w in removed:
+			canvas.insert_wire(w)
+	history.record("断开 %s 的导线" % node.title, redo, undo)
+	_sync_scene_edit(false)
+	_refresh_wire_count()
+	EventBus.toast("已断开 %s 的 %d 根导线" % [node.title, removed.size()])
+
+
 func _bool_text(key: String, on: bool) -> String:
 	if key == "closed":
 		return "已闭合" if on else "未闭合"
+	if key == "throw2":
+		return "掷向 2" if on else "掷向 1"
+	if key == "blown":
+		return "已熔断" if on else "正常"
 	return "开启" if on else "关闭"
 
 
@@ -1888,6 +1931,8 @@ func _create_solver() -> LabSolver:
 		solver.call("set_wires", canvas.get_live_wires())
 	solver.setup(module, experiment, canvas.get_nodes())
 	solver.readings_changed.connect(_on_readings_changed)
+	if solver.has_signal("fault_changed"):
+		solver.connect("fault_changed", func(text: String) -> void: EventBus.toast(text))
 	return solver
 
 

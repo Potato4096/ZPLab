@@ -98,6 +98,148 @@ func _build_apparatus() -> void:
 				{"key": "range", "label": "量程", "type": "float", "value": 3.0, "min": 3.0, "max": 15.0, "step": 12.0, "unit": "V"},
 			],
 		},
+		{
+			"id": "power_supply",
+			"name": "学生电源",
+			"category": "电学",
+			"icon": "res://assets/apparatus/power_supply.svg",
+			"size": Vector2(160, 110),
+			"desc": "输出电压 0–12 V 连续可调、带内阻的学生电源，适合探究电流与电压 / 电阻的关系。下方两个接线柱：左为负极（−），右为正极（+）。",
+			"terminals": [
+				{"id": "-", "label": "−", "pos": Vector2(-32, 39), "color": Color("#1E293B")},
+				{"id": "+", "label": "+", "pos": Vector2(32, 39), "color": Color("#DC2626")},
+			],
+			"props": [
+				{"key": "voltage", "label": "输出电压", "type": "float", "value": 3.0, "min": 0.0, "max": 12.0, "step": 0.1, "unit": "V"},
+				{"key": "internal_resistance", "label": "内阻", "type": "float", "value": 0.5, "min": 0.1, "max": 2.0, "step": 0.1, "unit": "Ω"},
+			],
+		},
+		{
+			"id": "bulb_small",
+			"name": "小灯泡（小功率）",
+			"category": "电学",
+			"icon": "res://assets/apparatus/bulb.svg",
+			"size": Vector2(100, 110),
+			"desc": "小规格实验小灯泡（默认 2.5 V 0.3 W），额定电压、额定功率可调；与普通小灯泡对比亮度与电流。",
+			"terminals": [
+				{"id": "a", "label": "", "pos": Vector2(-7, 36), "color": Color("#475569")},
+				{"id": "b", "label": "", "pos": Vector2(7, 36), "color": Color("#475569")},
+			],
+			"props": [
+				{"key": "rated_voltage", "label": "额定电压", "type": "float", "value": 2.5, "min": 1.5, "max": 12.0, "step": 0.5, "unit": "V"},
+				{"key": "rated_power", "label": "额定功率", "type": "float", "value": 0.3, "min": 0.05, "max": 3.0, "step": 0.05, "unit": "W"},
+			],
+		},
+		{
+			"id": "resistor",
+			"name": "定值电阻",
+			"category": "电学",
+			"icon": "res://assets/apparatus/resistor.svg",
+			"size": Vector2(160, 60),
+			"desc": "阻值 5–500 Ω 可调的定值电阻，用来探究电流与电阻的关系或作为保护电阻。左右两个接线柱。",
+			"terminals": [
+				{"id": "a", "label": "", "pos": Vector2(-66, 0), "color": Color("#475569")},
+				{"id": "b", "label": "", "pos": Vector2(66, 0), "color": Color("#475569")},
+			],
+			"props": [
+				{"key": "resistance", "label": "阻值", "type": "float", "value": 10.0, "min": 5.0, "max": 500.0, "step": 5.0, "unit": "Ω"},
+			],
+		},
+		{
+			"id": "rheostat",
+			"name": "滑动变阻器",
+			"category": "电学",
+			"icon": "res://assets/apparatus/rheostat.svg",
+			"size": Vector2(160, 100),
+			"desc": "最大阻值 5–50 Ω 可调、滑片 0–100% 可调。下方 A、B 接电阻丝两端，上方 C、D 接滑片；接「A(或 B) + 上方接线柱」时接入电阻随滑片变化，接 A、B 为全部电阻。",
+			"terminals": [
+				{"id": "a", "label": "A", "pos": Vector2(-58, 38), "color": Color("#1E293B")},
+				{"id": "b", "label": "B", "pos": Vector2(58, 38), "color": Color("#1E293B")},
+				{"id": "c", "label": "C", "pos": Vector2(-36, -32), "color": Color("#DC2626")},
+				{"id": "d", "label": "D", "pos": Vector2(36, -32), "color": Color("#DC2626")},
+			],
+			"props": [
+				{"key": "max_resistance", "label": "最大阻值", "type": "float", "value": 20.0, "min": 5.0, "max": 50.0, "step": 5.0, "unit": "Ω"},
+				{"key": "slider", "label": "滑片位置", "type": "float", "value": 0.5, "min": 0.0, "max": 1.0, "step": 0.01, "unit": ""},
+			],
+		},
+		{
+			"id": "switch_dpdt",
+			"name": "单刀双掷开关",
+			"category": "电学",
+			"icon": "res://assets/apparatus/switch_dpdt.svg",
+			"size": Vector2(160, 80),
+			"desc": "公共端 A 可掷向触点 1（B）或触点 2（C），用来切换两条支路或改变电动机转向 / 电路接法。",
+			"terminals": [
+				{"id": "a", "label": "A", "pos": Vector2(-52, 24), "color": Color("#475569")},
+				{"id": "b", "label": "1", "pos": Vector2(0, 24), "color": Color("#475569")},
+				{"id": "c", "label": "2", "pos": Vector2(52, 24), "color": Color("#475569")},
+			],
+			"props": [
+				{"key": "throw2", "label": "掷向触点2", "type": "bool", "value": false},
+			],
+		},
+		{
+			"id": "led",
+			"name": "发光二极管",
+			"category": "电学",
+			"icon": "res://assets/apparatus/led.svg",
+			"size": Vector2(160, 60),
+			"desc": "具有单向导电性的发光二极管：左为阳极（+）、右为阴极（−）。正向电压达到导通电压（默认 2.0 V）时导通发光，反向接入时截止不亮。",
+			"terminals": [
+				{"id": "+", "label": "+", "pos": Vector2(-56, 0), "color": Color("#DC2626")},
+				{"id": "-", "label": "−", "pos": Vector2(56, 0), "color": Color("#1E293B")},
+			],
+			"props": [
+				{"key": "forward_voltage", "label": "导通电压", "type": "float", "value": 2.0, "min": 1.6, "max": 3.0, "step": 0.1, "unit": "V"},
+			],
+		},
+		{
+			"id": "bell",
+			"name": "电铃",
+			"category": "电学",
+			"icon": "res://assets/apparatus/bell.svg",
+			"size": Vector2(160, 100),
+			"desc": "通电后电磁铁吸动小锤敲击铃碗发声的电铃（等效电阻默认 20 Ω）。电流足够大时响铃并显示声波提示。",
+			"terminals": [
+				{"id": "a", "label": "", "pos": Vector2(-38, 38), "color": Color("#475569")},
+				{"id": "b", "label": "", "pos": Vector2(38, 38), "color": Color("#475569")},
+			],
+			"props": [
+				{"key": "resistance", "label": "线圈电阻", "type": "float", "value": 20.0, "min": 5.0, "max": 100.0, "step": 5.0, "unit": "Ω"},
+			],
+		},
+		{
+			"id": "motor",
+			"name": "电动机",
+			"category": "电学",
+			"icon": "res://assets/apparatus/motor.svg",
+			"size": Vector2(160, 100),
+			"desc": "通电后转子转动的直流电动机（等效电阻默认 10 Ω），电流越大转动越快；可与单刀双掷开关配合改变电流方向。",
+			"terminals": [
+				{"id": "a", "label": "", "pos": Vector2(-42, 38), "color": Color("#475569")},
+				{"id": "b", "label": "", "pos": Vector2(42, 38), "color": Color("#475569")},
+			],
+			"props": [
+				{"key": "resistance", "label": "线圈电阻", "type": "float", "value": 10.0, "min": 2.0, "max": 50.0, "step": 1.0, "unit": "Ω"},
+			],
+		},
+		{
+			"id": "fuse",
+			"name": "保险丝",
+			"category": "电学",
+			"icon": "res://assets/apparatus/fuse.svg",
+			"size": Vector2(160, 50),
+			"desc": "额定电流 0.1–5 A 可调。电流超过额定值并持续一段时间后熔断，电路变为断路，起保护作用；在属性面板切换「熔断」可更换保险丝恢复。",
+			"terminals": [
+				{"id": "a", "label": "", "pos": Vector2(-64, 0), "color": Color("#475569")},
+				{"id": "b", "label": "", "pos": Vector2(64, 0), "color": Color("#475569")},
+			],
+			"props": [
+				{"key": "rated_current", "label": "额定电流", "type": "float", "value": 0.5, "min": 0.1, "max": 5.0, "step": 0.1, "unit": "A"},
+				{"key": "blown", "label": "熔断", "type": "bool", "value": false},
+			],
+		},
 	]
 
 

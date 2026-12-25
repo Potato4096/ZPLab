@@ -14,8 +14,9 @@ ZPLab 是一个基于 **Godot 4.8** 的大型虚拟实验教学平台，对标 N
 - 在线地址：**https://potato4096.github.io/ZPLab/**
 - 自动发布：推送到 `main` 分支（或在 Actions 页手动触发 `Deploy Web to GitHub Pages`）后，GitHub Actions 自动在 Ubuntu 无头环境导出 Godot Web 版并发布到独立的 `gh-pages` 分支；仓库 Settings → Pages 的 Source 设为 `gh-pages` 分支 `/ (root)`。构建脚本见 `.github/workflows/deploy-pages.yml`。
 
-## 当前进度（v0.23.0 · 6 板块 28 个实验；实时运算 + 自由沙盘 + 多 PCK 按需加载 + PWA 缓存）
+## 当前进度（v0.24.0 · 6 板块 28 个实验 · 电路 14 件器材；实时运算 + 自由沙盘 + 多 PCK 按需加载 + PWA 缓存）
 
+- **阶段 B2 · 电路常见元件大扩充（v0.24.0，D-076）**：电路板块 5 → 14 件自绘器材——新增 **学生电源**（0–12 V 连续可调、内阻可调）、**小灯泡（小功率）**、**定值电阻**（5–500 Ω）、**滑动变阻器**（最大 5–50 Ω、滑片 0–100%，下 A/B + 上 C/D 四接线柱；A + 上 = R·s、B + 上 = R·(1−s)、A + B = 全阻值）、**单刀双掷开关**（公共 A 掷向触点 1 / 2）、**发光二极管**（正向达导通电压导通发光、反向截止，分段线性迭代求解）、**电铃**（通电响铃声波）、**电动机**（通电转动扇叶）、**保险丝**（超额定累积熔断，属性面板可更换恢复）；`CircuitSolver` 升级为通用 MNA + 多端辅助节点 + 非线性迭代；属性面板新增「断开该器材全部导线」，连线工具悬停接线柱高亮、任意工具右键删线；`smoke_circuit` 118 项全 OK、其余 8 个冒烟全 OK，新增截图 `lab_circuit_components / lab_circuit_actuators`（共 42 张）。
 - **阶段 B1 · 电路独立成第 6 板块 `circuits`（v0.23.0，D-075）**：
   - 新建 `modules/circuits/`（`CircuitsModule`，id `circuits`、名称「电路实验室」、简称「电路」、accent `#D97706`、自绘图标 `assets/icons/circuit.svg`）与 `circuit_solver.gd`（`CircuitSolver` MNA 求解器），迁移电池组 / 小灯泡 / 开关 / 电流表 / 电压表 5 件器材与 3 个实验（`intro_circuit / ohm_law / series_parallel`，**实验 id 保持不变**）；`PhysicsModule` 收敛为力学板块（斜面 / 小车 / 弹簧测力计 3 器材、2 实验，分类 `["力学"]`）；
   - 多 PCK 分包同步：`AppState.MODULE_SCRIPT_PATHS` + `MODULE_LOAD_ORDER`（电路排第 2 位）、`tools/sync_pack_presets.py` `MODULES`、`export_presets.cfg` 新增 `ModulePackCircuits`（preset.6）、`.github/workflows/deploy-pages.yml` 三处列表；

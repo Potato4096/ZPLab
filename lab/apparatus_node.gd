@@ -19,6 +19,15 @@ class ChemLayer extends Node2D:
 		var wave: Dictionary = overlay.get("wave", {})
 		if not wave.is_empty():
 			_draw_wave(wave)
+		var ring: Dictionary = overlay.get("ring", {})
+		if not ring.is_empty():
+			_draw_ring(ring)
+		var spin: Dictionary = overlay.get("spin", {})
+		if not spin.is_empty():
+			_draw_spin(spin)
+		var led: Dictionary = overlay.get("led", {})
+		if not led.is_empty():
+			_draw_led(led)
 		var chem: Dictionary = overlay.get("chem", {})
 		if chem.is_empty():
 			return
@@ -250,6 +259,53 @@ class ChemLayer extends Node2D:
 				draw_arc(Vector2(fx2, fy2), rr2, 0.0, TAU, 10, Color(0.22, 0.42, 0.72, 0.75), 1.1, true)
 				draw_circle(Vector2(fx2, fy2), rr2, Color(1, 1, 1, 0.88 * (1.0 - p * 0.45)))
 
+	## 电铃响铃声波（v0.24.0）：以器材中心为圆心向两侧扩散的弧线。
+	func _draw_ring(r: Dictionary) -> void:
+		if not bool(r.get("active", false)):
+			return
+		var u: float = minf(box.x, box.y) / 160.0
+		if u <= 0.0:
+			return
+		var col: Color = r.get("color", Color("#F59E0B"))
+		var c := Vector2(0.0, -8.0 * u)
+		for i in 3:
+			var k := fposmod(phase * 1.6 + float(i) / 3.0, 1.0)
+			var rad := (26.0 + 34.0 * k) * u
+			var a := (1.0 - k) * 0.85
+			draw_arc(c, rad, -0.72, 0.72, 14, Color(col.r, col.g, col.b, a), 2.6 * maxf(u, 0.6), true)
+			draw_arc(c, rad, PI - 0.72, PI + 0.72, 14, Color(col.r, col.g, col.b, a), 2.6 * maxf(u, 0.6), true)
+
+	## 电动机转子转动指示（v0.24.0）：围绕中心旋转的扇叶。
+	func _draw_spin(s: Dictionary) -> void:
+		if not bool(s.get("active", false)):
+			return
+		var u: float = minf(box.x, box.y) / 160.0
+		if u <= 0.0:
+			return
+		var col: Color = s.get("color", Color("#0EA5E9"))
+		var ang := phase * float(s.get("speed", 2.0)) * TAU
+		var rad := 34.0 * u
+		for i in 3:
+			var a := ang + float(i) * TAU / 3.0
+			var dir := Vector2(cos(a), sin(a))
+			draw_line(dir * (10.0 * u), dir * rad, Color(col.r, col.g, col.b, 0.9), 3.0, true)
+			draw_circle(dir * rad, 4.0 * u, Color(col.r, col.g, col.b, 0.9))
+
+	## 发光二极管发光光晕（v0.24.0）：导通时在灯珠处叠加红色光晕。
+	func _draw_led(l: Dictionary) -> void:
+		if not bool(l.get("on", false)):
+			return
+		var u: float = minf(box.x, box.y) / 160.0
+		if u <= 0.0:
+			return
+		var col: Color = l.get("color", Color("#EF4444"))
+		var inten := clampf(float(l.get("i", 0.02)) / 0.02, 0.35, 1.0)
+		var c := Vector2(-4.0 * u, 0.0)
+		for i in 4:
+			var rr := (24.0 + 10.0 * float(i)) * u
+			draw_circle(c, rr, Color(col.r, col.g, col.b, 0.10 * inten / (1.0 + 0.5 * float(i))))
+		draw_circle(c, 9.0 * u, Color(1.0, 0.86, 0.86, 0.75 * inten))
+
 	func _draw_flame(u: float) -> void:
 		var base := Vector2(0.0, -52.0 * u)
 		var flick := 1.0 + 0.08 * sin(phase * 11.0)
@@ -343,15 +399,23 @@ func setup(def_data: Dictionary, initial_props: Dictionary = {}) -> void:
 func _refresh_state_badge() -> void:
 	if _term_layer == null:
 		return
-	var has_closed := false
+	# 开关 / 单刀双掷开关 / 保险丝的状态徽标（v0.24.0 起统一按属性键识别）
+	var state_key := ""
 	for p in def.get("props", []):
-		if str(p.get("key", "")) == "closed":
-			has_closed = true
-	if has_closed:
+		var k := str(p.get("key", ""))
+		if k == "closed" or k == "throw2" or k == "blown":
+			state_key = k
+	if state_key == "closed":
 		var on := bool(props.get("closed", false))
 		_term_layer.call("set_state_info", "闭合" if on else "断开", on, size)
 		if _glow <= 0.001 and _sprite != null:
 			_sprite.modulate = Color(0.9, 1.0, 0.92) if on else Color.WHITE
+	elif state_key == "throw2":
+		var t2 := bool(props.get("throw2", false))
+		_term_layer.call("set_state_info", "掷向 2" if t2 else "掷向 1", true, size)
+	elif state_key == "blown":
+		var blown := bool(props.get("blown", false))
+		_term_layer.call("set_state_info", "已熔断" if blown else "正常", not blown, size)
 	else:
 		_term_layer.call("set_state_info", "", false, size)
 
@@ -416,7 +480,7 @@ func prop_defs() -> Array:
 
 func set_prop(key: String, value: Variant) -> void:
 	props[key] = value
-	if key == "closed":
+	if key == "closed" or key == "throw2" or key == "blown":
 		_refresh_state_badge()
 
 
@@ -454,7 +518,7 @@ func _sync_fx() -> void:
 func _process(delta: float) -> void:
 	if solver_overlay.is_empty():
 		return
-	if solver_overlay.has("chem") or solver_overlay.has("wave"):
+	if solver_overlay.has("chem") or solver_overlay.has("wave") or solver_overlay.has("ring") or solver_overlay.has("spin"):
 		_fx_phase += delta
 		_apply_fx_phase()
 
