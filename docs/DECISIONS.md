@@ -572,3 +572,15 @@
   - 放置途径两条：① 药品页签未选中容器（或选中试剂瓶）时点击药品卡片 → 在画布空位放置；② 按住药品卡片拖到画布落点（`ReagentCard._get_drag_data()` 返回 `{kind:"reagent", id}`，`LabCanvas` 新增 `reagent_dropped`）。`ReagentCard` 改为鼠标松开才触发单击加入，避免拖拽时误加。选中容器后单击药品仍直接加入（兼容原有实验与演示）。
   - 倾倒守恒修正：`reusable_source` 来源（试剂瓶）倾倒后瓶内药品不减少，只更新目标容器；普通容器之间倾倒仍清空来源。撤销 / 重做还原目标状态（及非复用来源的原有状态）。操作条 / 历史文案优先用 `short_name`；属性面板对试剂瓶只展示说明；液流颜色取瓶内药品色；瓶顶读数胶囊显示药品名。
 - **影响与验证**：化学器材仍 12 件 + 动态试剂瓶；新增 `smoke_chem._test_bottles()` 16 项（定义、解析、拖放接收、放置、倾倒冒气泡、瓶不减少、撤销 / 重做、拖放放置），集成用例 3 项；`smoke_chem / smoke_ui / smoke_core / smoke_teach` 均 OK，`check_text OK`；新增截图 `lab_sandbox_bottle` 目检通过。
+
+
+## D-075 电路拆分为独立第 6 板块 `circuits`（v0.23.0，B1）
+- **背景**：用户要求把电学从「物理实验室」中拆出来成为独立板块，并以此承接后续常见电路元件大扩充；同时必须保留原有电学实验 id（`intro_circuit / ohm_law / series_parallel`），避免 `user://progress.cfg` 里已有学习进度失效。
+- **决定**：
+  - 新建 `modules/circuits/`：`circuits_module.gd`（`class_name CircuitsModule`，id `circuits`、名称「电路实验室」、简称「电路」、accent `#D97706`、图标自绘 `assets/icons/circuit.svg`、分类 `["电学"]`），把电池组 / 小灯泡 / 开关 / 电流表 / 电压表 5 件器材与 3 个实验（id 原样保留、标题文案沿用）及其 `step_checks / demo_plan` 整体迁入；`circuit_solver.gd`（`CircuitSolver`，MNA）从 `modules/physics/` 移动到 `modules/circuits/`，保持 `const CircuitSolver = preload("res://modules/circuits/circuit_solver.gd")` 的分包写法。
+  - `PhysicsModule` 收敛为力学板块（3 件力学器材 + 2 个力学实验，`categories = ["力学"]`，文案改为「力学虚拟实验室」并指引「电路实验室」），不再依赖 `CircuitSolver`。
+  - `AppState`：`MODULE_SCRIPT_PATHS` 新增 `"circuits"`，`MODULE_LOAD_ORDER = ["physics", "circuits", "chemistry", "optics", "thermal", "acoustics"]`（电路排第 2 位，主页第 2 张卡即电路），`APP_VERSION = "0.23.0"`。
+  - 多 PCK 分包接线一次改齐：`tools/sync_pack_presets.py` 的 `MODULES` 加 `("circuits", "ModulePackCircuits")`；`export_presets.cfg` 新增独占 index 的 `[preset.6]` + `[preset.6.options]`（`name="ModulePackCircuits"`、platform `Web`、`export_path="build/web/packs/circuits.pck"`），运行 `python tools/sync_pack_presets.py` 自动同步主包 `exclude_filter`（排除 `modules/circuits/*`）与各包 `export_files`；`.github/workflows/deploy-pages.yml` 三处同步（`PRESETS` 加 `[circuits]`、`for mod in ...` 加 `circuits`、Python manifest 元组加 `"circuits"`）。
+  - 主页：Hero 副标题改为「力学、电路、光学、热学、声学到化学」；新增 `_on_module_hero_pressed(module_id)` 通用入口；无上次实验时主按钮仍为「进入物理实验室」并加次按钮「进入电路实验室」，有上次实验时次按钮改「进入电路实验室」。板块卡片沿用 >4 三列布局（6 卡片 3×2 首屏完整可见）。
+  - 冒烟：`smoke_core` 改 6 板块（physics 3 器材 / 2 实验、circuits 5 器材 / 3 实验、`find_experiment("ohm_law")` 在 physics 为空）；`smoke_circuit` 改用 `CircuitsModule.new()` 与 `module="circuits"` 路由；`smoke_ui / smoke_teach / qa_shot` 路由改 `circuits`，进度种子覆盖 6 板块。旧 `physics/<电学实验>` 进度键不再对应（实验 id 保持不变是优先保护目标，旧电学进度为新键 `circuits/<实验id>`）。
+- **影响与验证**：全站仍为 28 个实验（物理 2 + 电路 3 + 化学 6 + 光学 6 + 热学 6 + 声学 5），板块 5 → 6；9 个冒烟（core / ui / sim / circuit / chem / optics / teach / thermal / acoustics）全部 OK，`check_text OK`，`sync_pack_presets` 后无剩余 diff；重拍 `home / library / lab_circuit / lab_open` 目检通过（6 卡片三列两行、筛选条出现「电路」、电路实验台标题「电路 · 探究电流与电压、电阻的关系」与读数正常）。Web 6 包导出验证留给收尾阶段复跑。

@@ -46,6 +46,12 @@ ICONS = {
         '<ellipse cx="12" cy="12" rx="10" ry="4.2" transform="rotate(60 12 12)"/>'
         '<ellipse cx="12" cy="12" rx="10" ry="4.2" transform="rotate(-60 12 12)"/>'
     ),
+    "circuit": (
+        '<rect x="3" y="5" width="18" height="14" rx="3.2"/>'
+        '<path d="M7 12h1.6M8.8 9.4v5.2M10.6 12h1.2"/>'
+        '<circle cx="15.6" cy="12" r="2.2"/>'
+        '<path d="M15.6 8.4v1.2M15.6 14.4v1.2"/>'
+    ),
     "flask": (
         '<path d="M9 3h6M10 3v5.6L4.7 18.2A2 2 0 0 0 6.5 21h11a2 2 0 0 0 1.8-2.8L14 8.6V3"/>'
         '<path d="M7.3 15h9.4"/>'

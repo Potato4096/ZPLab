@@ -94,12 +94,13 @@ jobs:
           # Export each subject module as an independent PCK (loaded on demand at runtime).
           declare -A PRESETS=(
             [physics]="ModulePackPhysics"
+            [circuits]="ModulePackCircuits"
             [chemistry]="ModulePackChemistry"
             [optics]="ModulePackOptics"
             [thermal]="ModulePackThermal"
             [acoustics]="ModulePackAcoustics"
           )
-          for mod in physics chemistry optics thermal acoustics; do
+          for mod in physics circuits chemistry optics thermal acoustics; do
             godot --headless --path . --export-pack "${PRESETS[$mod]}" "build/web/packs/${mod}.tmp.pck"
           done
 
@@ -111,7 +112,7 @@ jobs:
           web = "build/web"
           packs_dir = os.path.join(web, "packs")
           manifest = {"version": os.environ.get("GITHUB_SHA", "dev")[:12], "packs": {}}
-          for mod in ("physics", "chemistry", "optics", "thermal", "acoustics"):
+          for mod in ("physics", "circuits", "chemistry", "optics", "thermal", "acoustics"):
               tmp = os.path.join(packs_dir, mod + ".tmp.pck")
               data = open(tmp, "rb").read()
               sha = hashlib.sha256(data).hexdigest()

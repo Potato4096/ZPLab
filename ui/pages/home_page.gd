@@ -122,7 +122,7 @@ func _build_hero() -> Control:
 	title.add_theme_font_size_override("font_size", 34)
 	left.add_child(title)
 
-	var sub := UiKit.label("拖拽真实器材、调节参数、运行模拟、自动记录数据——从力学、电学、光学、热学、声学到化学。", "Muted")
+	var sub := UiKit.label("拖拽真实器材、调节参数、运行模拟、自动记录数据——从力学、电路、光学、热学、声学到化学。", "Muted")
 	sub.add_theme_color_override("font_color", ZPPalette.ON_DARK_2)
 	sub.add_theme_font_size_override("font_size", 14)
 	UiKit.text_wrap(sub, 480)
@@ -132,6 +132,7 @@ func _build_hero() -> Control:
 	left.add_child(actions)
 	actions.add_child(UiKit.spacer())
 	var physics := AppState.get_module("physics")
+	var circuits := AppState.get_module("circuits")
 	var browse_btn := UiKit.btn("浏览实验库", "library", "Dark")
 	browse_btn.pressed.connect(func() -> void: Router.navigate("library"))
 	# 继续上次实验（v0.12.0）：有最近进入的实验时，Hero 主按钮直达该实验
@@ -141,15 +142,24 @@ func _build_hero() -> Control:
 		cont_btn.tooltip_text = "%s · 继续上次实验" % str(last.get("module_name", ""))
 		cont_btn.pressed.connect(func() -> void: _continue_last(last))
 		actions.add_child(cont_btn)
-		var start_btn_dark := UiKit.btn("进入物理实验室", "atom", "Dark")
-		start_btn_dark.pressed.connect(func() -> void: _enter_module(physics))
-		actions.add_child(start_btn_dark)
+		if circuits != null and circuits.is_available():
+			var cir_btn_dark := UiKit.btn("进入电路实验室", "circuit", "Dark")
+			cir_btn_dark.pressed.connect(func() -> void: _on_module_hero_pressed("circuits"))
+			actions.add_child(cir_btn_dark)
+		else:
+			var start_btn_dark := UiKit.btn("进入物理实验室", "atom", "Dark")
+			start_btn_dark.pressed.connect(func() -> void: _enter_module(physics))
+			actions.add_child(start_btn_dark)
 		actions.add_child(browse_btn)
 		actions.add_child(UiKit.spacer())
 		return hero
 	var start_btn := UiKit.btn("进入物理实验室", "play", "Primary")
-	start_btn.pressed.connect(func() -> void: _on_physics_hero_pressed(physics))
+	start_btn.pressed.connect(func() -> void: _on_module_hero_pressed("physics"))
 	actions.add_child(start_btn)
+	if circuits != null and circuits.is_available():
+		var cir_btn := UiKit.btn("进入电路实验室", "circuit", "Dark")
+		cir_btn.pressed.connect(func() -> void: _on_module_hero_pressed("circuits"))
+		actions.add_child(cir_btn)
 	actions.add_child(browse_btn)
 	actions.add_child(UiKit.spacer())
 	return hero
@@ -332,13 +342,14 @@ func _build_footer() -> Control:
 	return row
 
 
-func _on_physics_hero_pressed(m: LabModule) -> void:
+func _on_module_hero_pressed(module_id: String) -> void:
+	var m := AppState.get_module(module_id)
 	if m != null:
 		_enter_module(m)
 		return
-	var ok: bool = await AppState.ensure_module_ready("physics")
+	var ok: bool = await AppState.ensure_module_ready(module_id)
 	if ok:
-		_enter_module(AppState.get_module("physics"))
+		_enter_module(AppState.get_module(module_id))
 
 
 func _continue_last(last: Dictionary) -> void:

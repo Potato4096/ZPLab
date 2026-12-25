@@ -37,7 +37,7 @@ func _ready() -> void:
 		print("CIR_RESULT FAIL: timeout")
 		get_tree().quit(1)
 	)
-	_mod = PhysicsModule.new()
+	_mod = CircuitsModule.new()
 	_test_series()
 	_test_open_switch()
 	_test_parallel()
@@ -195,7 +195,7 @@ func _test_page_integration() -> void:
 	add_child(app)
 	await get_tree().process_frame
 	await get_tree().process_frame
-	Router.navigate("lab", {"module": "physics", "experiment": "ohm_law"})
+	Router.navigate("lab", {"module": "circuits", "experiment": "ohm_law"})
 	await get_tree().process_frame
 	await get_tree().process_frame
 	var host: Control = app.get_node("PageHost")
@@ -282,7 +282,7 @@ func _test_page_integration() -> void:
 	_check(solver2 != null and solver2.status_text == "通路", "开关闭合瞬间实时恢复通路判定")
 	lab.call("_pause_realtime")
 	# 认识电学器材实验：3 件器材 3 根导线，默认开关断开
-	Router.navigate("lab", {"module": "physics", "experiment": "intro_circuit"})
+	Router.navigate("lab", {"module": "circuits", "experiment": "intro_circuit"})
 	await get_tree().process_frame
 	await get_tree().process_frame
 	var lab2: Control = host.get_child(0)

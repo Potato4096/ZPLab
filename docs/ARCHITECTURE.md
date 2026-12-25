@@ -1,6 +1,6 @@
 # 扎啤实验室 ZPLab · 架构设计
 
-> 版本：v0.21.0（基础框架 + 物理力学 / 电学 / 光学 / 热学 / 声学内核 + 化学板块（对象化反应引擎 / 11 种药品 / 6 个实验） + P5 教学能力：步骤自动判定 / 实验报告 2.0 / 教材同步目录 / 学习进度记忆 / 继续上次实验与进度筛选 / 一键示例演示 / 多曲线对比 + 热学二期：冰熔化与水浴热传递 + 光学二期：凹透镜与平面镜成像 + 声学二期：回声测距与噪声防治 + 光学三期：光的反射定律与光路可逆 + 化学 · 酸碱中和滴定 + 化学 · 用量与滴加顺序 / 制取氢气 + P5 深化：报告分页与实验日期 / 上次实验标记 / 一键继续 / 学习进度按板块统计 + 实验台实时运算 + 字体子集 + 多 PCK 按需加载 + PWA）  
+> 版本：v0.23.0（基础框架 + 物理力学 / 电路 / 光学 / 热学 / 声学 / 化学六板块；电路独立为 `circuits` 第 6 板块 + 阶段 A 自由沙盘：空间关系层、靠近倾倒、酒精灯吸附加热、道具直接操控、动态试剂瓶；多 PCK 按需加载 + PWA）  
 > 引擎：Godot 4.8 · GL Compatibility · 2D 写实插画风工作台
 
 ## 1. 产品定位
@@ -28,7 +28,8 @@
 │  ApparatusNode：器材节点（插画、选中框、属性、标签）               │
 │  ZPHistory：命令式撤销 / 重做栈                                   │
 ├────────────────────────── 学科模块 modules/ ────────────────────┤
-│  physics/   PhysicsModule   ── 力学 / 电学器材、实验与求解器       │
+│  physics/   PhysicsModule   ── 力学器材（斜面 / 小车 / 弹簧测力计）、实验与求解器 │
+│  circuits/  CircuitsModule  ── 电学器材（电池 / 灯泡 / 开关 / 电表）、实验与 MNA │
 │  chemistry/ ChemistryModule ── 药品库、反应规则引擎与现象求解器     │
 │  optics/    OpticsModule    ── 光源 / 凸透镜 / 光屏 / 光具座与成像 │
 │  thermal/   ThermalModule   ── 水 / 煤油 / 海波 / 冰、水浴热传递、酒精灯与电加热器   │
@@ -87,9 +88,10 @@ ZPLab/
 │  ├─ apparatus_node.gd          # class_name ApparatusNode：器材实例（插画、接线柱、发光）
 │  └─ terminal_layer.gd          # 接线柱与开关状态徽标的顶层绘制
 ├─ modules/
-│  ├─ physics/physics_module.gd  # 物理板块（器材、预设实验、求解器工厂）
+│  ├─ physics/physics_module.gd  # 物理板块（力学器材、实验、求解器工厂）
 │  ├─ physics/mechanics_solver.gd# 力学求解器
-│  ├─ physics/circuit_solver.gd  # 电学求解器（MNA）
+│  ├─ circuits/circuits_module.gd# 电路板块（电学器材、实验、求解器工厂）
+│  ├─ circuits/circuit_solver.gd # 电路求解器（MNA；v0.23.0 由 physics 迁入）
 │  └─ chemistry/chemistry_module.gd
 ├─ assets/
 │  ├─ brand/                     # logo.svg、hero.svg

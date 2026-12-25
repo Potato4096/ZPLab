@@ -14,7 +14,17 @@ ZPLab 是一个基于 **Godot 4.8** 的大型虚拟实验教学平台，对标 N
 - 在线地址：**https://potato4096.github.io/ZPLab/**
 - 自动发布：推送到 `main` 分支（或在 Actions 页手动触发 `Deploy Web to GitHub Pages`）后，GitHub Actions 自动在 Ubuntu 无头环境导出 Godot Web 版并发布到独立的 `gh-pages` 分支；仓库 Settings → Pages 的 Source 设为 `gh-pages` 分支 `/ (root)`。构建脚本见 `.github/workflows/deploy-pages.yml`。
 
-## 当前进度（v0.21.0 · 5 板块 28 个实验；实时运算 + 字体子集 + 多 PCK 按需加载 + PWA 缓存）
+## 当前进度（v0.23.0 · 6 板块 28 个实验；实时运算 + 自由沙盘 + 多 PCK 按需加载 + PWA 缓存）
+
+- **阶段 B1 · 电路独立成第 6 板块 `circuits`（v0.23.0，D-075）**：
+  - 新建 `modules/circuits/`（`CircuitsModule`，id `circuits`、名称「电路实验室」、简称「电路」、accent `#D97706`、自绘图标 `assets/icons/circuit.svg`）与 `circuit_solver.gd`（`CircuitSolver` MNA 求解器），迁移电池组 / 小灯泡 / 开关 / 电流表 / 电压表 5 件器材与 3 个实验（`intro_circuit / ohm_law / series_parallel`，**实验 id 保持不变**）；`PhysicsModule` 收敛为力学板块（斜面 / 小车 / 弹簧测力计 3 器材、2 实验，分类 `["力学"]`）；
+  - 多 PCK 分包同步：`AppState.MODULE_SCRIPT_PATHS` + `MODULE_LOAD_ORDER`（电路排第 2 位）、`tools/sync_pack_presets.py` `MODULES`、`export_presets.cfg` 新增 `ModulePackCircuits`（preset.6）、`.github/workflows/deploy-pages.yml` 三处列表；
+  - 主页 Hero 新增「进入电路实验室」次按钮（6 板块 3×2 卡片排布）、实验库筛选出现「电路」；`APP_VERSION = "0.23.0"`；自检：9 个冒烟全部 OK、`check_text OK`、重拍 `home / library / lab_circuit / lab_open` 目检通过。
+- **阶段 A · 实验台自由沙盘（v0.22.0，D-072 ~ D-074）**：
+  - 通用空间关系层 `lab/sandbox_rules.gd`：容器靠近（口部距离 ≤ 235 px、高度差 ≤ 115 px）浮出「把 A 倒入 B」操作条 + 口部虚线箭头，倾倒动画 + 液流转运 + 通用 `mix_states()` 反应；
+  - 可加热容器拖到点燃酒精灯上方自动吸附外焰并升温（对准外焰显示「外焰加热中 · 反应加快」）；
+  - 4 件自绘道具（点火器 / 灯帽 / 胶头滴管 / 玻璃棒）直接拖到物品上执行 `LabModule.use_tool()`，模块声明变更、通用层合并为一条撤销；
+  - 药品库卡片可拖放 / 点击在台面放置动态试剂瓶实体（`bottle_<药品>`，可重复倾倒、可被滴管吸取），化学器材 12 件 + 动态试剂瓶；新增截图 `lab_sandbox_pour / lab_sandbox_heat / lab_sandbox_tools / lab_sandbox_bottle`。
 
 - **Web 加载性能优化（v0.21.0，D-071）**：
   - **字体子集化**：`assets/fonts/NotoSansSC-VF.ttf` 裁剪为「项目全部用字 + GB2312 一级常用汉字 + 化学/物理符号」（保留 `wght` 可变字重轴与 OFL 许可信息），字体从 **16.95 MiB 降至 2.01 MiB**；可复现脚本 `tools/subset_font.py`；
@@ -154,7 +164,7 @@ ZPLab 是一个基于 **Godot 4.8** 的大型虚拟实验教学平台，对标 N
   - `ChemistrySolver`：每 0.25 s 采样写入「溶液温度（℃）」与「生成 CO₂ 体积（mL）」，记录页显示「溶液温度–时间图像」折线图并可导出 CSV；运行时加药 / 点灯不中断采样；
   - 6 个化学实验：`探究酸碱指示剂与溶液变色`、`碳酸钙与稀盐酸的反应`、`探究铁与硫酸铜溶液的反应`、`用 pH 传感器探究酸碱中和反应`（v0.17.0，滴定管 + pH 计与 pH–滴加体积曲线）、`探究碳酸钠与稀盐酸反应的用量与滴加顺序`、`探究锌与稀硫酸反应制取氢气`（v0.18.0）
 - 实验存档：保存为 `user://experiments/*.zplab`（含器材、参数与导线 `wires`），可在「打开」中重新加载并保持可撤销
-- 板块注册（5 个）：**物理**（8 件力学 / 电学器材、5 个演示实验）、**化学**（8 件器材、6 个实验、11 种药品，含滴定管 / pH 计、中和滴定曲线、用量与滴加顺序、制取氢气）、**光学**（8 件器材、6 个实验，含量角器 / 激光笔与光的反射定律）、**热学**（8 件器材、6 个实验，含试管（冰）与水浴热传递）、**声学**（8 件器材、5 个实验，含回声墙 / 声级计 / 噪声源 / 隔音板）—— 全部已开放，共 28 个实验
+- 板块注册（6 个，v0.23.0 拆出电路）：**物理 · 力学**（斜面、小车、弹簧测力计 3 件器材、2 个实验）、**电路**（`CircuitsModule`，id `circuits`、accent `#D97706`、电池组 / 小灯泡 / 开关 / 电流表 / 电压表 5 件器材、3 个实验：认识电学实验器材 / 探究电流与电压、电阻的关系 / 探究并联电路的电流规律，实验 id 不变）、**化学**（12 件器材 + 4 件道具、6 个实验、11 种药品，含滴定管 / pH 计、中和滴定曲线、用量与滴加顺序、制取氢气、动态试剂瓶）、**光学**（8 件器材、6 个实验，含量角器 / 激光笔与光的反射定律）、**热学**（8 件器材、6 个实验，含试管（冰）与水浴热传递）、**声学**（8 件器材、5 个实验，含回声墙 / 声级计 / 噪声源 / 隔音板）—— 全部已开放，共 28 个实验
 - 自绘 SVG 视觉资源（品牌 2 / 图标 48 / 器材 33；化学与热学容器插画不预置液体与火焰，全部由状态驱动；光路、像与示波器波形为运行时矢量自绘）、统一主题系统（浅色教学工作台 + 墨蓝顶栏 + 琥珀品牌色）
 - 开发自检：`tools/smoke_core.tscn`、`tools/smoke_ui.tscn`、`tools/smoke_sim.tscn`、`tools/smoke_circuit.tscn`、`tools/smoke_chem.tscn`、`tools/smoke_optics.tscn`、`tools/smoke_teach.tscn`、`tools/smoke_thermal.tscn`、`tools/smoke_acoustics.tscn` 9 个端到端冒烟全部通过；`tools/qa_shot.gd` 40 张页面截图
 

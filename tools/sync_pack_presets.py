@@ -11,6 +11,7 @@ PRESET = os.path.join(ROOT, "export_presets.cfg")
 
 MODULES = (
     ("physics", "ModulePackPhysics"),
+    ("circuits", "ModulePackCircuits"),
     ("chemistry", "ModulePackChemistry"),
     ("optics", "ModulePackOptics"),
     ("thermal", "ModulePackThermal"),

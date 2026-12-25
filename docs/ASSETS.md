@@ -43,6 +43,7 @@
 
 ## 更新备注
 
+- v0.23.0（2026-12-25）：电路独立板块自绘新增 1 个线性图标 `assets/icons/circuit.svg`（电路板 / 导线与灯泡符号，用于主页板块卡片、Hero 次按钮与 wiki；图标 46 → 47 个线性图标 + 2 个滑块手柄 = 49），由 `tools/gen_svg_assets.py` 生成并经 `--import`；电学 5 件器材插画 `battery / bulb / switch / ammeter / voltmeter.svg` 复用既有自绘资产未改动，无新增位图或字体。
 - v0.22.0（2026-12-25）：自由沙盘自绘新增 5 件化学插画 `assets/apparatus/igniter.svg`、`assets/apparatus/lamp_cap.svg`、`assets/apparatus/dropper.svg`、`assets/apparatus/glass_rod.svg`、`assets/apparatus/reagent_bottle.svg`（共 38 件器材插画；图标仍为 46 个线性图标 + 2 个滑块手柄 = 48），均由 `tools/gen_svg_assets.py` 生成并经 XML 校验与 `--import`；倾倒箭头、口部虚线、贝塞尔液流为 `LabCanvas` 运行时矢量自绘，无新增位图或字体。
 - v0.20.1（2026-12-24）：首次引入外部字体素材（SIL OFL 1.1 的 Noto Sans SC 可变字体 + DejaVu Sans 回退），替代原系统 `SystemFont` 字体栈，使 Web 导出与无雅黑环境中文正常显示，并补齐化学下标与符号字形；许可全文已放入 `assets/fonts/` 并随仓库分发。
 - v0.20.0（2026-12-24）：实验台实时运行为纯交互与求解器调度逻辑改动，复用现有 `play / pause / chevron_right` 图标与顶栏按钮样式，未新增或修改任何 SVG、位图与字体；器材插画仍为 33 件。

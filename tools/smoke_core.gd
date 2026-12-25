@@ -9,11 +9,12 @@ func _ready() -> void:
 	var mods: Array = AppState.get_modules()
 	print("CORE modules=", mods.size(), " order=", AppState.module_order)
 	var physics: LabModule = AppState.get_module("physics")
+	var circuits: LabModule = AppState.get_module("circuits")
 	var chemistry: LabModule = AppState.get_module("chemistry")
 	var optics: LabModule = AppState.get_module("optics")
 	var thermal: LabModule = AppState.get_module("thermal")
 	var acoustics: LabModule = AppState.get_module("acoustics")
-	ok = ok and physics != null and chemistry != null and optics != null and thermal != null and acoustics != null and mods.size() == 5
+	ok = ok and physics != null and circuits != null and chemistry != null and optics != null and thermal != null and acoustics != null and mods.size() == 6
 	if acoustics != null:
 		print("CORE acoustics apparatus=", acoustics.apparatus.size(), " experiments=", acoustics.experiments.size(), " accent=", acoustics.accent.to_html(false), " available=", acoustics.is_available())
 		ok = ok and acoustics.is_available() and acoustics.apparatus.size() == 8 and acoustics.experiments.size() >= 5
@@ -48,12 +49,24 @@ func _ready() -> void:
 		ok = ok and ResourceLoader.exists("res://assets/apparatus/concave_lens.svg") and ResourceLoader.exists("res://assets/apparatus/plane_mirror.svg")
 	if physics != null:
 		print("CORE physics apparatus=", physics.apparatus.size(), " experiments=", physics.experiments.size(), " available=", physics.is_available())
-		ok = ok and physics.apparatus.size() == 8 and physics.experiments.size() >= 3
+		ok = ok and physics.apparatus.size() == 3 and physics.experiments.size() >= 2
+		ok = ok and physics.categories == ["力学"]
 		var def: Dictionary = physics.find_apparatus("inclined_plane")
 		ok = ok and not def.is_empty()
 		var props: Dictionary = physics.default_props(def)
 		ok = ok and props.has("angle") and props.has("friction")
+		ok = ok and not physics.find_apparatus("spring_scale").is_empty() and physics.find_experiment("hooke_law").get("title", "") != ""
+		ok = ok and physics.find_apparatus("battery").is_empty() and physics.find_experiment("ohm_law").is_empty()
 		print("CORE apparatus_in 力学=", physics.apparatus_in("力学").size())
+	if circuits != null:
+		print("CORE circuits apparatus=", circuits.apparatus.size(), " experiments=", circuits.experiments.size(), " accent=", circuits.accent.to_html(false), " available=", circuits.is_available())
+		ok = ok and circuits.is_available() and circuits.categories == ["电学"] and circuits.apparatus.size() == 5 and circuits.experiments.size() >= 3
+		ok = ok and not circuits.find_apparatus("battery").is_empty() and circuits.default_props(circuits.find_apparatus("bulb")).has("rated_power")
+		ok = ok and circuits.find_experiment("intro_circuit").get("title", "") == "认识电学实验器材"
+		ok = ok and circuits.find_experiment("ohm_law").get("title", "") == "探究电流与电压、电阻的关系"
+		ok = ok and circuits.find_experiment("series_parallel").get("title", "") != ""
+		ok = ok and ResourceLoader.exists(circuits.icon) and ResourceLoader.exists("res://assets/icons/circuit.svg")
+		ok = ok and ResourceLoader.exists("res://assets/apparatus/battery.svg") and ResourceLoader.exists("res://assets/apparatus/ammeter.svg")
 	if chemistry != null:
 		print("CORE chemistry apparatus=", chemistry.apparatus.size(), " experiments=", chemistry.experiments.size(), " reagents=", chemistry.reagents.size(), " available=", chemistry.is_available())
 		ok = ok and chemistry.is_available() and chemistry.apparatus.size() >= 12 and chemistry.categories.size() == 3 and chemistry.experiments.size() >= 4 and chemistry.reagents.size() >= 8

@@ -44,12 +44,13 @@ func _ready() -> void:
 	var rows := _count_type(lib, "TextbookRow")
 	_check(str(lib.get("_view")) == "textbook" and rows == lib_cards, "教材目录视图实验行数=%d 与卡片一致" % rows)
 	_check(tb != null and tb.visible and not (lib.get("_grid") as Control).visible, "教材目录视图隐藏卡片网格并显示分组列表")
-	_check(tb != null and tb.get_child_count() == 5, "教材目录按 5 个板块分组（实际 %d）" % (tb.get_child_count() if tb != null else -1))
+	_check(tb != null and tb.get_child_count() == 6, "教材目录按 6 个板块分组（实际 %d）" % (tb.get_child_count() if tb != null else -1))
 	var phys_ch := _find_label_text(tb, "力学 · 入门") >= 0 and _find_label_text(tb, "力学 · 弹力与胡克定律") >= 0
 	var order_ok := phys_ch and _find_label_text(tb, "力学 · 入门") < _find_label_text(tb, "力学 · 弹力与胡克定律")
 	_check(order_ok, "教材目录按章序排列（力学入门在弹力之前）")
 	_check(tb != null and _find_label_text(tb, "第 01 章") >= 0 and _find_label_text(tb, "电学 · 欧姆定律") > _find_label_text(tb, "电学 · 电流与电路"),
-		"章节编号与物理电学章序（电流与电路 → 欧姆定律）")
+		"章节编号与电路板块章序（电流与电路 → 欧姆定律）")
+	_check(_find_label_text(tb, "电路实验室") >= 0 and _find_label_text(tb, "电学 · 入门") >= 0, "教材目录列出电路实验室（独立第 6 板块）与电学入门章")
 	# 筛选联动：仅物理 + 搜索「沸腾」无结果 → 空状态
 	lib.call("_on_chip_pressed", lib.get("_module_chips"), "thermal")
 	lib.call("_on_chip_pressed", lib.get("_difficulty_chips"), "挑战")
@@ -104,8 +105,9 @@ func _ready() -> void:
 	_check(has_bar, "主页学习进度条按步骤完成数填充")
 	# 学习进度按板块统计（v0.19.0）：主页进度卡片列出各模块已完成 / 总数
 	_check(_find_label_text(home, "各板块") >= 0 and _find_label_text(home, "化学 1 / %d" % chem_mod.experiments.size()) >= 0
-		and _find_label_text(home, "物理 0 / %d" % AppState.get_module("physics").experiments.size()) >= 0,
-		"主页学习进度卡片按板块显示已完成 / 实验总数")
+		and _find_label_text(home, "物理 0 / %d" % AppState.get_module("physics").experiments.size()) >= 0
+		and _find_label_text(home, "电路 0 / %d" % AppState.get_module("circuits").experiments.size()) >= 0,
+		"主页学习进度卡片按板块显示已完成 / 实验总数（含独立电路板块）")
 	AppState.clear_progress()
 	await get_tree().process_frame
 	_check(int(AppState.overall_progress().started) == 0, "清除进度后汇总归零")
@@ -197,19 +199,19 @@ func _ready() -> void:
 		and str((cont_page.get("experiment") as Dictionary).get("id", "")) == "boil_water"
 		and str((cont_page.get("module") as LabModule).id) == "thermal", "点击继续上次实验进入热学水沸腾实验")
 
-	Router.navigate("lab", {"module": "physics", "experiment": "intro_mechanics"})
+	Router.navigate("lab", {"module": "circuits", "experiment": "intro_circuit"})
 	await get_tree().process_frame
 	await get_tree().process_frame
 	var lab: Control = host.get_child(0)
-	_check(lab != null and lab.has_method("_add_apparatus"), "进入实验台")
+	_check(lab != null and lab.has_method("_add_apparatus"), "进入电路实验台")
 	if lab == null:
 		_finish()
 		return
 	var canvas: LabCanvas = lab.get("canvas")
-	_check(canvas != null and canvas.get_nodes().size() == 3, "初始布局 3 件器材")
-	_check(str(AppState.get_last_experiment().get("experiment", "")) == "intro_mechanics", "进入实验台自动更新上次实验")
+	_check(canvas != null and canvas.get_nodes().size() == 3, "初始布局 3 件器材（认识电学实验器材）")
+	_check(str(AppState.get_last_experiment().get("experiment", "")) == "intro_circuit", "进入实验台自动更新上次实验")
 	var cards := _count_type(lab, "ApparatusCard")
-	_check(cards == 8, "器材库卡片数=%d" % cards)
+	_check(cards == 5, "电路实验室器材库卡片数=%d" % cards)
 
 	# 添加 → 撤销 → 重做
 	lab.call("_add_apparatus", "bulb", Vector2(10, 10), false)

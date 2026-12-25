@@ -13,8 +13,9 @@ func _check(cond: bool, what: String) -> void:
 		print("SIM FAIL ", what)
 
 
-func _make_node(def_id: String, props: Dictionary = {}) -> ApparatusNode:
-	var def: Dictionary = _mod.find_apparatus(def_id)
+func _make_node(def_id: String, props: Dictionary = {}, mod: LabModule = null) -> ApparatusNode:
+	var m: LabModule = mod if mod != null else _mod
+	var def: Dictionary = m.find_apparatus(def_id)
 	var n := ApparatusNode.new()
 	n.setup(def, props)
 	return n
@@ -104,11 +105,12 @@ func _test_static_and_spring() -> void:
 	_check(is_equal_approx(solver.time, t0), "暂停后 step 不推进时间")
 	solver.step_once(0.05)
 	_check(absf(solver.time - t0 - 0.05) < 0.001, "单步推进 0.05s")
-	# 电学实验创建电路求解器
-	var circuit: Dictionary = _mod.find_experiment("ohm_law")
-	var battery := _make_node("battery")
-	var bulb := _make_node("bulb")
-	_check(_mod.create_solver(circuit, [battery, bulb]) is CircuitSolver, "电学实验创建 CircuitSolver")
+	# 电学实验创建电路求解器（v0.23.0 起电学归 circuits 板块）
+	var cir: LabModule = CircuitsModule.new()
+	var circuit: Dictionary = cir.find_experiment("ohm_law")
+	var battery := _make_node("battery", {}, cir)
+	var bulb := _make_node("bulb", {}, cir)
+	_check(cir.create_solver(circuit, [battery, bulb]) is CircuitSolver, "电学实验创建 CircuitSolver")
 
 
 func _test_page_integration() -> void:

@@ -6,6 +6,7 @@ var _fails: Array[String] = []
 var _opt: OpticsModule
 var _chem: ChemistryModule
 var _phys: PhysicsModule
+var _cir: CircuitsModule
 
 
 func _check(cond: bool, what: String) -> void:
@@ -66,6 +67,7 @@ func _ready() -> void:
 	_opt = OpticsModule.new()
 	_chem = ChemistryModule.new()
 	_phys = PhysicsModule.new()
+	_cir = CircuitsModule.new()
 	_test_optics_checks()
 	_test_chem_checks()
 	_test_physics_checks()
@@ -235,39 +237,39 @@ func _test_physics_checks() -> void:
 	nodes.remove_at(2)
 	_check(not bool((_phys.step_checks(exp, _ctx(null, nodes)) as Array)[2].done), "移除弹簧测力计后对应步骤自动取消")
 
-	# ohm_law
-	exp = _phys.find_experiment("ohm_law")
-	nodes = _rig(_phys, exp)
+	# ohm_law / series_parallel（v0.23.0 起归属 circuits 板块）
+	exp = _cir.find_experiment("ohm_law")
+	nodes = _rig(_cir, exp)
 	var fake: Array = []
 	for i in 4:
 		fake.append({"item": "电流表示数", "value": 0.3, "unit": "A"})
 		fake.append({"item": "电压表示数", "value": 2.5, "unit": "V"})
 	var base := _ctx(null, nodes, {"readings": fake, "started": true, "wires": 6, "solver": null})
-	var co := _phys.step_checks(exp, base)
+	var co := _cir.step_checks(exp, base)
 	_check(bool(co[0].done) and bool(co[1].done) and not bool(co[2].done) and bool(co[3].done), "ohm_law：5 件器材 + 6 根导线 + 运行读数达成（开关闭合时断路步骤未达成）")
 	for n in nodes:
 		if n.def_id == "switch":
 			n.set_prop("closed", false)
-	co = _phys.step_checks(exp, base)
+	co = _cir.step_checks(exp, base)
 	_check(bool(co[2].done), "断开开关后断路观察步骤自动达成")
 	base["wires"] = 3
-	co = _phys.step_checks(exp, base)
+	co = _cir.step_checks(exp, base)
 	_check(not bool(co[0].done), "导线不足 6 根时电路搭建步骤回到未达成")
 
 	# series_parallel
-	exp = _phys.find_experiment("series_parallel")
-	nodes = _rig(_phys, exp)
+	exp = _cir.find_experiment("series_parallel")
+	nodes = _rig(_cir, exp)
 	var fp: Array = []
 	for i in 3:
 		fp.append({"item": "电源电流 I", "value": 0.6, "unit": "A"})
 		fp.append({"item": "小灯泡 · 电流 I", "value": 0.3, "unit": "A"})
-	var cp := _phys.step_checks(exp, _ctx(null, nodes, {"readings": fp, "started": true, "wires": 5}))
+	var cp := _cir.step_checks(exp, _ctx(null, nodes, {"readings": fp, "started": true, "wires": 5}))
 	_check(bool(cp[0].done) and bool(cp[1].done) and not bool(cp[2].done) and not bool(cp[3].done), "series_parallel：并联电流步骤达成，调额定功率与改接串联待完成")
 	for n in nodes:
 		if n.def_id == "bulb":
 			n.set_prop("power", 1.5)
 			break
-	cp = _phys.step_checks(exp, _ctx(null, nodes, {"readings": fp, "started": true, "wires": 5}))
+	cp = _cir.step_checks(exp, _ctx(null, nodes, {"readings": fp, "started": true, "wires": 5}))
 	_check(bool(cp[2].done), "调节灯泡额定功率后对应步骤自动达成")
 
 

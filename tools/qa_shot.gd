@@ -46,11 +46,11 @@ func RunIt() -> void:
 		"lab_records":
 			Router.navigate("lab", {"module": "physics", "experiment": "intro_mechanics"})
 		"lab_circuit":
-			Router.navigate("lab", {"module": "physics", "experiment": "ohm_law"})
+			Router.navigate("lab", {"module": "circuits", "experiment": "ohm_law"})
 		"lab_open":
-			Router.navigate("lab", {"module": "physics", "experiment": "intro_circuit"})
+			Router.navigate("lab", {"module": "circuits", "experiment": "intro_circuit"})
 		"lab_parallel":
-			Router.navigate("lab", {"module": "physics", "experiment": "series_parallel"})
+			Router.navigate("lab", {"module": "circuits", "experiment": "series_parallel"})
 		"lab_chem":
 			Router.navigate("lab", {"module": "chemistry", "experiment": "ca_co3_hcl"})
 		"lab_chem_reagents":
@@ -680,11 +680,12 @@ func RunIt() -> void:
 	get_tree().quit()
 
 
-## v0.11.0：为截图预置一组示例学习进度（5 个板块各 1 个：已完成 / 进行中混合）。
+## v0.11.0：为截图预置一组示例学习进度（6 个板块各 1 个：已完成 / 进行中混合）。
 ## v0.12.0：同时设置「上次实验」（热学 · 水沸腾），让主页显示「继续上次实验」按钮。
 func _seed_progress() -> void:
 	AppState.clear_progress()
 	_seed_one("physics", "intro_mechanics", 1.0)
+	_seed_one("circuits", "ohm_law", 1.0)
 	_seed_one("chemistry", "ca_co3_hcl", 1.0)
 	_seed_one("optics", "convex_lens_imaging", 0.6)
 	_seed_one("thermal", "boil_water", 0.5)
