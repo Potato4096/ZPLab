@@ -21,7 +21,13 @@ static func is_pour_source(n: Variant) -> bool:
 	var node := _node(n)
 	if node == null or not node.props.has("content"):
 		return false
-	return bool(node.def.get("can_pour", true))
+	if not bool(node.def.get("can_pour", true)):
+		return false
+	# v0.27.0：集气瓶内气体（gas:<气体名>）不能像液体一样倾倒转移
+	var st := str(node.get_prop("content", ""))
+	if st.begins_with("gas:"):
+		return false
+	return true
 
 
 static func is_pour_target(n: Variant) -> bool:

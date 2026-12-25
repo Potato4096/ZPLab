@@ -886,11 +886,14 @@ func _update_sandbox_bar() -> void:
 	_sandbox_bar.visible = true
 
 
-func _apply_pour_state(t: ApparatusNode, s: ApparatusNode, t_state: String, s_state: String) -> void:
+func _apply_pour_state(t: ApparatusNode, s: ApparatusNode, t_state: String, s_state: String,
+		recv: Variant = null, r_state: String = "") -> void:
 	if t != null and is_instance_valid(t):
 		t.set_prop("content", t_state)
 	if s != null and is_instance_valid(s):
 		s.set_prop("content", s_state)
+	if recv != null and recv is ApparatusNode and is_instance_valid(recv):
+		(recv as ApparatusNode).set_prop("content", r_state)
 	_sync_scene_edit(false)
 
 
@@ -914,16 +917,33 @@ func _on_pour_pressed() -> void:
 	var new_state := str(res.get("state", t_old))
 	# 自由沙盘（A5）：试剂瓶（reusable_source）倾倒后瓶内药品不减少，只改变目标容器
 	var s_after := s_old if bool(s.def.get("reusable_source", false)) else ""
+	# v0.27.0（C1 批次 2）：倒入漏斗且下方有承接容器 → 立即过滤，滤液进入承接容器（同一条撤销记录恢复三者）
+	var filter_note := ""
+	var recv_node: ApparatusNode = null
+	var recv_old := ""
+	var recv_new := ""
+	if bool(t.def.get("filter", false)) and module.has_method("filter_after_pour"):
+		var drain: Dictionary = module.call("filter_after_pour", canvas.get_nodes(), t, new_state, s)
+		var rc = drain.get("receiver")
+		if rc != null and rc is ApparatusNode and is_instance_valid(rc):
+			recv_node = rc as ApparatusNode
+			recv_old = str(drain.get("receiver_old", ""))
+			recv_new = str(drain.get("receiver_state", recv_old))
+			new_state = str(drain.get("funnel_state", new_state))
+			filter_note = str(drain.get("note", ""))
 	var redo := func() -> void:
-		_apply_pour_state(t, s, new_state, s_after)
+		_apply_pour_state(t, s, new_state, s_after, recv_node, recv_new)
 		canvas.play_pour(s, t)
 	var undo := func() -> void:
-		_apply_pour_state(t, s, t_old, s_old)
+		_apply_pour_state(t, s, t_old, s_old, recv_node, recv_old)
 	var s_title := str(s.def.get("short_name", s.title))
 	var t_title := str(t.def.get("short_name", t.title))
-	history.record("倾倒 %s → %s" % [s_title, t_title], redo, undo)
+	var hist_name := "倾倒 %s → %s" % [s_title, t_title]
+	if recv_node != null:
+		hist_name = "过滤 %s → %s" % [s_title, t_title]
+	history.record(hist_name, redo, undo)
 	redo.call()
-	var note := str(res.get("note", ""))
+	var note := filter_note if filter_note != "" else str(res.get("note", ""))
 	EventBus.toast("把%s倒入%s：%s" % [s_title, t_title, note if note != "" else "已转移"])
 	_sandbox_pair = {}
 	canvas.set_pour_hint({})
@@ -1251,6 +1271,10 @@ func _bool_text(key: String, on: bool) -> String:
 		return "掷向 2" if on else "掷向 1"
 	if key == "blown":
 		return "已熔断" if on else "正常"
+	if key == "inverted":
+		return "倒放" if on else "正放"
+	if key == "dipped":
+		return "已蘸取" if on else "未蘸取"
 	return "开启" if on else "关闭"
 
 
@@ -1735,6 +1759,19 @@ func _run_next_demo_action() -> void:
 			_ensure_running()
 		"pause":
 			_pause_realtime()
+		"pour":
+			# v0.27.0：一键演示通用倾倒动作（源 / 目标按 def + index 查找，自动判定倾倒关系）
+			var ps := _demo_node(str(action.get("from", "")), int(action.get("from_index", 0)))
+			var pt := _demo_node(str(action.get("to", "")), int(action.get("to_index", 0)))
+			if ps != null and pt != null and SandboxRules.pour_score(ps, pt) >= 0.0:
+				_sandbox_pair = {"source": ps, "target": pt}
+				_on_pour_pressed()
+		"use_tool":
+			# v0.27.0：一键演示通用道具操作（把道具拖到目标物品上松手的效果，自动回位）
+			var ut := _demo_node(str(action.get("tool", "")), int(action.get("tool_index", 0)))
+			var utt := _demo_node(str(action.get("target", "")), int(action.get("target_index", 0)))
+			if ut != null and utt != null:
+				_use_tool_at(ut, str(ut.def.get("tool_kind", "")), utt.position, ut.position)
 		_:
 			pass
 	if _right_tab == "steps":

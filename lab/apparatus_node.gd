@@ -39,6 +39,9 @@ class ChemLayer extends Node2D:
 			vessel_geom["filter"] = true
 
 	func _draw() -> void:
+		var sw: Dictionary = overlay.get("swatch", {})
+		if not sw.is_empty():
+			_draw_swatch(sw)
 		var rays: Array = overlay.get("rays", [])
 		for r in rays:
 			_draw_ray(r)
@@ -285,6 +288,41 @@ class ChemLayer extends Node2D:
 		draw_line(Vector2(top_w * 0.5 * u, (t + 7.0) * u), Vector2(2.0 * u, (cb - 3.0) * u), Color("#CBD5E1"), 1.2, true)
 		draw_line(Vector2(-top_w * 0.9 * u, (t + 3.2) * u), Vector2(top_w * 0.9 * u, (t + 3.2) * u), Color("#94A3B8"), 1.8, true)
 
+	## 试纸 / 指示剂颜色色块（v0.27.0 C1 批次 2）：在器材右下角绘制一块显色色卡。
+	func _draw_swatch(sw: Dictionary) -> void:
+		var col: Color = sw.get("color", Color("#22C55E"))
+		var w := 30.0
+		var h := 14.0
+		var c := Vector2(box.x * 0.5 - 14.0, box.y * 0.5 - 8.0)
+		var rect := Rect2(c.x - w * 0.5, c.y - h * 0.5, w, h)
+		var sb := StyleBoxFlat.new()
+		sb.bg_color = col
+		sb.border_color = Color("#334155")
+		sb.set_border_width_all(1.5)
+		sb.set_corner_radius_all(4)
+		sb.anti_aliasing = true
+		draw_style_box(sb, rect)
+		draw_rect(Rect2(rect.position.x + 4.0, rect.position.y + 2.5, w - 8.0, 2.0), Color(1, 1, 1, 0.35))
+
+	## 蒸发结晶析出的晶体颗粒（v0.27.0）：沿容器底部堆叠的小菱形，数量与大小随析出量变化。
+	func _draw_crystals(el: float, w2: float, base_y: float, h: float, liquid_top: float, amount: float, col: Color, u: float) -> void:
+		var cnt := int(round(6.0 + 14.0 * amount))
+		for i in cnt:
+			var fx := el + w2 * (0.12 + 0.76 * fposmod(sin(float(i) * 12.9898 + 0.7) * 43758.5, 1.0))
+			var layer := float(i % 3)
+			if amount < 0.34 and layer > 0.5:
+				continue
+			if amount < 0.67 and layer > 1.5:
+				continue
+			var size := maxf(w2 * (0.048 + 0.018 * float(i % 2)), 2.2 * maxf(u, 0.7))
+			var cyy := base_y - layer * size * 1.45 - size * 0.35
+			var pts := PackedVector2Array([
+				Vector2(fx, cyy - size), Vector2(fx + size, cyy),
+				Vector2(fx, cyy + size), Vector2(fx - size, cyy)])
+			draw_colored_polygon(pts, Color(col.r, col.g, col.b, 0.94))
+			draw_line(Vector2(fx, cyy - size), Vector2(fx + size, cyy), Color(1, 1, 1, 0.6), maxf(1.0 * u, 0.8), true)
+			draw_line(Vector2(fx - size, cyy), Vector2(fx, cyy + size), Color(0.1, 0.15, 0.25, 0.25), maxf(1.0 * u, 0.8), true)
+
 	func _draw_vessel(chem: Dictionary) -> void:
 		var g := vessel_geom
 		var u: float = minf(box.x, box.y) / 160.0
@@ -299,6 +337,10 @@ class ChemLayer extends Node2D:
 		var effect := str(chem.get("effect", ""))
 		var color: Color = chem.get("color", Color("#E2E8F0"))
 		var fill_frac := float(g.get("fill", 0.60))
+		# v0.27.0（C1 批次 2）：蒸发皿等可按 chem.fill 动态覆盖液面高度，chem.crystals 绘制析出的晶体
+		var fill_override := float(chem.get("fill", -1.0))
+		var crystals := clampf(float(chem.get("crystals", 0.0)), 0.0, 1.0)
+		var crystal_color: Color = chem.get("crystal_color", color)
 		if shape == "rect":
 			var glass := StyleBoxFlat.new()
 			glass.bg_color = Color("#F1F7FE")
@@ -346,35 +388,46 @@ class ChemLayer extends Node2D:
 			return
 		var liquid_top := b - h * fill_frac
 		if shape == "rect":
-			liquid_top = b - h * 0.60
-			var sb := StyleBoxFlat.new()
-			sb.bg_color = Color(color.r, color.g, color.b, 0.9)
-			var br := int(maxf(rad - 2.0, 2.0))
-			sb.corner_radius_bottom_left = br
-			sb.corner_radius_bottom_right = br
-			sb.anti_aliasing = true
-			draw_style_box(sb, Rect2(l + 1.5 * u, liquid_top, w - 3.0 * u, b - liquid_top - 1.5 * u))
-			draw_line(Vector2(l + 3.0 * u, liquid_top), Vector2(r - 3.0 * u, liquid_top), Color(1, 1, 1, 0.6), 1.6, true)
-			draw_line(Vector2(l + 5.0 * u, liquid_top + 8.0 * u), Vector2(l + 5.0 * u, b - 12.0 * u), Color(1, 1, 1, 0.32), maxf(2.0 * u, 1.0), true)
+			var lf := 0.60 if fill_override < 0.0 else clampf(fill_override, 0.0, 0.98)
+			liquid_top = b - h * lf
+			if lf > 0.01:
+				var sb := StyleBoxFlat.new()
+				sb.bg_color = Color(color.r, color.g, color.b, 0.9)
+				var br := int(maxf(rad - 2.0, 2.0))
+				sb.corner_radius_bottom_left = br
+				sb.corner_radius_bottom_right = br
+				sb.anti_aliasing = true
+				draw_style_box(sb, Rect2(l + 1.5 * u, liquid_top, w - 3.0 * u, b - liquid_top - 1.5 * u))
+				draw_line(Vector2(l + 3.0 * u, liquid_top), Vector2(r - 3.0 * u, liquid_top), Color(1, 1, 1, 0.6), 1.6, true)
+				draw_line(Vector2(l + 5.0 * u, liquid_top + 8.0 * u), Vector2(l + 5.0 * u, b - 12.0 * u), Color(1, 1, 1, 0.32), maxf(2.0 * u, 1.0), true)
 		else:
-			var poly := _liquid_polygon(g, u, fill_frac)
-			if poly.size() < 3:
-				return
-			draw_colored_polygon(poly, Color(color.r, color.g, color.b, 0.9))
-			if shape == "bowl":
-				draw_line(poly[0], poly[poly.size() - 1], Color(1, 1, 1, 0.6), 1.6, true)
-			else:
-				draw_line(poly[0], poly[1], Color(1, 1, 1, 0.6), 1.6, true)
-			if shape != "funnel":
-				draw_line(Vector2(l + w * 0.16, liquid_top + 8.0 * u), Vector2(l + w * 0.12, b - 12.0 * u), Color(1, 1, 1, 0.32), maxf(2.0 * u, 1.0), true)
-			else:
-				liquid_top = float(g.get("cone_b", 10.0)) * u
+			var ff := fill_frac if fill_override < 0.0 else clampf(fill_override, 0.0, 0.98)
+			liquid_top = b - h * ff
+			if ff > 0.015:
+				var poly := _liquid_polygon(g, u, ff)
+				if poly.size() < 3:
+					return
+				draw_colored_polygon(poly, Color(color.r, color.g, color.b, 0.9))
+				if shape == "bowl":
+					draw_line(poly[0], poly[poly.size() - 1], Color(1, 1, 1, 0.6), 1.6, true)
+				else:
+					draw_line(poly[0], poly[1], Color(1, 1, 1, 0.6), 1.6, true)
+				if shape != "funnel":
+					draw_line(Vector2(l + w * 0.16, liquid_top + 8.0 * u), Vector2(l + w * 0.12, b - 12.0 * u), Color(1, 1, 1, 0.32), maxf(2.0 * u, 1.0), true)
+				else:
+					liquid_top = float(g.get("cone_b", 10.0)) * u
 		var ew := w
 		var el := l
 		if shape == "funnel":
 			ew = maxf(float(g.get("stem_w", 5.0)) * 4.0 * u, 10.0)
 			el = -ew * 0.5
 		var w2 := ew
+		if effect == "crystals":
+			# 已蒸干：容器底部是晶体堆，无液体
+			_draw_crystals(el, w2, b - 3.0 * u, h, b, 1.0, color, u)
+			return
+		if crystals > 0.001:
+			_draw_crystals(el, w2, b - 3.0 * u, h, liquid_top, crystals, crystal_color, u)
 		if effect == "copper":
 			var bar2 := Rect2(-w2 * 0.10, b - h * 0.64, w2 * 0.20, h * 0.60)
 			draw_rect(bar2, Color("#94A3B8"))

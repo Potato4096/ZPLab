@@ -43,6 +43,7 @@
 
 ## 更新备注
 
+- v0.27.0（2026-12-25）：化学通用过程自绘新增 1 张器材插画 `assets/apparatus/ph_paper.svg`（黄色试纸条 + 底部六色 pH 比色卡，`tools/gen_svg_assets.py` 生成并 `--import`；器材插画共 56 件；图标仍为 47 个线性图标 + 2 个滑块手柄 = 49）；pH 试纸色块（`swatch`）与蒸发皿菱形晶体堆（`_draw_crystals`）为 `ChemLayer` 运行时矢量自绘，无新增位图或字体。
 - v0.26.0（2026-12-25）：化学容器与量取器材（C1 批次 1）自绘新增 9 张器材插画 `assets/apparatus/wide_mouth_bottle.svg`（广口瓶）、`conical_flask.svg`（锥形瓶）、`round_flask.svg`（圆底烧瓶）、`measuring_cylinder.svg`（量筒）、`gas_jar.svg`（集气瓶）、`water_trough.svg`（水槽）、`evaporating_dish.svg`（蒸发皿）、`funnel.svg`（漏斗 + 滤纸）、`wire_gauze.svg`（陶土网），均由 `tools/gen_svg_assets.py` 生成并 `--import`（器材插画共 55 件；图标 47 个线性图标 + 2 个滑块手柄 = 49；细口瓶复用既有 `reagent_bottle.svg`）；液面 / 滤纸层 / 沉淀 / 气泡 / 金属为 `ChemLayer._draw_vessel` 运行时矢量自绘，无新增位图或字体。
 - v0.24.0（2026-12-25）：电路常见元件自绘新增 8 件器材插画 `assets/apparatus/resistor.svg`（米色电阻体 + 四色环 + 两引线）、`rheostat.svg`（瓷管电阻丝 + 滑杆滑片 + 下 A/B 上 C/D 四接线柱）、`switch_dpdt.svg`（底座 + 刀闸 + 三接线柱）、`power_supply.svg`（深色面板 + 绿色数码屏 + 橙色旋钮 + 提手）、`led.svg`（红色灯珠 + 平边阴极 + 双发射箭头）、`bell.svg`（电磁线圈 + 金色铃碗 + 小锤 + 木底座）、`motor.svg`（电机筒 + 转子 + 扇叶 + 底座）、`fuse.svg`（玻璃管 + 金属端帽 + 熔丝）（共 46 件器材插画；图标仍为 47 个线性图标 + 2 个滑块手柄 = 49），均由 `tools/gen_svg_assets.py` 以 `svg_wide` 生成并 `--import`；电铃声波、电动机旋转扇叶、LED 光晕与滑片指针为 `ChemLayer` 运行时矢量自绘（overlay `ring / spin / led` 与 `optics_marks`），无新增位图或字体。
 - v0.23.0（2026-12-25）：电路独立板块自绘新增 1 个线性图标 `assets/icons/circuit.svg`（电路板 / 导线与灯泡符号，用于主页板块卡片、Hero 次按钮与 wiki；图标 46 → 47 个线性图标 + 2 个滑块手柄 = 49），由 `tools/gen_svg_assets.py` 生成并经 `--import`；电学 5 件器材插画 `battery / bulb / switch / ammeter / voltmeter.svg` 复用既有自绘资产未改动，无新增位图或字体。

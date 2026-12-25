@@ -268,3 +268,50 @@ static func nature_of(core: Array) -> String:
 	if has_base:
 		return "base"
 	return "neutral"
+
+
+## --------------------------------------------------------------------------
+## 气体属性（v0.27.0 C1 批次 2）：密度（相对空气 = 1）与水溶性，收集方法由通用规则推导，
+## 不为「哪种药品制的气体用哪种方法」写死；新增气体只需在 GAS_PROPS 登记参数。
+## --------------------------------------------------------------------------
+const GAS_PROPS := {
+	"CO₂": {"name": "二氧化碳", "formula": "CO₂", "density": 1.53, "water_soluble": 1.0,
+		"color": Color("#CBD5E1"), "note": "密度比空气大，能溶于水，用向上排空气法收集"},
+	"H₂": {"name": "氢气", "formula": "H₂", "density": 0.09, "water_soluble": 0.02,
+		"color": Color("#E0F2FE"), "note": "密度比空气小，难溶于水，用向下排空气法或排水法收集"},
+}
+
+
+## 气体属性查询（未知气体按密度与空气相近、难溶的默认属性处理）。
+static func gas_props(gas_name: String) -> Dictionary:
+	var base := {"name": gas_name, "formula": gas_name, "density": 1.0, "water_soluble": 0.0,
+		"color": Color("#E2E8F0"), "note": ""}
+	if not GAS_PROPS.has(gas_name):
+		return base
+	var d: Dictionary = GAS_PROPS[gas_name] as Dictionary
+	for k in d:
+		base[k] = d[k]
+	return base
+
+
+## 集气方法通用判定：按气体密度（相对空气）与水溶性决定向上排空气 / 向下排空气 / 排水法。
+## inverted = 集气瓶倒放；near_water = 集气瓶放在盛水水槽旁（排水法装置）。
+## 返回 {"method": 方法名, "ok": 该装置是否适合收集此气体, "note": 说明}。
+static func collect_method(gas_name: String, inverted: bool, near_water: bool) -> Dictionary:
+	var gp := gas_props(gas_name)
+	var sym := str(gp.get("formula", gas_name))
+	var density := float(gp.get("density", 1.0))
+	var soluble := float(gp.get("water_soluble", 0.0))
+	if near_water:
+		if soluble <= 0.3:
+			return {"method": "排水法", "ok": true, "note": "%s 难溶于水，可用排水法收集" % sym}
+		return {"method": "排水法", "ok": false, "note": "%s 能溶于水，不宜用排水法收集" % sym}
+	if inverted:
+		if density < 1.0:
+			return {"method": "向下排空气法", "ok": true, "note": "%s 密度比空气小，倒放（向下排空气法）收集" % sym}
+		return {"method": "向下排空气法", "ok": false, "note": "%s 密度比空气大，应正放（向上排空气法）" % sym}
+	if density > 1.0:
+		return {"method": "向上排空气法", "ok": true, "note": "%s 密度比空气大，正放（向上排空气法）收集" % sym}
+	if density < 1.0:
+		return {"method": "向上排空气法", "ok": false, "note": "%s 密度比空气小，应倒放或改用排水法" % sym}
+	return {"method": "排空气法", "ok": true, "note": "%s 密度与空气相近，可用排空气法收集" % sym}

@@ -25,32 +25,32 @@ static func _ensure() -> void:
 		"id": "hcl", "name": "稀盐酸", "formula": "HCl", "kind": "liquid", "color": Color("#93C5FD"),
 		"desc": "无色酸性溶液，能使紫色石蕊变红，与碳酸钙反应放出二氧化碳。",
 		"note": "酸的通性：使石蕊变红、与活泼金属 / 碳酸盐反应。",
-		"anion": "cl"}))
+		"anion": "cl", "ph": 1.0}))
 	_add(ChemAcid.new({
 		"id": "h2so4", "name": "稀硫酸", "formula": "H₂SO₄", "kind": "liquid", "color": Color("#BFDBFE"),
 		"desc": "无色酸性溶液，能使石蕊变红、酚酞不变色；与锌反应放出氢气，与碳酸钠反应放出二氧化碳。",
 		"note": "酸的通性：与活泼金属反应放出氢气、与碳酸盐反应放出二氧化碳。",
-		"anion": "so4"}))
+		"anion": "so4", "ph": 1.0}))
 	_add(ChemBase.new({
 		"id": "naoh", "name": "氢氧化钠溶液", "formula": "NaOH", "kind": "liquid", "color": Color("#BAE6FD"),
 		"desc": "无色强碱溶液（俗称烧碱、火碱），能使石蕊变蓝、酚酞变红。",
 		"note": "碱的通性：使石蕊变蓝、酚酞变红，与硫酸铜生成蓝色沉淀。",
-		"state_name": "氢氧化钠溶液（碱性溶液）", "cation": "na"}))
+		"state_name": "氢氧化钠溶液（碱性溶液）", "cation": "na", "ph": 13.0}))
 	_add(ChemSalt.new({
 		"id": "cuso4", "name": "硫酸铜溶液", "formula": "CuSO₄", "kind": "liquid", "color": Color("#38BDF8"),
 		"desc": "蓝色溶液，与氢氧化钠反应生成蓝色沉淀，与铁反应析出铜。",
 		"note": "蓝色溶液是 Cu²⁺ 的特征颜色。",
-		"state_name": "硫酸铜溶液（蓝色）", "cation": "cu", "anion": "so4", "soluble": true}))
+		"state_name": "硫酸铜溶液（蓝色）", "cation": "cu", "anion": "so4", "soluble": true, "ph": 4.5, "solubility": 20.0, "solid_name": "硫酸铜晶体"}))
 	_add(ChemSalt.new({
 		"id": "caco3", "name": "碳酸钙", "formula": "CaCO₃", "kind": "solid", "color": Color("#F1F5F9"),
 		"desc": "白色固体（大理石 / 石灰石主要成分），与稀盐酸反应放出二氧化碳。",
 		"note": "实验室制取 CO₂ 的常用药品。",
-		"state_name": "白色碳酸钙固体", "cation": "ca", "anion": "co3", "soluble": false, "gas_rate": 2.4}))
+		"state_name": "白色碳酸钙固体", "cation": "ca", "anion": "co3", "soluble": false, "gas_rate": 2.4, "solubility": 0.0014, "solid_name": "碳酸钙固体"}))
 	_add(ChemSalt.new({
 		"id": "na2co3", "name": "碳酸钠溶液", "formula": "Na₂CO₃", "kind": "liquid", "color": Color("#DBEAFE"),
 		"desc": "无色溶液（俗称纯碱、苏打）。向其中逐滴加入稀盐酸，酸不足时无明显现象，酸过量才放出二氧化碳。",
 		"note": "滴加顺序不同，现象不同：盐酸不足生成 NaHCO₃，过量才放出 CO₂；碳酸钠溶液显碱性。",
-		"cation": "na", "anion": "co3", "soluble": true, "gas_rate": 3.0}))
+		"cation": "na", "anion": "co3", "soluble": true, "gas_rate": 3.0, "ph": 11.0, "solubility": 21.5, "solid_name": "碳酸钠晶体（纯碱）"}))
 	_add(ChemMetal.new({
 		"id": "fe", "name": "铁钉", "formula": "Fe", "kind": "solid", "color": Color("#94A3B8"),
 		"desc": "银灰色金属固体，能置换出硫酸铜溶液中的铜。",

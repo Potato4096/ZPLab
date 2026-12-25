@@ -4,7 +4,7 @@ extends Node
 const SETTINGS_PATH := "user://settings.cfg"
 # v0.11.0：学习进度独立存档（不写入 settings.cfg），键为 "module_id/experiment_id"
 const PROGRESS_PATH := "user://progress.cfg"
-const APP_VERSION := "0.26.0"
+const APP_VERSION := "0.27.0"
 # 学科模块脚本路径：桌面/编辑器直接从本地加载；Web 导出主包不含这些脚本，按需挂载模块 PCK 后加载（D-071）
 const MODULE_SCRIPT_PATHS := {
 	"physics": "res://modules/physics/physics_module.gd",

@@ -1398,6 +1398,30 @@ APPARATUS["wire_gauze"] = svg_art(
 )
 
 
+# v0.27.0（C1 批次 2）：自由沙盘道具 pH 试纸（一叠试纸条 + 底部 pH 比色卡）
+APPARATUS["ph_paper"] = svg_art(
+    """
+  <ellipse cx="80" cy="146" rx="46" ry="5" fill="#0F1B2D" fill-opacity="0.10"/>
+  <g transform="rotate(-8 80 80)">
+    <rect x="64" y="18" width="34" height="84" rx="4" fill="#FEF9C3" stroke="#CA8A04" stroke-width="2"/>
+  </g>
+  <rect x="56" y="14" width="40" height="88" rx="5" fill="url(#phStrip)" stroke="#A16207" stroke-width="2.6"/>
+  <rect x="62" y="20" width="7" height="74" rx="3" fill="#FFFFFF" fill-opacity="0.55"/>
+  <path d="M64 34 h24 M64 48 h24 M64 62 h24 M64 76 h24" stroke="#D97706" stroke-opacity="0.35" stroke-width="1.6" stroke-dasharray="3 4"/>
+  <rect x="44" y="108" width="72" height="26" rx="5" fill="#F8FAFC" stroke="#475569" stroke-width="2.4"/>
+  <rect x="48" y="113" width="10" height="16" rx="2" fill="#DC2626"/>
+  <rect x="59" y="113" width="10" height="16" rx="2" fill="#F97316"/>
+  <rect x="70" y="113" width="10" height="16" rx="2" fill="#FACC15"/>
+  <rect x="81" y="113" width="10" height="16" rx="2" fill="#22C55E"/>
+  <rect x="92" y="113" width="10" height="16" rx="2" fill="#2563EB"/>
+  <rect x="103" y="113" width="10" height="16" rx="2" fill="#7C3AED"/>
+""",
+    '<linearGradient id="phStrip" x1="0" y1="0" x2="1" y2="0">'
+    '<stop offset="0" stop-color="#FEF9C3"/><stop offset="0.5" stop-color="#FDE68A"/>'
+    '<stop offset="1" stop-color="#FBBF24"/></linearGradient>',
+)
+
+
 def gen_apparatus() -> None:
     for name, content in APPARATUS.items():
         write(f"assets/apparatus/{name}.svg", content)

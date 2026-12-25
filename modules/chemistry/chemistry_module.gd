@@ -172,10 +172,12 @@ func _build_apparatus() -> void:
 			"size": Vector2(120, 140),
 			"vessel": "gas_jar",
 			"heatable": false,
-			"desc": "集气瓶用于收集与贮存气体。可接收倾倒、拖近产气容器收集气体；不能直接加热。",
+			"desc": "集气瓶用于收集与贮存气体：拖到产气容器附近（约 210 像素内）自动集气，读数胶囊显示气体、收集百分比与收集方法；按气体密度 / 水溶性自动判定向上排空气、向下排空气（勾选「倒放」）或排水法（放在盛水水槽旁）。不能直接加热。",
 			"props": [
 				{"key": "content", "label": "盛装物质", "type": "content", "value": ""},
 				{"key": "volume", "label": "容积", "type": "float", "value": 250.0, "min": 100.0, "max": 500.0, "step": 50.0, "unit": "mL"},
+				{"key": "inverted", "label": "倒放", "type": "bool", "value": false},
+				{"key": "gas_fill", "label": "集气进度", "type": "float", "value": 0.0, "min": 0.0, "max": 100.0, "step": 1.0, "unit": "%"},
 			],
 		},
 		{
@@ -199,10 +201,11 @@ func _build_apparatus() -> void:
 			"icon": "res://assets/apparatus/evaporating_dish.svg",
 			"size": Vector2(130, 110),
 			"vessel": "evaporating_dish",
-			"desc": "蒸发皿用于蒸发浓缩溶液、析出晶体。可倾倒、可拖到酒精灯外焰上直接加热。",
+			"desc": "蒸发皿用于蒸发浓缩溶液、析出晶体：拖到点燃的酒精灯外焰上加热，溶剂水按蒸发速率减少，溶质达到溶解度上限后析出晶体，蒸干后得到晶体。可倾倒、可直接加热。",
 			"props": [
 				{"key": "content", "label": "盛装药品", "type": "content", "value": ""},
 				{"key": "volume", "label": "容积", "type": "float", "value": 60.0, "min": 10.0, "max": 200.0, "step": 10.0, "unit": "mL"},
+				{"key": "evaporated", "label": "已蒸发水分", "type": "float", "value": 0.0, "min": 0.0, "max": 100.0, "step": 1.0, "unit": "%"},
 			],
 		},
 		{
@@ -287,6 +290,19 @@ func _build_apparatus() -> void:
 			"desc": "自由沙盘道具：拖到盛液容器中松手，用玻璃棒搅拌使溶液混合均匀。",
 			"props": [],
 		},
+		{
+			"id": "ph_paper",
+			"name": "pH 试纸",
+			"category": "道具",
+			"icon": "res://assets/apparatus/ph_paper.svg",
+			"size": Vector2(84, 120),
+			"tool_kind": "ph_paper",
+			"desc": "自由沙盘道具：拖到盛有待测溶液的容器上松手，试纸蘸取溶液后按通用 pH 模型显色并报出 pH 与酸碱性（酸性红橙、中性绿、碱性蓝紫）。",
+			"props": [
+				{"key": "ph", "label": "测得 pH", "type": "float", "value": 7.0, "min": 0.0, "max": 14.0, "step": 0.1},
+				{"key": "dipped", "label": "已蘸取", "type": "bool", "value": false},
+			],
+		},
 	]
 
 
@@ -327,6 +343,60 @@ func find_apparatus(apparatus_id: String) -> Dictionary:
 	if apparatus_id.begins_with("bottle_"):
 		return bottle_def(apparatus_id.trim_prefix("bottle_"))
 	return super.find_apparatus(apparatus_id)
+
+
+## 过滤（v0.27.0 C1 批次 2）：把固液混合物倒入漏斗时，若漏斗下方已有承接容器，
+## 立即按通用溶解性拆分（不溶固体截留在滤纸上，滤液进入下方容器），供倾倒动作一次撤销恢复三者状态。
+## 无承接容器或全是液体时不拆分（返回 {}，由求解器动态过滤 / 提示「漏斗下方未放置承接容器」）。
+func filter_after_pour(nodes: Array, funnel: ApparatusNode, funnel_state: String, source: ApparatusNode = null) -> Dictionary:
+	if funnel == null or funnel_state.strip_edges() == "":
+		return {}
+	var split := ReactionEngine.filter_split(funnel_state)
+	if not bool(split.get("ok", false)) or not bool(split.get("has_liquid", false)):
+		return {}
+	var recv := _filter_receiver(nodes, funnel, source)
+	if recv == null:
+		return {}
+	var r_old := str(recv.get_prop("content", ""))
+	var res := ReactionEngine.mix_states(r_old, str(split.get("filtrate_state", "")))
+	var kept_names: Array[String] = []
+	for rid in split.get("retained", []):
+		kept_names.append(str(ReactionEngine.state_info(str(rid)).get("name", str(rid))))
+	var note := "滤液穿过滤纸流入%s" % recv.title
+	if not kept_names.is_empty():
+		note += "，滤纸上截留%s" % "、".join(PackedStringArray(kept_names))
+	return {"receiver": recv, "receiver_old": r_old,
+		"receiver_state": str(res.get("state", r_old)),
+		"funnel_state": str(split.get("retained_state", "")),
+		"note": note}
+
+
+func _filter_receiver(nodes: Array, funnel: ApparatusNode, source: ApparatusNode = null) -> ApparatusNode:
+	var best: ApparatusNode = null
+	var best_d := INF
+	var fb := funnel.position.y + funnel.size.y * 0.5 * funnel.scale.y
+	for item in nodes:
+		if not (item is ApparatusNode):
+			continue
+		var c := item as ApparatusNode
+		if c == funnel or c == source or not c.props.has("content") or c.props.has("gas_fill") or c.props.has("evaporated"):
+			continue
+		if c.def.has("tool_kind") or bool(c.def.get("filter", false)):
+			continue
+		if c.position.y <= funnel.position.y:
+			continue
+		var dx := absf(c.position.x - funnel.position.x)
+		if dx > 100.0:
+			continue
+		var ctop := c.position.y - c.size.y * 0.5 * c.scale.y
+		var dy := ctop - fb
+		if dy < -70.0 or dy > 130.0:
+			continue
+		var d := absf(dx) + absf(dy) * 0.5
+		if d < best_d:
+			best_d = d
+			best = c
+	return best
 
 
 ## 自由沙盘（v0.22.0）：把来源容器 / 试剂瓶的整份状态倒入当前容器，走通用规则推导反应。
@@ -376,6 +446,24 @@ func use_tool(tool_kind: String, target: Variant, tool: Variant, _ctx: Dictionar
 			if str(tgt.get_prop("content", "")).strip_edges() == "":
 				return {"ok": false, "message": "容器是空的，无需搅拌", "changes": []}
 			return {"ok": true, "message": "用玻璃棒搅拌，使溶液混合均匀", "changes": []}
+		"ph_paper":
+			# v0.27.0（C1 批次 2）：pH 试纸蘸取溶液 → 通用 pH 估算（试剂对象 ph 属性 + 酸碱规则）→ 显色与读数
+			if tool_node == null:
+				return {"ok": false, "message": "", "changes": []}
+			if tgt == null or not tgt.props.has("content"):
+				return {"ok": false, "message": "pH 试纸要蘸取容器中的溶液", "changes": []}
+			var p_state := str(tgt.get_prop("content", ""))
+			if p_state.strip_edges() == "" or p_state.begins_with(ReactionEngine.GAS_PREFIX):
+				return {"ok": false, "message": "容器里没有可蘸取的溶液", "changes": []}
+			if not ReactionEngine.has_liquid(p_state):
+				return {"ok": false, "message": "pH 试纸要蘸取溶液，不能测固体", "changes": []}
+			var ph_val := ReactionEngine.state_ph(p_state)
+			var ph_kind := ReactionEngine.ph_kind(ph_val)
+			return {"ok": true,
+				"message": "pH 试纸蘸取%s后显色：pH ≈ %.1f（%s）" % [
+					str(ReactionEngine.state_info(p_state).get("name", "溶液")), ph_val, ph_kind],
+				"changes": [{"node": "tool", "key": "ph", "value": ph_val},
+					{"node": "tool", "key": "dipped", "value": true}]}
 	return {"ok": false, "message": "", "changes": []}
 
 
@@ -752,6 +840,16 @@ func _titration_info(experiment: Dictionary, ctx: Dictionary) -> Dictionary:
 	var tmp := ChemistrySolver.new()
 	tmp.setup(self, experiment, nodes)
 	return tmp.titration_summary()
+
+
+## 过程摘要（v0.27.0 C1 批次 2）：过滤 / 蒸发结晶 / 气体收集 / pH 试纸，供步骤判定与冒烟使用。
+func _process_info(nodes: Array, ctx: Dictionary) -> Dictionary:
+	var s: Variant = ctx.get("solver")
+	if s is ChemistrySolver and (s as ChemistrySolver).nodes.size() == nodes.size():
+		return (s as ChemistrySolver).process_summary()
+	var tmp := ChemistrySolver.new()
+	tmp.setup(self, {}, nodes)
+	return tmp.process_summary()
 
 
 ## 用量 / 滴加顺序摘要：优先复用当前求解器记录的迁移历史，否则用临时求解器（只能看到当前状态）。

@@ -91,6 +91,10 @@ func RunIt() -> void:
 			Router.navigate("lab", {"module": "chemistry", "experiment": "na2co3_hcl_order"})
 		"lab_chem_glassware":
 			Router.navigate("lab", {"module": "chemistry", "experiment": "acid_base_indicator"})
+		"lab_chem_process":
+			Router.navigate("lab", {"module": "chemistry", "experiment": "acid_base_indicator"})
+		"lab_chem_gas":
+			Router.navigate("lab", {"module": "chemistry", "experiment": "zn_h2so4_hydrogen"})
 		"lab_optics":
 			Router.navigate("lab", {"module": "optics", "experiment": "convex_lens_imaging"})
 		"lab_optics_virtual":
@@ -495,6 +499,83 @@ func RunIt() -> void:
 			if gbar != null:
 				gbar.visible = false
 			await _frames(30)
+	if shot == "lab_chem_process" and host != null and host.get_child_count() > 0:
+		# v0.27.0（C1 批次 2）：过滤（漏斗滤纸上一层固体 + 承接烧杯滤液）、pH 试纸显色、蒸发皿析晶
+		var pp: Node = host.get_child(0)
+		var pc: LabCanvas = pp.get("canvas")
+		if pc != null:
+			pc.clear()
+			await get_tree().process_frame
+			pp.call("_add_apparatus", "funnel", Vector2(-285, -95), false)
+			pp.call("_add_apparatus", "beaker", Vector2(-285, 90), false)
+			pp.call("_add_apparatus", "ph_paper", Vector2(-165, 5), false)
+			pp.call("_add_apparatus", "ph_paper", Vector2(35, 5), false)
+			pp.call("_add_apparatus", "evaporating_dish", Vector2(235, -95), false)
+			await get_tree().process_frame
+			var pns: Array = []
+			for n in pc.get_nodes():
+				pns.append(n)
+			if pns.size() >= 5:
+				pp.call("_apply_prop", pns[0], "content", "caco3")
+				pp.call("_apply_prop", pns[1], "content", "water")
+				pp.call("_apply_prop", pns[2], "ph", 13.0)
+				pp.call("_apply_prop", pns[2], "dipped", true)
+				pp.call("_apply_prop", pns[3], "ph", 1.0)
+				pp.call("_apply_prop", pns[3], "dipped", true)
+				pp.call("_apply_prop", pns[4], "content", "mix:cuso4+water")
+				pp.call("_apply_prop", pns[4], "evaporated", 78.0)
+			pp.call("_ensure_running")
+			await get_tree().process_frame
+			pc.call("_select", null)
+			pc.fit_view()
+			await _frames(12)
+			pp.set("_sandbox_tick", -60.0)
+			pp.set("_sandbox_pair", {})
+			pc.set_pour_hint({})
+			var pbar: Control = pp.get("_sandbox_bar")
+			if pbar != null:
+				pbar.visible = false
+			await _frames(30)
+	if shot == "lab_chem_gas" and host != null and host.get_child_count() > 0:
+		# v0.27.0（C1 批次 2）：气体收集——H₂ 试管 + 倒放集气瓶、CO₂ 向上排空气、水槽旁排水法集 H₂
+		var gp2: Node = host.get_child(0)
+		var gc2: LabCanvas = gp2.get("canvas")
+		if gc2 != null:
+			gc2.clear()
+			await get_tree().process_frame
+			gp2.call("_add_apparatus", "test_tube", Vector2(-350, -45), false)
+			gp2.call("_add_apparatus", "gas_jar", Vector2(-190, -90), false)
+			gp2.call("_add_apparatus", "gas_jar", Vector2(15, -90), false)
+			gp2.call("_add_apparatus", "water_trough", Vector2(230, 115), false)
+			gp2.call("_add_apparatus", "gas_jar", Vector2(265, -35), false)
+			await get_tree().process_frame
+			var gns2: Array = []
+			for n in gc2.get_nodes():
+				gns2.append(n)
+			if gns2.size() >= 5:
+				gp2.call("_apply_prop", gns2[0], "content", "h2so4_zn")
+				gp2.call("_apply_prop", gns2[1], "content", "gas:H₂")
+				gp2.call("_apply_prop", gns2[1], "gas_fill", 68.0)
+				gp2.call("_apply_prop", gns2[1], "inverted", true)
+				gp2.call("_apply_prop", gns2[2], "content", "gas:CO₂")
+				gp2.call("_apply_prop", gns2[2], "gas_fill", 58.0)
+				gp2.call("_apply_prop", gns2[3], "content", "water")
+				gp2.call("_apply_prop", gns2[4], "content", "gas:H₂")
+				gp2.call("_apply_prop", gns2[4], "gas_fill", 100.0)
+				gp2.call("_apply_prop", gns2[4], "inverted", true)
+			gp2.call("_ensure_running")
+			await get_tree().process_frame
+			gc2.call("_select", null)
+			gc2.fit_view()
+			await _frames(12)
+			gp2.set("_sandbox_tick", -60.0)
+			gp2.set("_sandbox_pair", {})
+			gc2.set_pour_hint({})
+			var gbar2: Control = gp2.get("_sandbox_bar")
+			if gbar2 != null:
+				gbar2.visible = false
+			await _frames(30)
+
 	if (shot == "lab_chem" or shot == "lab_chem_reagents" or shot == "lab_chem_records") and host != null and host.get_child_count() > 0:
 		var chem_page: Node = host.get_child(0)
 		var cc: LabCanvas = chem_page.get("canvas")

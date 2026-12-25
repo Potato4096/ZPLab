@@ -17,6 +17,9 @@ var note := ""
 var state_name := ""      # 单独盛装在容器中时的显示名（缺省用 name）
 var state_note := ""      # 单独盛装时的说明（缺省用 note）
 var gas_rate := 0.0       # 产气反应速率基准
+var ph := 7.0             # 该物质水溶液的大致 pH（强酸 ~1、强碱 ~13、中性 7；由性质参数直接给出）
+var solubility := 36.0    # 溶解度参数（g / 100 g 水，室温近似参考；默认 36 参考 NaCl）
+var solid_name := ""      # 析出 / 蒸干后晶体的名称（缺省由名称派生）
 
 
 func _init(cfg: Dictionary) -> void:
@@ -31,6 +34,9 @@ func _init(cfg: Dictionary) -> void:
 	state_name = str(cfg.get("state_name", ""))
 	state_note = str(cfg.get("state_note", ""))
 	gas_rate = float(cfg.get("gas_rate", 0.0))
+	ph = float(cfg.get("ph", 7.0))
+	solubility = float(cfg.get("solubility", 36.0))
+	solid_name = str(cfg.get("solid_name", ""))
 
 
 ## 化学类别：acid / base / salt / metal / water / indicator。

@@ -19,6 +19,7 @@ const ChemSalt = preload("res://modules/chemistry/chem_salt.gd")
 ##   加少量酸的碳酸氢盐中间体状态带 "_1" 后缀（如 hcl_na2co3_1），未反应混合为 "mix:<药品>+<药品>…"。
 
 const STATE_PREFIX := "mix:"
+const GAS_PREFIX := "gas:"
 const GAS_CO2 := "CO₂"
 const DEFAULT_PRECIP := Color("#2563EB")
 
@@ -267,6 +268,14 @@ static func state_info(state_id: String) -> Dictionary:
 	if sid == "":
 		return {"id": "", "name": "空容器", "color": Color("#E2E8F0"), "parts": [], "effect": "",
 			"note": "", "gas_rate": 0.0, "gas_name": GAS_CO2, "precip_color": DEFAULT_PRECIP}
+	# v0.27.0：集气瓶内气体状态（gas:<气体名>）直接由气体属性表（ChemRules.GAS_PROPS）给出名称 / 颜色
+	if sid.begins_with(GAS_PREFIX):
+		var gname := sid.trim_prefix(GAS_PREFIX)
+		var gp := ChemRules.gas_props(gname)
+		return {"id": sid, "name": str(gp.get("name", gname)), "color": gp.get("color", Color("#E2E8F0")),
+			"parts": [], "effect": "gas", "note": str(gp.get("note", "")), "gas_rate": 0.0,
+			"gas_name": gname, "precip_color": DEFAULT_PRECIP, "reacted": false, "kind": "gas",
+			"formula": str(gp.get("formula", gname))}
 	if _info_cache.has(sid):
 		return (_info_cache[sid] as Dictionary).duplicate(true)
 	var parsed := _parse_state(sid)
@@ -431,3 +440,177 @@ static func mix_states(current_state: String, incoming_state: String) -> Diction
 static func _mix_result(new_id: String) -> Dictionary:
 	var info := state_info(new_id)
 	return {"state": new_id, "changed": true, "note": str(info.get("note", "")), "effect": str(info.get("effect", ""))}
+
+
+# --------------------------------------------------------------------------
+# 通用物性过程（v0.27.0 C1 批次 2）：气体状态 / pH / 过滤分离 / 蒸发结晶 / 液态判定
+# 全部只依赖试剂对象自身的参数（形态、溶解性、pH、溶解度、密度、水溶性），不写死具体药品对。
+# --------------------------------------------------------------------------
+
+## 集气瓶内气体状态 id：gas:<气体名>（如 gas:CO₂）。
+static func gas_state(gas_name: String) -> String:
+	return GAS_PREFIX + gas_name
+
+
+## 状态包含的试剂 id 列表（无效或空返回 []）。
+static func state_parts(state_id: String) -> Array:
+	var parsed := _parse_state(state_id)
+	if not bool(parsed.get("valid", false)):
+		return []
+	return (parsed.get("parts", []) as Array).duplicate()
+
+
+## 由试剂 id 列表重新组合为规范状态 id（单个直接用 id；混合不反应为 mix:…；能反应为规范顺序 id）。
+static func compose_state(parts: Array) -> String:
+	if parts.is_empty():
+		return ""
+	if parts.size() == 1:
+		return str(parts[0])
+	var sorted: Array = parts.duplicate()
+	sorted.sort()
+	var probe := _derive(sorted, 0)
+	if bool(probe.get("reacted", false)):
+		return _canonical_id(sorted, 0)
+	return _mix_id(sorted)
+
+
+## 容器内是否有液态物质（过滤 / 试纸 / 倾倒判定用）。
+static func has_liquid(state_id: String) -> bool:
+	for p in state_parts(state_id):
+		var r := ChemLibrary.get_reagent(str(p))
+		if r != null and r.kind == "liquid":
+			return true
+	return false
+
+
+## 通用 pH 估算：由各溶质对象自身的「ph」属性按酸碱性规则组合，再考虑中和 / 过量：
+## - 弱酸根碳酸氢盐中间体（stage 1）显弱碱性约 8.0；
+## - 酸与碱恰好完全中和（kind == neutral）→ 7.0；
+## - 仍含酸（酸过量、金属 / 碳酸盐与酸）→ 酸对象的 ph（如强酸 1.0）；
+## - 仅含碱性物质（强碱 / 弱酸根可溶盐）→ 碱对象的最大 ph（如 NaOH 13.0、Na₂CO₃ 11.0）；
+## - 其余中性盐取自身 ph（如 CuSO₄ 4.5）。
+static func state_ph(state_id: String) -> float:
+	var sid := state_id.strip_edges()
+	if sid == "" or sid.begins_with(GAS_PREFIX):
+		return 7.0
+	var parsed := _parse_state(sid)
+	if not bool(parsed.get("valid", false)):
+		return 7.0
+	if int(parsed.get("stage", 0)) == 1:
+		return 8.0
+	var core := core_of(parsed.get("parts", []) as Array)
+	if core.is_empty():
+		return 7.0
+	var has_acid := false
+	var has_base := false
+	var acid_ph := 14.0
+	var base_ph := 0.0
+	var neutral_ph := 7.0
+	var neutral_set := false
+	for cid in core:
+		var r := ChemLibrary.get_reagent(str(cid))
+		if r == null:
+			continue
+		var n := r.nature()
+		if n == "acid":
+			has_acid = true
+			acid_ph = minf(acid_ph, r.ph)
+		elif n == "base":
+			has_base = true
+			base_ph = maxf(base_ph, r.ph)
+		elif not neutral_set:
+			neutral_ph = r.ph
+			neutral_set = true
+	# 中和 / 沉淀 / 置换反应后的产物为盐溶液（如 NaCl、Na₂SO₄），按中性处理
+	var kind := str(state_info(sid).get("kind", ""))
+	if kind == "neutral" or kind == "precipitate" or kind == "copper":
+		return 7.0
+	if has_acid and has_base and kind == "indicator":
+		# 中和后溶液中的指示剂显色（如酚酞褪色 / 石蕊仍显中性色）
+		return 7.0
+	if has_acid:
+		return acid_ph
+	if has_base:
+		return base_ph
+	return neutral_ph
+
+
+## pH 试纸 / 读数文案：酸性 / 中性 / 碱性。
+static func ph_kind(ph: float) -> String:
+	if ph < 6.8:
+		return "酸性"
+	if ph > 7.2:
+		return "碱性"
+	return "中性"
+
+
+## 过滤分离（通用溶解性规则）：按每种物质自身的形态与溶解性，把不溶固体截留在滤纸上，
+## 可溶物 / 液体作为滤液穿透。返回：
+## {"ok","retained": [id…], "filtrate": [id…], "retained_state", "filtrate_state", "has_solid", "has_liquid"}
+static func filter_split(state_id: String) -> Dictionary:
+	var out := {"ok": false, "retained": [], "filtrate": [], "retained_state": "", "filtrate_state": "",
+		"has_solid": false, "has_liquid": false}
+	var parts := state_parts(state_id)
+	if parts.is_empty():
+		return out
+	var retained: Array = []
+	var filtrate: Array = []
+	for p in parts:
+		var r := ChemLibrary.get_reagent(str(p))
+		if r == null:
+			continue
+		var insoluble_solid := r.kind == "solid" and not r.is_soluble()
+		if insoluble_solid:
+			retained.append(str(p))
+		else:
+			filtrate.append(str(p))
+	out["ok"] = true
+	out["retained"] = retained
+	out["filtrate"] = filtrate
+	out["has_solid"] = not retained.is_empty()
+	out["has_liquid"] = not filtrate.is_empty()
+	out["retained_state"] = compose_state(retained)
+	out["filtrate_state"] = compose_state(filtrate)
+	return out
+
+
+## 蒸发结晶信息（通用溶解度规则）：以水为溶剂，其余非指示剂溶质按自身 solubility（g/100 g 水）参数
+## 估算「开始析出晶体的蒸发百分比」：onset = (1 − s / (s + 10)) × 100%（溶解度越大越晚析出）。
+## 返回 {"ok","has_water","has_solute","dry_state","crystal_onset","crystal_color","crystal_name","solution_color"}
+static func evap_info(state_id: String) -> Dictionary:
+	var out := {"ok": false, "has_water": false, "has_solute": false, "dry_state": "",
+		"crystal_onset": 100.0, "crystal_color": Color("#F8FAFC"), "crystal_name": "晶体",
+		"solution_color": Color("#E2E8F0")}
+	var parts := state_parts(state_id)
+	if parts.is_empty():
+		return out
+	out["ok"] = true
+	var has_water := false
+	var dry: Array = []
+	var first := true
+	var min_sol := 36.0
+	var has_soluble := false
+	for p in parts:
+		var r := ChemLibrary.get_reagent(str(p))
+		if r == null:
+			continue
+		if r.is_water():
+			has_water = true
+			continue
+		if r.is_indicator():
+			continue
+		dry.append(str(p))
+		if first:
+			first = false
+			out["crystal_color"] = r.color
+			out["solution_color"] = r.color
+			out["crystal_name"] = r.solid_name if r.solid_name != "" else (r.name + "晶体")
+		if r.is_soluble():
+			has_soluble = true
+			min_sol = minf(min_sol, r.solubility)
+	out["has_water"] = has_water
+	out["has_solute"] = not dry.is_empty()
+	out["dry_state"] = compose_state(dry)
+	if has_soluble:
+		out["crystal_onset"] = clampf((1.0 - min_sol / (min_sol + 10.0)) * 100.0, 8.0, 88.0)
+	return out

@@ -22,3 +22,8 @@ func chem_type() -> String:
 
 func cation() -> ChemIon:
 	return ChemIon.cation(metal_key)
+
+
+## 金属单质不溶于水（过滤时被滤纸截留）。
+func is_soluble() -> bool:
+	return false

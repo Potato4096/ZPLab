@@ -1,6 +1,7 @@
 class_name ChemistrySolver
 extends LabSolver
 const ReactionEngine = preload("res://modules/chemistry/reaction_engine.gd")
+const ChemRules = preload("res://modules/chemistry/chem_rules.gd")
 ## 化学模拟求解器：根据容器 content 状态生成现象叠加层（颜色 / 气泡 / 沉淀 / 析出铜），
 ## 处理酒精灯加热、温度变化与 CO₂ 体积采集，并把温度 / 气体数据写入记录。
 
@@ -11,6 +12,11 @@ const HEAT_RATE := 6.0
 const COOL_RATE := 0.8
 const HEAT_SPEEDUP := 1.8
 const MAX_SERIES := 120
+const EVAP_RATE := 26.0           # v0.27.0 蒸发皿对准外焰加热时水分蒸发速率（%/s；偏离火焰 ×0.55）
+const FILTER_DRAIN_DELAY := 0.45  # 漏斗中滤液下滴到下方承接容器的延时（s）
+const GAS_RANGE := 210.0          # 产气容器与集气瓶的收集距离（px）
+const GAS_TROUGH_RANGE := 170.0   # 集气瓶与盛水水槽（排水法装置）的距离（px）
+const GAS_FILL_GAIN := 8.5        # 集气瓶集气速率 = 产气 gas_rate × 该系数（%/s）
 const TIT_NAOH_VOL := 20.0      # 烧杯中待测 NaOH 溶液体积（mL）
 const TIT_NAOH_MMOL := 2.0      # 20.0 mL × 0.10 mol/L
 const TIT_CONC := 0.10          # 稀盐酸浓度（mol/L）
@@ -36,6 +42,10 @@ var _saw_acidic := false
 var _saw_low_acid := false          # 可溶碳酸盐 + 少量酸：碳酸氢盐中间体（无明显现象）
 var _saw_excess_co2 := false        # 碳酸氢盐中间体继续加酸至过量：放出 CO₂
 var _saw_reverse_drop := false      # 把碳酸钠溶液滴入稀盐酸：立即产生气泡
+var _filter_t: Dictionary = {}      # 漏斗滤液下滴计时（节点 id → s）
+var _filtered_done := false         # 本次会话发生过过滤（滤液穿过滤纸进入承接容器）
+var _evap_done := false             # 本次会话蒸发皿蒸干并析出晶体
+var _jar_method: Dictionary = {}    # 集气瓶当前收集方法缓存（节点 id → 方法字典）
 
 
 func _on_reset() -> void:
@@ -59,6 +69,10 @@ func _on_reset() -> void:
 	_saw_low_acid = false
 	_saw_excess_co2 = false
 	_saw_reverse_drop = false
+	_filter_t.clear()
+	_filtered_done = false
+	_evap_done = false
+	_jar_method.clear()
 	for n in nodes:
 		if n is ApparatusNode:
 			_init_node(n as ApparatusNode)
@@ -339,6 +353,8 @@ func _step(dt: float) -> void:
 		var node := n as ApparatusNode
 		if not _is_container(node):
 			continue
+		if node.props.has("gas_fill"):
+			continue
 		var key := node.get_instance_id()
 		var state := str(node.get_prop("content", ""))
 		if state != "":
@@ -365,6 +381,9 @@ func _step(dt: float) -> void:
 			if heated:
 				rate *= HEAT_SPEEDUP
 			_gas[key] = float(_gas.get(key, 0.0)) + rate * dt
+	_evaporate_step(dt)
+	_filter_step(dt)
+	_collect_gas_step(dt)
 
 
 func _sample() -> void:
@@ -379,6 +398,21 @@ func _sample() -> void:
 			continue
 		var node := n as ApparatusNode
 		if not _is_container(node):
+			continue
+		# v0.27.0：集气瓶记录收集进度；蒸发皿记录已蒸发水分
+		if node.props.has("gas_fill"):
+			var gst := str(node.get_prop("content", ""))
+			if gst.begins_with(ReactionEngine.GAS_PREFIX):
+				var gname := gst.trim_prefix(ReactionEngine.GAS_PREFIX)
+				var gp := ChemRules.gas_props(gname)
+				_push("收集 %s" % str(gp.get("formula", gname)), float(node.get_prop("gas_fill", 0.0)), "%")
+			continue
+		var state0 := str(node.get_prop("content", ""))
+		if state0 == "":
+			continue
+		if node.props.has("evaporated"):
+			_push("%s蒸发水分" % node.title, float(node.get_prop("evaporated", 0.0)), "%")
+		elif node.def.has("filter"):
 			continue
 		var state := str(node.get_prop("content", ""))
 		if state == "":
@@ -450,12 +484,19 @@ func overlay_for(node: Variant) -> Dictionary:
 		var bottle_state := str(n.get_prop("content", str(n.def.get("bottle_of", ""))))
 		return {"readout": str(ReactionEngine.state_info(bottle_state).get("name", bottle_state))}
 	if n.def.has("tool_kind"):
-		# v0.22.0 自由沙盘道具：胶头滴管在头顶胶囊显示已吸取的液体
-		if str(n.def.get("tool_kind", "")) == "dropper":
+		# v0.22.0 自由沙盘道具：胶头滴管在头顶胶囊显示已吸取的液体；v0.27.0 新增 pH 试纸
+		var tk := str(n.def.get("tool_kind", ""))
+		if tk == "dropper":
 			var held := str(n.get_prop("state", ""))
 			if held.strip_edges() == "":
 				return {"readout": "空滴管"}
 			return {"readout": "已吸取 %s" % str(ReactionEngine.state_info(held).get("name", held))}
+		if tk == "ph_paper":
+			if not bool(n.get_prop("dipped", false)):
+				return {"readout": "pH 试纸（未蘸取）"}
+			var phv := float(n.get_prop("ph", 7.0))
+			return {"readout": "pH 试纸：pH %.1f · %s" % [phv, ReactionEngine.ph_kind(phv)],
+				"swatch": {"color": _ph_color(phv)}}
 		return {}
 	if n.def_id == "alcohol_lamp":
 		if _lamp_lit(n):
@@ -482,6 +523,12 @@ func overlay_for(node: Variant) -> Dictionary:
 		return {}
 	if not _is_container(n):
 		return {}
+	if n.props.has("evaporated"):
+		var ev_ov := _evap_overlay(n)
+		if not ev_ov.is_empty():
+			return ev_ov
+	if n.props.has("gas_fill"):
+		return _gas_jar_overlay(n)
 	var state := str(n.get_prop("content", ""))
 	if state == "":
 		if n.def_id == "measuring_cylinder":
@@ -512,4 +559,320 @@ func overlay_for(node: Variant) -> Dictionary:
 	# v0.26.0（C1）：量筒精确读数显示在读数胶囊（药品名 · 读数 mL）
 	if n.def_id == "measuring_cylinder":
 		out["readout"] = "%s · %.1f mL" % [str(info.get("name", "")), float(n.get_prop("reading", 0.0))]
+	# v0.27.0（C1 批次 2）：漏斗过滤状态与承接容器提示
+	if bool(n.def.get("filter", false)):
+		var fs := ReactionEngine.filter_split(state)
+		if bool(fs.get("has_liquid", false)):
+			if _find_receiver(n) == null:
+				out["readout"] = "%s · 待过滤" % str(info.get("name", ""))
+				out["warning"] = "漏斗下方未放置承接容器"
+			else:
+				out["readout"] = "过滤中 · 滤液下滴"
+		else:
+			out["readout"] = "滤纸上：%s" % str(info.get("name", ""))
+	return out
+
+
+# --------------------------------------------------------------------------
+# v0.27.0（C1 批次 2）：蒸发结晶 / 过滤 / 气体收集 / pH 试纸 的通用物性过程
+# 只读节点位置与物质对象属性（溶解度 / 溶解性 / 密度 / 水溶性 / pH），不写死具体药品对。
+# --------------------------------------------------------------------------
+const _PH_STOPS := [
+	[1.0, Color("#DC2626")], [3.0, Color("#F97316")], [5.0, Color("#FACC15")],
+	[7.0, Color("#22C55E")], [9.0, Color("#06B6D4")], [11.0, Color("#2563EB")],
+	[14.0, Color("#7C3AED")],
+]
+
+
+## pH 试纸颜色带：pH 1（红）→ 4（橙）→ 5（黄）→ 7（绿）→ 9（青）→ 11（蓝）→ 14（紫）。
+func _ph_color(ph: float) -> Color:
+	var v := clampf(ph, 1.0, 14.0)
+	for i in range(_PH_STOPS.size() - 1):
+		var a: Array = _PH_STOPS[i]
+		var b: Array = _PH_STOPS[i + 1]
+		if v <= float(b[0]):
+			var t := (v - float(a[0])) / maxf(float(b[0]) - float(a[0]), 0.001)
+			return (a[1] as Color).lerp(b[1] as Color, clampf(t, 0.0, 1.0))
+	return _PH_STOPS[_PH_STOPS.size() - 1][1]
+
+
+## 漏斗下方 / 旁边的承接容器：水平偏差 ≤ 100 px，且容器口部位于漏斗下端下方合理范围。
+func _find_receiver(funnel: ApparatusNode) -> ApparatusNode:
+	var best: ApparatusNode = null
+	var best_d := INF
+	var fb := funnel.position.y + funnel.size.y * 0.5 * funnel.scale.y
+	for n in nodes:
+		if not (n is ApparatusNode):
+			continue
+		var c := n as ApparatusNode
+		if c == funnel or not c.props.has("content") or c.props.has("gas_fill") or c.props.has("evaporated"):
+			continue
+		if c.def.has("tool_kind") or bool(c.def.get("filter", false)):
+			continue
+		if c.position.y <= funnel.position.y:
+			continue
+		var dx := absf(c.position.x - funnel.position.x)
+		if dx > 100.0:
+			continue
+		var ctop := c.position.y - c.size.y * 0.5 * c.scale.y
+		var dy := ctop - fb
+		if dy < -70.0 or dy > 130.0:
+			continue
+		var d := absf(dx) + absf(dy) * 0.5
+		if d < best_d:
+			best_d = d
+			best = c
+	return best
+
+
+## 蒸发：蒸发皿（props.has("evaporated")）内有水且受热 → 水分按速率减少；蒸干后 content 变为干态溶质（晶体）。
+func _evaporate_step(dt: float) -> void:
+	for n in nodes:
+		if not (n is ApparatusNode):
+			continue
+		var dish := n as ApparatusNode
+		if not dish.props.has("evaporated"):
+			continue
+		var st := str(dish.get_prop("content", ""))
+		if st.strip_edges() == "":
+			continue
+		var ev := float(dish.get_prop("evaporated", 0.0))
+		var einfo := ReactionEngine.evap_info(st)
+		if not bool(einfo.get("has_water", false)):
+			continue
+		if ev >= 99.5:
+			# 蒸干后又加入含水溶液（如向晶体中加水）：重新开始蒸发
+			dish.set_prop("evaporated", 0.0)
+			ev = 0.0
+		if not _is_heated(dish):
+			continue
+		var factor := 1.0 if _is_flame_aligned(dish) else 0.55
+		var new_ev := minf(100.0, ev + EVAP_RATE * factor * dt)
+		if new_ev >= 99.5:
+			dish.set_prop("evaporated", 100.0)
+			dish.set_prop("content", str(einfo.get("dry_state", "")))
+			var dst := str(dish.get_prop("content", ""))
+			if dst != "":
+				_seen_states[dst] = true
+			_evap_done = true
+		else:
+			dish.set_prop("evaporated", new_ev)
+
+
+## 过滤：漏斗（def.filter）内是固液混合物且下方有承接容器 → 延时后滤液穿过滤纸进入承接容器、固体截留。
+func _filter_step(dt: float) -> void:
+	for n in nodes:
+		if not (n is ApparatusNode):
+			continue
+		var f := n as ApparatusNode
+		if not bool(f.def.get("filter", false)) or not f.props.has("content"):
+			continue
+		var key := f.get_instance_id()
+		var st := str(f.get_prop("content", ""))
+		if st.strip_edges() == "":
+			_filter_t.erase(key)
+			continue
+		var split := ReactionEngine.filter_split(st)
+		if not bool(split.get("ok", false)) or not bool(split.get("has_liquid", false)):
+			_filter_t.erase(key)
+			continue
+		var recv := _find_receiver(f)
+		if recv == null:
+			_filter_t[key] = 0.0
+			continue
+		var t := float(_filter_t.get(key, 0.0)) + dt
+		if t < FILTER_DRAIN_DELAY:
+			_filter_t[key] = t
+			continue
+		_filter_t[key] = 0.0
+		var filtrate_state := str(split.get("filtrate_state", ""))
+		var r_old := str(recv.get_prop("content", ""))
+		var res := ReactionEngine.mix_states(r_old, filtrate_state)
+		if bool(res.get("changed", false)):
+			recv.set_prop("content", str(res.get("state", r_old)))
+			_seen_states[str(recv.get_prop("content", ""))] = true
+		f.set_prop("content", str(split.get("retained_state", "")))
+		_filtered_done = true
+
+
+## 集气瓶收集方案：附近有盛水水槽 → 排水法；否则按集气瓶正放 / 倒放与气体密度、水溶性判定。
+func _jar_plan(jar: ApparatusNode, gname: String) -> Dictionary:
+	var near_water := false
+	for w in nodes:
+		if not (w is ApparatusNode):
+			continue
+		var tn := w as ApparatusNode
+		if tn == jar or not tn.props.has("content"):
+			continue
+		if str(tn.def.get("vessel", "")) != "water_trough":
+			continue
+		if tn.position.distance_to(jar.position) > GAS_TROUGH_RANGE:
+			continue
+		if ReactionEngine.state_parts(str(tn.get_prop("content", ""))).has("water"):
+			near_water = true
+	return ChemRules.collect_method(gname, bool(jar.get_prop("inverted", false)), near_water)
+
+
+## 气体收集：产气容器（state_info.gas_rate > 0）GAS_RANGE 内的集气瓶按方案累积集气进度。
+func _collect_gas_step(dt: float) -> void:
+	for n in nodes:
+		if not (n is ApparatusNode):
+			continue
+		var src := n as ApparatusNode
+		if not _is_container(src) or src.props.has("gas_fill") or src.props.has("evaporated"):
+			continue
+		var st := str(src.get_prop("content", ""))
+		if st.strip_edges() == "":
+			continue
+		var info := ReactionEngine.state_info(st)
+		var rate := float(info.get("gas_rate", 0.0))
+		if rate <= 0.0:
+			continue
+		var gname := str(info.get("gas_name", ReactionEngine.GAS_CO2))
+		var boost := HEAT_SPEEDUP if _is_heated(src) else 1.0
+		for m in nodes:
+			if not (m is ApparatusNode):
+				continue
+			var jar := m as ApparatusNode
+			if not jar.props.has("gas_fill") or jar == src:
+				continue
+			if jar.position.distance_to(src.position) > GAS_RANGE:
+				continue
+			var plan := _jar_plan(jar, gname)
+			_jar_method[jar.get_instance_id()] = plan
+			if not bool(plan.get("ok", false)):
+				continue
+			var jst := str(jar.get_prop("content", ""))
+			if jst.begins_with(ReactionEngine.GAS_PREFIX) and jst != ReactionEngine.gas_state(gname):
+				continue
+			var fill := float(jar.get_prop("gas_fill", 0.0))
+			if fill >= 100.0:
+				continue
+			var nf := minf(100.0, fill + rate * GAS_FILL_GAIN * boost * dt)
+			if nf > fill + 0.0001:
+				jar.set_prop("gas_fill", nf)
+				if not jst.begins_with(ReactionEngine.GAS_PREFIX):
+					jar.set_prop("content", ReactionEngine.gas_state(gname))
+
+
+## 空集气瓶附近最近的产气容器及其收集方案（用于提示「应倒放 / 不宜排水法」等）。
+func _nearest_gas_plan(jar: ApparatusNode) -> Dictionary:
+	var best_src: ApparatusNode = null
+	var best_d := GAS_RANGE
+	var best_gas := ""
+	for n in nodes:
+		if not (n is ApparatusNode):
+			continue
+		var src := n as ApparatusNode
+		if src == jar or not _is_container(src) or src.props.has("gas_fill") or src.props.has("evaporated"):
+			continue
+		var st := str(src.get_prop("content", ""))
+		if st.strip_edges() == "":
+			continue
+		var info := ReactionEngine.state_info(st)
+		if float(info.get("gas_rate", 0.0)) <= 0.0:
+			continue
+		var d := src.position.distance_to(jar.position)
+		if d <= best_d:
+			best_d = d
+			best_src = src
+			best_gas = str(info.get("gas_name", ReactionEngine.GAS_CO2))
+	if best_src == null:
+		return {}
+	return {"gas": best_gas, "plan": _jar_plan(jar, best_gas)}
+
+
+func _evap_overlay(n: ApparatusNode) -> Dictionary:
+	var st := str(n.get_prop("content", ""))
+	if st.strip_edges() == "":
+		return {}
+	var ev := float(n.get_prop("evaporated", 0.0))
+	var einfo := ReactionEngine.evap_info(st)
+	if not bool(einfo.get("ok", false)):
+		return {}
+	var has_water := bool(einfo.get("has_water", false))
+	if ev >= 99.5 and not has_water:
+		var ccol: Color = einfo.get("crystal_color", Color("#F8FAFC"))
+		return {"readout": "%s · 已蒸干" % str(einfo.get("crystal_name", "晶体")),
+			"chem": {"effect": "crystals", "color": ccol, "crystal_color": ccol, "crystals": 1.0}}
+	if not has_water:
+		return {}
+	if ev >= 99.5:
+		ev = 0.0
+	var onset := float(einfo.get("crystal_onset", 100.0))
+	var amt := 0.0
+	if ev > onset:
+		amt = clampf((ev - onset) / maxf(100.0 - onset, 1.0), 0.0, 1.0)
+	var fill := maxf(0.03, 0.52 * (1.0 - ev / 100.0))
+	var ccol2: Color = einfo.get("crystal_color", Color("#F8FAFC"))
+	var chem := {"effect": "", "color": einfo.get("solution_color", Color("#E2E8F0")), "fill": fill,
+		"crystals": amt, "crystal_color": ccol2}
+	var readout := "%s · 已蒸发 %d%%" % [str(ReactionEngine.state_info(st).get("name", "")), int(round(ev))]
+	if amt > 0.02:
+		readout += " · 析出晶体"
+	return {"readout": readout, "chem": chem}
+
+
+func _gas_jar_overlay(n: ApparatusNode) -> Dictionary:
+	var st := str(n.get_prop("content", ""))
+	if st.begins_with(ReactionEngine.GAS_PREFIX):
+		var g := st.trim_prefix(ReactionEngine.GAS_PREFIX)
+		var fill := clampf(float(n.get_prop("gas_fill", 0.0)), 0.0, 100.0)
+		var plan := _jar_plan(n, g)
+		var gp := ChemRules.gas_props(g)
+		var gname := str(gp.get("name", g))
+		var method := str(plan.get("method", ""))
+		var readout := ""
+		if fill >= 99.5:
+			readout = "%s · 已集满（%s）" % [gname, method]
+		else:
+			readout = "%s · %d%%（%s）" % [gname, int(round(fill)), method]
+		var out := {"readout": readout}
+		if not bool(plan.get("ok", true)):
+			out["warning"] = str(plan.get("note", ""))
+		return out
+	var near := _nearest_gas_plan(n)
+	if not near.is_empty():
+		var g2 := str(near.get("gas", ""))
+		var plan2: Dictionary = near.get("plan", {})
+		if bool(plan2.get("ok", false)):
+			return {"readout": "集气准备：%s（%s）" % [str(ChemRules.gas_props(g2).get("name", g2)), str(plan2.get("method", ""))]}
+		return {"readout": "集气瓶（空）", "warning": str(plan2.get("note", ""))}
+	return {}
+
+
+## 过程摘要（供模块步骤判定 / 冒烟）：汇总过滤、蒸发结晶、集气、pH 试纸读数（不依赖求解器是否运行）。
+func process_summary() -> Dictionary:
+	var out := {"filtered": _filtered_done, "crystals": _evap_done, "gas": {}, "gas_method": {},
+		"ph": -1.0, "evaporated": 0.0, "ph_kind": "", "gas_any": false}
+	for n in nodes:
+		if not (n is ApparatusNode):
+			continue
+		var node := n as ApparatusNode
+		if bool(node.def.get("filter", false)):
+			var st := str(node.get_prop("content", ""))
+			if st != "":
+				var sp := ReactionEngine.filter_split(st)
+				if bool(sp.get("has_solid", false)) and not bool(sp.get("has_liquid", true)):
+					out["filtered"] = true
+		if node.props.has("evaporated"):
+			var ev := float(node.get_prop("evaporated", 0.0))
+			out["evaporated"] = maxf(float(out.get("evaporated", 0.0)), ev)
+			if ev >= 99.5:
+				var st2 := str(node.get_prop("content", ""))
+				if st2 != "" and not bool(ReactionEngine.evap_info(st2).get("has_water", false)):
+					out["crystals"] = true
+		if node.props.has("gas_fill"):
+			var gst := str(node.get_prop("content", ""))
+			if gst.begins_with(ReactionEngine.GAS_PREFIX):
+				var g := gst.trim_prefix(ReactionEngine.GAS_PREFIX)
+				var fill := float(node.get_prop("gas_fill", 0.0))
+				var gd: Dictionary = out["gas"]
+				gd[g] = maxf(float(gd.get(g, 0.0)), fill)
+				out["gas_method"][g] = str(_jar_plan(node, g).get("method", ""))
+				if fill > 0.0:
+					out["gas_any"] = true
+		if node.def.has("tool_kind") and str(node.def.get("tool_kind", "")) == "ph_paper" and bool(node.get_prop("dipped", false)):
+			out["ph"] = float(node.get_prop("ph", 7.0))
+			out["ph_kind"] = ReactionEngine.ph_kind(out["ph"])
 	return out
