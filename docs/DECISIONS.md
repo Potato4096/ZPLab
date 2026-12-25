@@ -727,3 +727,10 @@
   - **热学接入 `SandboxRules.heat_alignment`**：`ThermalSolver` 新增 `LAMP_ALIGN_BONUS = 1.2` 与 `_lamp_aligned(lamp, container)`。**不改变**旁置 / 未对准的基线功率（仍 `LAMP_POWER = 1800 W`，既有热学实验 `layout` 里酒精灯摆在烧杯旁 `dx ≈ 140 px`、`aligned == false`，全部温度曲线、步骤判定与演示时序保持不变）；仅当容器底部竖直对准外焰（`aligned`：水平偏移 ≤ 64 px 且底部到外焰中点 ≤ 36 px，例如拖到点燃酒精灯上松手吸附后）时功率 ×1.2 → 2160 W。酒精灯叠加层在加热中且最近容器 aligned 时读数「外焰加热中」，否则沿用「加热中 / 已点燃」。
   - **不加反向惩罚**：远离或偏斜仍按原距离模型（240 px 内最近容器 1800 W）保持兼容；未对准不降功率，避免既有实验预期与截图大面积变化。
 - **影响与验证**：不改器材数 / 实验数 / 药品数 / 存档格式；`alcohol_lamp.desc` 文案补充吸附与外焰说明。`smoke_thermal` 新增 `_test_alignment()` 8 项（热学烧杯 `is_heatable`、旁置 1800 W +「加热中」、`nearest_lit_lamp` 吸附识别、吸附后 `aligned` 强度 1.0、2160 W、「外焰加热中」、同样 2 s 对准 45.6 ℃ 高于旁置 42.1 ℃、拖远功率 0 +「已点燃」），总计 96 项 `THERM ok` 全部通过（原 88 项 + 8）；`smoke_chem` 551 项、`smoke_core`、`smoke_ui` 回归全部 OK；`python tools/check_text.py OK`；`python tools/sync_pack_presets.py` 无 diff；新增截图 `lab_thermal_flame`（共 65 场景）目检通过；`AppState.APP_VERSION = "0.33.0"`。
+
+
+## D-087 阶段 D 文案修正：氧化性酸提示语去除重复「稀 / 浓」（v0.33.1）
+
+- **背景**：收尾前对 35 种药品做全量两两混合巡检（35×35 = 1225 组 `mix_states` 均无空状态 / 空 info / 脚本错误）时发现：氧化性酸与金属反应的说明写成 `%s与浓%s…` / `%s与稀%s…`，而 `ChemLibrary` 中酸性药品名本身已是「稀硝酸」「浓硝酸」，导致界面提示出现「铜片与稀稀硝酸反应」「铜片与浓浓硝酸反应」，属于用户可见的文案错误。
+- **决定**：仅改 `ChemRules.oxidizing_acid_and_metal()` 的 `note` 模板为 `%s与%s反应…`，把浓度表述完全交给酸对象自身的 `name`；不按药品 id 判断浓度，不修改 `oxidizing` 属性语义、反应产物、气体种类与方程式。反应名 `%s与%s（冒气泡 · %s）` 原已正确，不改。
+- **影响与验证**：不改器材 / 实验 / 药品数量与存档格式。`smoke_chem` 在既有铜 + 稀硝酸断言上补「说明含『铜片与稀硝酸反应』且不含『稀稀』」，并新增铜 + 浓硝酸「含『铜片与浓硝酸反应』且不含『浓浓』」1 项，共 552 项 `CHEM ok`；`python tools/check_text.py OK`；`AppState.APP_VERSION = "0.33.1"`。

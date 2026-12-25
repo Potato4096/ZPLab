@@ -14,8 +14,9 @@ ZPLab 是一个基于 **Godot 4.8** 的大型虚拟实验教学平台，对标 N
 - 在线地址：**https://potato4096.github.io/ZPLab/**
 - 自动发布：推送到 `main` 分支（或在 Actions 页手动触发 `Deploy Web to GitHub Pages`）后，GitHub Actions 自动在 Ubuntu 无头环境导出 Godot Web 版并发布到独立的 `gh-pages` 分支；仓库 Settings → Pages 的 Source 设为 `gh-pages` 分支 `/ (root)`。构建脚本见 `.github/workflows/deploy-pages.yml`。
 
-## 当前进度（v0.33.0 · 6 板块 42 个实验 · 化学 28 件器材（含 7 件道具）/ 35 种药品 / 14 个实验 / 电路 14 件器材；实时运算 + 自由沙盘 + 多 PCK 按需加载 + PWA 缓存）
+## 当前进度（v0.33.1 · 6 板块 42 个实验 · 化学 28 件器材（含 7 件道具）/ 35 种药品 / 14 个实验 / 电路 14 件器材；实时运算 + 自由沙盘 + 多 PCK 按需加载 + PWA 缓存）
 
+- **阶段 D 小修 · 氧化性酸说明文案去重（v0.33.1，D-087）**：`ChemRules.oxidizing_acid_and_metal()` 的提示语不再硬写「浓 / 稀」前缀（药品名 `稀硝酸 / 浓硝酸` 已自带浓度），修复「与稀稀硝酸」「与浓浓硝酸」重复字样；`smoke_chem` 552 项 OK（+1 断言）。
 - **阶段 D 小修 · 热学 / 化学统一酒精灯外焰空间关系（v0.33.0，D-086）**：`SandboxRules.is_heatable()` 放宽为「带 `content` 属性或器材定义声明 `vessel` 几何」（仍受 `heatable:false` / `can_pour` 等能力字段约束），热学烧杯 / 试管（无化学 `content`）现在也能拖到点燃的酒精灯上吸附就位；`ThermalSolver` 接入与化学共用的 `SandboxRules.heat_alignment`：容器底部竖直对准外焰时加热功率 ×1.2（1800 → 2160 W）、酒精灯叠加层显示「外焰加热中」，旁置未对准仍按 1800 W「加热中」、拖远立即失去直接加热；`smoke_thermal` 88 → 96 项 OK；新增截图 `lab_thermal_flame`（共 65 场景）。
 - **药匙与镊子实体道具（v0.32.0，D-084）**：化学器材 26 → 28 件（道具 5 → 7 件）——新增 **药匙** `scoop`、**镊子** `tweezers`（`tool_kind` + `state` 匙中固体 / `used` 已取用）。两步交互：先拖到固体试剂瓶上取一份（**分工由试剂对象属性推导**：药匙取 `kind == "solid"` 且非金属的粉末 / 颗粒，镊子取 `role == "金属"` 的块状金属；不匹配时提示改用另一件道具或胶头滴管），再拖到烧杯 / 试管 / 蒸发皿上松手即按 `ReactionEngine.mix()` 通用规则加入并清空匙中固体（一条撤销可回退两步）；自由沙盘预置两件道具并计入开放式任务「道具操控」。自绘 SVG 2 张（器材插画 61）；`smoke_chem` 551 项 OK；新增截图 `lab_chem_solid_tools`（共 60 张）。
 - **阶段 C1 批次 3 · 化学辅助小件（v0.31.0，D-083）**：化学器材 23 → 26 件——新增 **点滴板**（`spot_plate`，白瓷 6 孔比色板，用胶头滴管吸取药液后拖到板上：新药品滴入下一个空孔、指示剂滴入最近一次样品孔并立即按通用规则显色，孔色取自 `ReactionEngine.state_info().color`，6 孔编码 `spot::s1|…|s6` 存储在 `wells` 属性，属性面板 / 报告可读「N 孔已滴加」）、**表面皿**（`watch_glass`，`bowl` 浅弧几何，可倾倒 / 接收 / 外焰加热）、**试管架**（`test_tube_rack`，摆放辅助件）；`ChemLayer` 新增 `spot_plate` 孔穴色滴运行时绘制，`ChemistrySolver._spot_overlay()` 输出读数胶囊与 6 孔位置 / 颜色；`smoke_chem` 531 项 OK；新增截图 `lab_chem_c1_aux`（共 59 张）。

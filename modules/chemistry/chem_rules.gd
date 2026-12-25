@@ -227,9 +227,9 @@ static func oxidizing_acid_and_metal(metal: ChemReagent, acid: ChemReagent) -> C
 	rxn.gas_rate = 3.0
 	rxn.gas_name = gas
 	if is_conc:
-		rxn.note = "%s与浓%s反应不放出 H₂，生成红棕色有刺激性气味的 %s 气体：%s" % [metal.name, acid.name, gas, eq]
+		rxn.note = "%s与%s反应不放出 H₂，生成红棕色有刺激性气味的 %s 气体：%s" % [metal.name, acid.name, gas, eq]
 	else:
-		rxn.note = "%s与稀%s反应不放出 H₂，生成无色 %s 气体（遇空气变红棕色）：%s" % [metal.name, acid.name, gas, eq]
+		rxn.note = "%s与%s反应不放出 H₂，生成无色 %s 气体（遇空气变红棕色）：%s" % [metal.name, acid.name, gas, eq]
 	rxn.kind = "bubbles"
 	rxn.reacted = true
 	rxn.equation = eq

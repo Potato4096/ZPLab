@@ -297,12 +297,15 @@ func _test_ions_c2() -> void:
 	var m5: Dictionary = ReactionEngine.mix("cu", "hno3")
 	_check(str(m5.state) == "cu_hno3" and str(m5.effect) == "bubbles"
 		and str(ReactionEngine.state_info(str(m5.state)).get("gas_name", "")) == "NO"
-		and str(m5.note).contains("3Cu + 8HNO₃ → 3Cu(NO₃)₂ + 2NO↑ + 4H₂O") and str(m5.note).contains("不放出 H₂"),
+		and str(m5.note).contains("3Cu + 8HNO₃ → 3Cu(NO₃)₂ + 2NO↑ + 4H₂O") and str(m5.note).contains("不放出 H₂")
+		and str(m5.note).contains("铜片与稀硝酸反应") and not str(m5.note).contains("稀稀"),
 		"铜片 + 稀硝酸 → 不放 H₂，生成 NO：3Cu + 8HNO₃ → 3Cu(NO₃)₂ + 2NO↑ + 4H₂O")
 	var m6: Dictionary = ReactionEngine.mix("cu", "hno3conc")
 	_check(str(m6.state) == "cu_hno3conc" and str(ReactionEngine.state_info(str(m6.state)).get("gas_name", "")) == "NO₂"
 		and str(m6.note).contains("Cu + 4HNO₃ → Cu(NO₃)₂ + 2NO₂↑ + 2H₂O"),
 		"铜片 + 浓硝酸 → 生成红棕色 NO₂：Cu + 4HNO₃ → Cu(NO₃)₂ + 2NO₂↑ + 2H₂O")
+	_check(str(m6.note).contains("铜片与浓硝酸反应") and not str(m6.note).contains("浓浓"),
+		"氧化性酸说明不重复「稀 / 浓」字样（药名已自带浓度）")
 	var m7: Dictionary = ReactionEngine.mix("ag", "hno3")
 	_check(str(m7.note).contains("3Ag + 4HNO₃ → 3AgNO₃ + NO↑ + 2H₂O"), "银片 + 稀硝酸 → 3Ag + 4HNO₃ → 3AgNO₃ + NO↑ + 2H₂O")
 	var m8: Dictionary = ReactionEngine.mix("fe", "hno3")
