@@ -35,9 +35,9 @@ static var _fallback_font: FontFile = null
 ## 替代原先的 SystemFont（Windows 雅黑），使 Web 导出与无雅黑环境也能正常显示中文、化学下标与符号。
 static func _font(weight: int) -> FontVariation:
 	if _base_font == null:
-		_base_font = load("res://assets/fonts/NotoSansSC-VF.ttf") as FontFile
+		_base_font = load("res://assets/fonts/NotoSansSC-VF.woff") as FontFile
 	if _fallback_font == null:
-		_fallback_font = load("res://assets/fonts/DejaVuSans.ttf") as FontFile
+		_fallback_font = load("res://assets/fonts/DejaVuSans.woff") as FontFile
 		_fallback_font.allow_system_fallback = true
 	var fv := FontVariation.new()
 	fv.base_font = _base_font

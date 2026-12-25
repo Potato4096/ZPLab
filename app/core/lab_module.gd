@@ -15,6 +15,11 @@ var apparatus: Array[Dictionary] = []
 ## 可选数据集（如化学药品库）：id/name/formula/role/kind/color/desc/note；空数组表示本板块没有药品库。
 var reagents: Array[Dictionary] = []
 var experiments: Array[Dictionary] = []
+## Web 分包按需加载（v0.34.0，D-088）：未下载学科 PCK 时先用元数据目录桩渲染主页与实验库；
+## 进入实验台前 ensure_module_ready() 会拉取真实模块脚本原地替换此桩。
+var is_catalog_stub: bool = false
+## 目录桩的章节顺序（真实模块由覆写 chapter_order() 提供，不受此字段影响）。
+var catalog_chapters: Array = []
 
 
 func is_available() -> bool:
@@ -112,4 +117,4 @@ func demo_plan(_experiment: Dictionary) -> Array:
 ## 教学目录（v0.9.0）· 教材同步顺序：可覆写，按教学进度返回章节名数组（对应 experiment.chapter）。
 ## 未列出的章节按实验声明顺序追加在后；实验库「教材目录」视图据此分章节展示。
 func chapter_order() -> Array:
-	return []
+	return catalog_chapters

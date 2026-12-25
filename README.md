@@ -14,8 +14,9 @@ ZPLab 是一个基于 **Godot 4.8** 的大型虚拟实验教学平台，对标 N
 - 在线地址：**https://potato4096.github.io/ZPLab/**
 - 自动发布：推送到 `main` 分支（或在 Actions 页手动触发 `Deploy Web to GitHub Pages`）后，GitHub Actions 自动在 Ubuntu 无头环境导出 Godot Web 版并发布到独立的 `gh-pages` 分支；仓库 Settings → Pages 的 Source 设为 `gh-pages` 分支 `/ (root)`。构建脚本见 `.github/workflows/deploy-pages.yml`。
 
-## 当前进度（v0.33.1 · 6 板块 42 个实验 · 化学 28 件器材（含 7 件道具）/ 35 种药品 / 14 个实验 / 电路 14 件器材；实时运算 + 自由沙盘 + 多 PCK 按需加载 + PWA 缓存）
+## 当前进度（v0.34.0 · 6 板块 42 个实验 · 化学 28 件器材（含 7 件道具）/ 35 种药品 / 14 个实验 / 电路 14 件器材；实时运算 + 自由沙盘 + 多 PCK 按需加载 + PWA 缓存）
 
+- **Web 极限瘦身与自定义导出模板（v0.34.0，D-088）**：主 `index.pck` 从 **4.54 MiB 降至约 2.04 MiB（-55%）**——排除 `addons/godot_ai` 编辑器插件，字体改用 WOFF1 子集（`NotoSansSC-VF.woff` / `DejaVuSans.woff`）；主页、实验库、实验台拆成独立 `home.pck` / `library.pck` / `lab.pck`（与 6 个学科包共 **9 个按需 PCK**）；内置 `ModuleCatalogData` 目录桩让首页/实验库**零学科包下载**即时渲染 42 个实验与进度，去掉后台全量预下载，进入实验才并行拉取所需页面/学科包（先 `lab` 后学科，SHA-256 校验 + 本地缓存）；新增自定义 HTML 启动外壳（品牌进度条 + 错误重试）与 CI 编译缓存的**自定义精简 Web 引擎模板**（关 3D、2D 物理、音频解码、多人网络、未用编解码等 56 个模块，`size + thin LTO`）。
 - **阶段 D 小修 · 氧化性酸说明文案去重（v0.33.1，D-087）**：`ChemRules.oxidizing_acid_and_metal()` 的提示语不再硬写「浓 / 稀」前缀（药品名 `稀硝酸 / 浓硝酸` 已自带浓度），修复「与稀稀硝酸」「与浓浓硝酸」重复字样；`smoke_chem` 552 项 OK（+1 断言）。
 - **阶段 D 小修 · 热学 / 化学统一酒精灯外焰空间关系（v0.33.0，D-086）**：`SandboxRules.is_heatable()` 放宽为「带 `content` 属性或器材定义声明 `vessel` 几何」（仍受 `heatable:false` / `can_pour` 等能力字段约束），热学烧杯 / 试管（无化学 `content`）现在也能拖到点燃的酒精灯上吸附就位；`ThermalSolver` 接入与化学共用的 `SandboxRules.heat_alignment`：容器底部竖直对准外焰时加热功率 ×1.2（1800 → 2160 W）、酒精灯叠加层显示「外焰加热中」，旁置未对准仍按 1800 W「加热中」、拖远立即失去直接加热；`smoke_thermal` 88 → 96 项 OK；新增截图 `lab_thermal_flame`（共 65 场景）。
 - **药匙与镊子实体道具（v0.32.0，D-084）**：化学器材 26 → 28 件（道具 5 → 7 件）——新增 **药匙** `scoop`、**镊子** `tweezers`（`tool_kind` + `state` 匙中固体 / `used` 已取用）。两步交互：先拖到固体试剂瓶上取一份（**分工由试剂对象属性推导**：药匙取 `kind == "solid"` 且非金属的粉末 / 颗粒，镊子取 `role == "金属"` 的块状金属；不匹配时提示改用另一件道具或胶头滴管），再拖到烧杯 / 试管 / 蒸发皿上松手即按 `ReactionEngine.mix()` 通用规则加入并清空匙中固体（一条撤销可回退两步）；自由沙盘预置两件道具并计入开放式任务「道具操控」。自绘 SVG 2 张（器材插画 61）；`smoke_chem` 551 项 OK；新增截图 `lab_chem_solid_tools`（共 60 张）。
@@ -38,14 +39,14 @@ ZPLab 是一个基于 **Godot 4.8** 的大型虚拟实验教学平台，对标 N
   - 药品库卡片可拖放 / 点击在台面放置动态试剂瓶实体（`bottle_<药品>`，可重复倾倒、可被滴管吸取），化学器材 23 件（v0.27.0 起 12 件常用器材 + 10 件容器与量取器材 + pH 试纸）+ 动态试剂瓶；新增截图 `lab_sandbox_pour / lab_sandbox_heat / lab_sandbox_tools / lab_sandbox_bottle`。
 
 - **Web 加载性能优化（v0.21.0，D-071）**：
-  - **字体子集化**：`assets/fonts/NotoSansSC-VF.ttf` 裁剪为「项目全部用字 + GB2312 一级常用汉字 + 化学/物理符号」（保留 `wght` 可变字重轴与 OFL 许可信息），字体从 **16.95 MiB 降至 2.01 MiB**；可复现脚本 `tools/subset_font.py`；
-  - **主包与模块分包（多 PCK 按需挂载）**：Web 主 `index.pck` 从 **16.5 MB 降到约 4.3 MB**（排除 5 个学科模块脚本与 `tools/`），5 个学科模块各自导出独立资源包 `packs/<mod>-<sha>.pck`（每个约 48–90 KB）；`app/core/pack_loader.gd` 拉取 `packs_manifest.json` 后通过 HTTP 下载、`sha256` 校验并缓存到 `user://packs/`，再用 `ProjectSettings.load_resource_pack()` 挂载注册；支持后台预取、点击目标模块优先等待（路由守卫 `AppState.ensure_module_ready()`）与本地哈希缓存二次秒开；
-  - **PWA 离线缓存**：开启 Godot PWA（`progressive_web_app/enabled=true`，不强制跨域隔离头），生成 Service Worker 缓存主包与引擎文件，二次访问直接从本地缓存加载；分包模块代码引用改用 `const preload` 别名避免依赖运行时全局类缓存（分包挂载时引擎不会合并附加包的 `global_script_class_cache`）；
+  - **字体子集化**：`assets/fonts/NotoSansSC-VF.woff` 裁剪为「项目全部用字 + GB2312 一级常用汉字 + 化学/物理符号」（保留 `wght` 可变字重轴与 OFL 许可信息），字体从 **16.95 MiB 降至 2.01 MiB**；可复现脚本 `tools/subset_font.py`；
+  - **主包与模块分包（多 PCK 按需挂载，v0.34.0 已升级为 1 主包 + 3 页面 + 6 学科包并取消后台预取）**：Web 主 `index.pck` 从最初 **16.5 MB → 4.54 MB → 2.04 MiB**；`app/core/pack_loader.gd` 拉取 `packs_manifest.json` 后通过 HTTP 下载、`sha256` 校验并缓存到 `user://packs/`，再用 `ProjectSettings.load_resource_pack()` 挂载注册；目标页面与目标学科包按需并行拉取（`AppState.ensure_page_ready()` / `ensure_module_ready()`）并支持本地哈希缓存二次秒开；
+  - **PWA 离线缓存**：开启 Godot PWA（`progressive_web_app/enabled=true`，不强制跨域隔离头），生成 Service Worker 缓存主包与引擎文件，二次访问直接从本地缓存加载；分包模块代码引用改用 `const preload` 别名避免依赖运行时全局类缓存（主包导出后由 `tools/patch_pck_global_cache.py` 回填完整全局类表解决 `class_name` 查找；继承仍用路径写法）；
   - 自检：9 个桌面冒烟全部 OK；本地 Edge 实测 Web 5 个模块包全部 `script_ok=true`、首页动态注册 5 板块 / 28 实验、进入实验台实时运行（小车速度持续变化）零报错。
 
 
 - **内置开源字体与 Web 网页版导出（v0.20.1，字体在 v0.21.0 已子集化）**：
-  - **内置字体告别系统依赖**：主题不再依赖 Windows 微软雅黑（`SystemFont`），改用打包进工程的 **Noto Sans SC 可变字重字体**（`assets/fonts/NotoSansSC-VF.ttf`，SIL OFL 1.1）并配 **DejaVu Sans**（`assets/fonts/DejaVuSans.ttf`）符号回退，解决化学下标 `₀-₉` 与 `✦✕⚙` 等字符缺字问题，同时让 Web 导出与无雅黑环境中文正常显示；
+  - **内置字体告别系统依赖**：主题不再依赖 Windows 微软雅黑（`SystemFont`），改用打包进工程的 **Noto Sans SC 可变字重字体**（`assets/fonts/NotoSansSC-VF.woff`，SIL OFL 1.1）并配 **DejaVu Sans**（`assets/fonts/DejaVuSans.woff`）符号回退，解决化学下标 `₀-₉` 与 `✦✕⚙` 等字符缺字问题，同时让 Web 导出与无雅黑环境中文正常显示；
   - **Web 导出预设**：新增 `Web` 预设（`variant/thread_support=false`，GL Compatibility），无需配置 COOP/COEP 跨域隔离响应头即可在普通静态服务器上运行；本地默认导出目录为 `build/web/`（`export_presets.cfg` 已使用相对路径入库，与 CI 共用同一预设），另附一键预览脚本；线上版由 GitHub Actions 自动发布到 `https://potato4096.github.io/ZPLab/`；Web 包不能通过 `file://` 双击 `index.html` 直接运行；
   - 自检：9 个冒烟全部 OK，`check_text.py OK`；桌面 `home / lab` 与 Web 浏览器端（首页、实验台实时运行与实时数据变化）均截图目检通过（D-069）。
 
@@ -260,4 +261,5 @@ docs/       设计文档
 - `0.32.0` 药匙 / 镊子实体道具：从固体试剂瓶取药再放入容器（已完成）
 - `0.33.0` 阶段 D 热学 / 化学统一酒精灯外焰空间关系：热学容器可吸附、外焰对准功率 ×1.2（已完成）
 - `0.33.1` 阶段 D 文案修正：氧化性酸提示语去重，`smoke_chem` 552 项（已完成）
+- `0.34.0` Web 主包瘦至 2.04 MiB：主页/实验库/实验台独立 PCK、目录桩零下载渲染、WOFF1 字体、自定义 HTML 外壳与自定义精简 Web 引擎模板（已完成）
 - 后续：温度计浸入液面才准确测温、铁架台夹持对齐、气体收集导管模型、双水解规则、Web 版报告直接下载到本地或工程化测试入口

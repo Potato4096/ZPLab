@@ -8,6 +8,8 @@
 # 本地导出产物
 build/
 export/
+custom_template/
+.godot-src-build/
 
 # 私密配置与密钥文件（export_presets.cfg 已改为相对路径并入库供 CI 使用）
 .env

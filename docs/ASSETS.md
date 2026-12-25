@@ -24,16 +24,16 @@
 
 ## 字体（v0.20.1 起内置开源字体，替代系统字体栈）
 
-- 主字体：`assets/fonts/NotoSansSC-VF.ttf`（Noto Sans SC Variable 的**子集化版本**，v0.21.0 起由 `tools/subset_font.py` 裁剪为项目用字 + GB2312 一级常用汉字 + 符号，保留 `wght` 字重轴与 OFL 许可名称记录，体积约 2.01 MB，不含 OFL 保留字体名 "Source"；完整原字体备份在仓库外）。主题用 `FontVariation.variation_opentype` 驱动 400 / 600 / 700，许可文件 `assets/fonts/LICENSE-NotoSansSC-OFL.txt`（SIL OFL 1.1 允许子集修改与再分发）。
-- 回退字体：`assets/fonts/DejaVuSans.ttf`（补化学下标 `₀-₉` 与 `✦ ✕ ⚙` 等符号字形）。许可文件 `assets/fonts/LICENSE-DejaVu.txt`。
+- 主字体：`assets/fonts/NotoSansSC-VF.woff`（Noto Sans SC Variable 的 **WOFF1 子集化版本**，v0.34.0 起由 `tools/subset_font.py` 输出 `flavor="woff"`，含 4823 个字符：项目全源码用字 + GB2312 一级 3755 字 + 希腊/上下标/箭头/数学符号区间，仅保留 `ccmp/kern/locl/liga/clig/mark/mkmk` 特性；文件 1,315.1 KiB，导入 fontdata 约 1.35 MB，保留 `wght` 字重轴与 OFL 许可名称记录，不含 OFL 保留字体名 "Source"；完整原字体备份在仓库外）。注：Godot 4.8 支持 WOFF1 不支持 WOFF2。主题用 `FontVariation.variation_opentype` 驱动 400 / 600 / 700，许可文件 `assets/fonts/LICENSE-NotoSansSC-OFL.txt`（SIL OFL 1.1 允许子集修改与再分发）。
+- 回退字体：`assets/fonts/DejaVuSans.woff`（WOFF1 子集，约 70.2 KiB / fontdata 73 KB，补化学下标 `₀-₉` 与 `✦ ✕ ⚙` 等符号字形）。许可文件 `assets/fonts/LICENSE-DejaVu.txt`。
 - 主题代码：`ui/theme/zp_theme.gd` 的 `_font(weight)` 返回 `FontVariation`（base + DejaVu fallback），不再使用 `SystemFont`。
 
 ## 外部素材
 
 | 文件 | 来源 URL | 作者 | 许可 | 用途 |
 | --- | --- | --- | --- | --- |
-| `assets/fonts/NotoSansSC-VF.ttf` | Google / Adobe Noto CJK（SIL OFL 1.1）；本次取自 Windows 系统字体文件 `C:/Windows/Fonts/NotoSansSC-VF.ttf`（与 Noto CJK 开源包同源，官方发布页 https://github.com/notofonts/noto-cjk/tree/main/Sans ） | Adobe / Google（Copyright 2014-2021 Adobe, Reserved Font Name 'Source'） | SIL Open Font License 1.1（见 `LICENSE-NotoSansSC-OFL.txt`） | 全局界面与画布中文主字体（含 Web 导出） |
-| `assets/fonts/DejaVuSans.ttf` | https://github.com/dejavu-fonts/dejavu-fonts （v2.37.3，npm 镜像 `dejavu-fonts-ttf`） | DejaVu 贡献者（基于 Bitstream Vera 扩展） | Bitstream Vera / DejaVu Fonts License（自由再分发许可，见 `LICENSE-DejaVu.txt`） | 化学下标与特殊符号回退字体（含 Web 导出） |
+| `assets/fonts/NotoSansSC-VF.woff` | Google / Adobe Noto CJK（SIL OFL 1.1）；本次取自 Windows 系统字体文件 `C:/Windows/Fonts/NotoSansSC-VF.ttf`（与 Noto CJK 开源包同源，官方发布页 https://github.com/notofonts/noto-cjk/tree/main/Sans ） | Adobe / Google（Copyright 2014-2021 Adobe, Reserved Font Name 'Source'） | SIL Open Font License 1.1（见 `LICENSE-NotoSansSC-OFL.txt`） | 全局界面与画布中文主字体（含 Web 导出） |
+| `assets/fonts/DejaVuSans.woff` | https://github.com/dejavu-fonts/dejavu-fonts （v2.37.3，npm 镜像 `dejavu-fonts-ttf`） | DejaVu 贡献者（基于 Bitstream Vera 扩展） | Bitstream Vera / DejaVu Fonts License（自由再分发许可，见 `LICENSE-DejaVu.txt`） | 化学下标与特殊符号回退字体（含 Web 导出） |
 
 ## 约定
 
@@ -43,6 +43,7 @@
 
 ## 更新备注
 
+- v0.34.0（2026-12-25）：两份内置字体由 `.ttf` 改为 **WOFF1**（`NotoSansSC-VF.woff` / `DejaVuSans.woff`，`tools/subset_font.py` 重新生成），许可不变；主 `Web` 预设将 `assets/brand/hero.svg` 移入独立的 `home.pck`（`PagePackHome`），其余器材与图标 `.ctex` 仍保留在主包供按需挂载的各模块直接使用；未新增 SVG / 位图（器材插画仍 61 件、图标仍 49 个）。
 - v0.33.0（2026-12-25）：阶段 D 小修（热学接入外焰空间关系、`is_heatable` 放宽到带 `vessel` 的容器）为纯物理判定、求解器功率系数与叠加层文案改动，复用既有 `alcohol_lamp.svg / beaker.svg / test_tube.svg / thermometer.svg` 与读数胶囊运行时绘制，未新增或修改任何 SVG、位图与字体；器材插画仍为 61 件、图标仍为 47 个线性图标 + 2 个滑块手柄 = 49。
 - v0.31.0（2026-12-25）：C1 批次 3 化学辅助小件自绘新增 3 张器材插画 `assets/apparatus/spot_plate.svg`（白瓷 6 孔比色板，6 孔圆心对齐网格 (-42/-15)、(0/-15)、(42/-15)、(-42/17)、(0/17)、(42/17)）、`watch_glass.svg`（浅弧形玻璃表面皿 + 皿沿高光）、`test_tube_rack.svg`（木质试管架 + 4 孔），均由 `tools/gen_svg_assets.py` 生成并 `--import`（器材插画 56 → 59；图标仍为 47 个线性图标 + 2 个滑块手柄 = 49）；点滴板孔穴色滴（`ChemLayer._draw_vessel` 的 `spot_plate` 分支）为运行时矢量自绘，无新增位图或字体。
 - v0.27.0（2026-12-25）：化学通用过程自绘新增 1 张器材插画 `assets/apparatus/ph_paper.svg`（黄色试纸条 + 底部六色 pH 比色卡，`tools/gen_svg_assets.py` 生成并 `--import`；器材插画共 56 件；图标仍为 47 个线性图标 + 2 个滑块手柄 = 49）；pH 试纸色块（`swatch`）与蒸发皿菱形晶体堆（`_draw_crystals`）为 `ChemLayer` 运行时矢量自绘，无新增位图或字体。

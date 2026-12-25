@@ -4,7 +4,7 @@ extends Node
 const SETTINGS_PATH := "user://settings.cfg"
 # v0.11.0：学习进度独立存档（不写入 settings.cfg），键为 "module_id/experiment_id"
 const PROGRESS_PATH := "user://progress.cfg"
-const APP_VERSION := "0.33.1"
+const APP_VERSION := "0.34.0"
 # 学科模块脚本路径：桌面/编辑器直接从本地加载；Web 导出主包不含这些脚本，按需挂载模块 PCK 后加载（D-071）
 const MODULE_SCRIPT_PATHS := {
 	"physics": "res://modules/physics/physics_module.gd",
@@ -73,13 +73,16 @@ func _register_builtin() -> void:
 	for mid in MODULE_LOAD_ORDER:
 		if _register_module_script(mid):
 			continue
-		# 脚本不在本地（Web 分包）：后台预取模块资源包，完成后经 register_module 广播刷新页面
-		_preload_module_async(mid)
+		# 学科脚本不在本地（Web 分包）：先用内置元数据目录注册展示桩，不立即下载任何学科 PCK。
+		# 只有真正进入某板块实验（ensure_module_ready）时才按需拉取并挂载对应模块包。
+		_register_catalog_stub(mid)
 
 
 func _register_module_script(module_id: String) -> bool:
-	if modules.has(module_id) or not MODULE_SCRIPT_PATHS.has(module_id):
-		return modules.has(module_id)
+	if not MODULE_SCRIPT_PATHS.has(module_id):
+		return false
+	if modules.has(module_id) and not (modules[module_id] as LabModule).is_catalog_stub:
+		return true
 	var path: String = MODULE_SCRIPT_PATHS[module_id]
 	if not ResourceLoader.exists(path):
 		return false
@@ -93,22 +96,60 @@ func _register_module_script(module_id: String) -> bool:
 	return false
 
 
-func _preload_module_async(module_id: String) -> void:
-	var path: String = MODULE_SCRIPT_PATHS[module_id]
-	if await _pack_loader.ensure_script_available(module_id, path):
-		_register_module_script(module_id)
+func _register_catalog_stub(module_id: String) -> void:
+	if modules.has(module_id) and not (modules[module_id] as LabModule).is_catalog_stub:
+		return
+	for entry in ModuleCatalogData.MODULES:
+		if not (entry is Dictionary) or str(entry.get("id", "")) != module_id:
+			continue
+		var stub := LabModule.new()
+		stub.id = module_id
+		stub.name = str(entry.get("name", module_id))
+		stub.short_name = str(entry.get("short_name", module_id))
+		stub.tagline = str(entry.get("tagline", ""))
+		stub.description = str(entry.get("description", ""))
+		stub.icon = str(entry.get("icon", ""))
+		stub.accent = Color(str(entry.get("accent", "2563eb")))
+		stub.status = str(entry.get("status", "available"))
+		stub.categories.clear()
+		stub.categories.assign(entry.get("categories", []))
+		stub.apparatus.clear()
+		stub.apparatus.assign(entry.get("apparatus", []))
+		stub.experiments.clear()
+		stub.experiments.assign(entry.get("experiments", []))
+		stub.catalog_chapters = (entry.get("chapters", []) as Array).duplicate()
+		stub.is_catalog_stub = true
+		modules[module_id] = stub
+		if not module_order.has(module_id):
+			module_order.append(module_id)
+		EventBus.module_registered.emit(stub)
+		return
 
 
-## 确保指定模块已加载注册（Web 端未挂载时会按需拉取对应 PCK 资源包并挂载）。
+## 按需确保页面 PCK 已挂载（Web 分包：home / library / lab；桌面与编辑器本地直接存在立即返回）。
+func ensure_page_ready(page_id: String, script_path: String) -> bool:
+	if ResourceLoader.exists(script_path):
+		return true
+	if _pack_loader == null:
+		return false
+	return await _pack_loader.ensure_script_available(page_id, script_path)
+
+
+## 确保指定模块的真实脚本已加载注册（目录桩或尚未挂载时会拉取对应 PCK 资源包并原地替换）。
+## 跨包依赖顺序：学科模块脚本类型引用了实验台包（lab.pck）中的 ApparatusNode / LabCanvas / SandboxRules，
+## 而 lab.pck 本身只依赖主包，因此必须先挂载 lab.pck 再加载学科模块脚本（v0.34.0，D-088）。
 func ensure_module_ready(module_id: String) -> bool:
-	if modules.has(module_id):
+	if modules.has(module_id) and not (modules[module_id] as LabModule).is_catalog_stub:
 		return true
 	if _pack_loader == null or not MODULE_SCRIPT_PATHS.has(module_id):
 		return false
+	if not ResourceLoader.exists("res://ui/pages/lab_page.gd"):
+		if not await ensure_page_ready("lab", "res://ui/pages/lab_page.gd"):
+			return false
 	var path: String = MODULE_SCRIPT_PATHS[module_id]
 	if await _pack_loader.ensure_script_available(module_id, path):
 		_register_module_script(module_id)
-	return modules.has(module_id)
+	return modules.has(module_id) and not (modules[module_id] as LabModule).is_catalog_stub
 
 
 func register_module(m: LabModule) -> void:

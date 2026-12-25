@@ -16,12 +16,65 @@ concurrency:
 env:
   GODOT_VERSION: "4.8"
   GODOT_RELEASE: "4.8-stable"
+  EM_VERSION: "6.0.12"
 
 jobs:
+  # 自定义 Web 引擎模板：裁剪 3D、2D 物理、音频解码、网络多人、未用编解码器等模块（D-088）。
+  # 编译结果按 build_web_template.sh 哈希缓存；首次约 15–35 分钟，命中缓存时秒级完成。
+  build-custom-template:
+    name: Build custom slim Web engine template
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Cache custom Web template zip
+        id: custom-tpl-cache
+        uses: actions/cache@v4
+        with:
+          path: custom_template/web_nothreads_release.zip
+          key: zplab-web-custom-tpl-4.8-em6.0.12-v1-${{ hashFiles('tools/build_web_template.sh') }}
+
+      - name: Set up Python and SCons
+        if: steps.custom-tpl-cache.outputs.cache-hit != 'true'
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install SCons
+        if: steps.custom-tpl-cache.outputs.cache-hit != 'true'
+        run: python -m pip install --upgrade pip scons
+
+      - name: Set up Emscripten SDK
+        if: steps.custom-tpl-cache.outputs.cache-hit != 'true'
+        uses: emscripten-core/setup-emsdk@v16
+        with:
+          version: ${{ env.EM_VERSION }}
+          no-cache: true
+
+      - name: Compile custom Web template
+        if: steps.custom-tpl-cache.outputs.cache-hit != 'true'
+        shell: bash
+        env:
+          OUT_DIR: ${{ github.workspace }}/custom_template
+          SRC_DIR: ${{ github.workspace }}/.godot-src-build
+          JOBS: "4"
+        run: bash tools/build_web_template.sh
+
+      - name: Upload custom Web template artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: zplab-custom-web-template
+          path: custom_template/web_nothreads_release.zip
+          if-no-files-found: error
+          retention-days: 1
+
   build-and-deploy:
     name: Export Web & Publish to gh-pages
+    needs: build-custom-template
     runs-on: ubuntu-latest
-    timeout-minutes: 25
+    timeout-minutes: 30
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -82,17 +135,39 @@ jobs:
           "$HOME/godot-bin/godot" --version
           ls -lh "$HOME/.local/share/godot/export_templates/4.8.stable"
 
-      - name: Import project and export Web main pack + lazy module packs
+      - name: Apply custom slim Web template
+        uses: actions/download-artifact@v4
+        with:
+          name: zplab-custom-web-template
+          path: custom_template_dl
+
+      - name: Replace release template with custom build
+        shell: bash
+        run: |
+          set -euo pipefail
+          DST="$HOME/.local/share/godot/export_templates/4.8.stable/web_nothreads_release.zip"
+          echo "Official template zip: $(stat -c%s "$DST" 2>/dev/null || echo n/a) bytes"
+          cp custom_template_dl/web_nothreads_release.zip "$DST"
+          echo "Custom template zip installed: $(stat -c%s "$DST") bytes"
+
+      - name: Import project and export slim main pack + 9 on-demand packs
         shell: bash
         run: |
           set -euo pipefail
           python3 tools/sync_pack_presets.py
           godot --headless --path . --import
+          # 生成轻量模块元数据目录（首页/实验库零模块下载即可渲染）
+          godot --headless --path . -s res://tools/gen_module_catalog.gd
           mkdir -p build/web/packs
           godot --headless --path . --export-release "Web" build/web/index.html
+          # 回填完整全局类缓存（Godot 默认按主包文件过滤 class_name 表，分包挂载时不会合并缓存）
+          python3 tools/patch_pck_global_cache.py build/web/index.pck
 
-          # Export each subject module as an independent PCK (loaded on demand at runtime).
+          # Export page packs (home / library / lab) and subject module packs as independent PCKs.
           declare -A PRESETS=(
+            [home]="PagePackHome"
+            [library]="PagePackLibrary"
+            [lab]="PagePackLab"
             [physics]="ModulePackPhysics"
             [circuits]="ModulePackCircuits"
             [chemistry]="ModulePackChemistry"
@@ -100,8 +175,8 @@ jobs:
             [thermal]="ModulePackThermal"
             [acoustics]="ModulePackAcoustics"
           )
-          for mod in physics circuits chemistry optics thermal acoustics; do
-            godot --headless --path . --export-pack "${PRESETS[$mod]}" "build/web/packs/${mod}.tmp.pck"
+          for key in home library lab physics circuits chemistry optics thermal acoustics; do
+            godot --headless --path . --export-pack "${PRESETS[$key]}" "build/web/packs/${key}.tmp.pck"
           done
 
           python3 - <<'PYEOF'
@@ -112,15 +187,17 @@ jobs:
           web = "build/web"
           packs_dir = os.path.join(web, "packs")
           manifest = {"version": os.environ.get("GITHUB_SHA", "dev")[:12], "packs": {}}
-          for mod in ("physics", "circuits", "chemistry", "optics", "thermal", "acoustics"):
-              tmp = os.path.join(packs_dir, mod + ".tmp.pck")
+          keys = ("home", "library", "lab", "physics", "circuits", "chemistry", "optics", "thermal", "acoustics")
+          for key in keys:
+              tmp = os.path.join(packs_dir, key + ".tmp.pck")
               data = open(tmp, "rb").read()
               sha = hashlib.sha256(data).hexdigest()
-              fname = f"{mod}-{sha[:12]}.pck"
+              fname = f"{key}-{sha[:12]}.pck"
               os.replace(tmp, os.path.join(packs_dir, fname))
-              manifest["packs"][mod] = {"file": f"packs/{fname}", "sha256": sha, "size": len(data)}
-              print("Pack:", fname, len(data), "bytes")
+              manifest["packs"][key] = {"file": f"packs/{fname}", "sha256": sha, "size": len(data)}
+              print(f"Pack {key:12s} {fname:26s} {len(data):8d} bytes")
 
+          assert set(manifest["packs"]) == set(keys), "manifest keys mismatch"
           with open(os.path.join(web, "packs_manifest.json"), "wb") as f:
               f.write(json.dumps(manifest, ensure_ascii=False, indent=2).encode("utf-8"))
           # Remove .import sidecars emitted alongside generated PWA icon PNGs
