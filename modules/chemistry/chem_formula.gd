@@ -50,6 +50,9 @@ static func ion_part(ion: ChemIon, count: int) -> String:
 
 static func salt_formula(cat: ChemIon, an: ChemIon) -> String:
 	var cnt := formula_counts(cat.charge, an.charge)
+	# 醋酸根等有机酸根只有一个时按习惯写法把有机基团放前面（CH₃COONa、CH₃COOH）
+	if an.key == "ch3coo" and cnt.y == 1:
+		return ion_part(an, 1) + ion_part(cat, cnt.x)
 	return ion_part(cat, cnt.x) + ion_part(an, cnt.y)
 
 
@@ -59,14 +62,23 @@ static func hydroxide_formula(cat: ChemIon) -> String:
 	return cat.element + "(OH)" + sub(cat.charge)
 
 
-static func carbonate_formula(cat: ChemIon) -> String:
+## 二元弱酸根正盐通式：M_k(root)_m（如 CaCO₃、Na₂CO₃、Na₂SO₃、BaSO₃）。
+static func root_formula(cat: ChemIon, root_element: String) -> String:
 	var g := gcd(cat.charge, 2)
 	var kc := 2 / g
 	var mc := cat.charge / g
-	var part := "CO₃"
+	var part := root_element
 	if mc > 1:
-		part = "(CO₃)" + sub(mc)
+		part = "(" + root_element + ")" + sub(mc)
 	return cat.element + sub(kc) + part
+
+
+static func carbonate_formula(cat: ChemIon) -> String:
+	return root_formula(cat, "CO₃")
+
+
+static func sulfite_formula(cat: ChemIon) -> String:
+	return root_formula(cat, "SO₃")
 
 
 ## 酸式盐（如 NaHSO₄）：阳离子 + H_(酸根电荷 − 1) + 酸根。
@@ -128,6 +140,19 @@ static func eq_metal_acid(metal_ion: ChemIon, acid: ChemReagent, acid_anion: Che
 ## 设碳酸盐 M_kc(CO₃)_mc（kc = 2/g0，mc = c/g0），酸 H_aA，正盐 M_sm A_sa：
 ##   H：a·k2 = 2·k4；C：mc·k1 = k4；阳离子：kc·k1 = sm·k3；酸根：k2 = sa·k3。
 static func eq_carbonate_acid(carb: ChemReagent, carb_cation: ChemIon, acid: ChemReagent, acid_anion: ChemIon) -> String:
+	return eq_volatile_oxide_acid(carb, carb_cation, acid, acid_anion, "CO₃", "CO₂")
+
+
+## 亚硫酸盐 + 酸 → 盐 + H₂O + SO₂（与碳酸盐同一通式，仅酸根与逸出气体不同）。
+static func eq_sulfite_acid(sulf: ChemReagent, sulf_cation: ChemIon, acid: ChemReagent, acid_anion: ChemIon) -> String:
+	return eq_volatile_oxide_acid(sulf, sulf_cation, acid, acid_anion, "SO₃", "SO₂")
+
+
+## 二元弱酸根盐 + 酸 → 正盐 + H₂O + 氧化物气体（root = CO₃ → CO₂；SO₃ → SO₂）。
+## 设盐 M_kc(root)_mc（kc = 2/g0，mc = c/g0），酸 H_aA，正盐 M_sm A_sa：
+##   H：a·k2 = 2·k4；root：mc·k1 = k4；阳离子：kc·k1 = sm·k3；酸根：k2 = sa·k3。
+static func eq_volatile_oxide_acid(carb: ChemReagent, carb_cation: ChemIon, acid: ChemReagent,
+		acid_anion: ChemIon, root: String, oxide: String) -> String:
 	var c := carb_cation.charge
 	var a := acid_anion.charge
 	var g0 := gcd(c, 2)
@@ -154,12 +179,95 @@ static func eq_carbonate_acid(carb: ChemReagent, carb_cation: ChemIon, acid: Che
 		k2 /= gg
 		k3 /= gg
 		k4 /= gg
-		return "%s%s + %s%s → %s%s + %sH₂O + %sCO₂↑" % [
-			coef(k1), carbonate_formula(carb_cation),
+		return "%s%s + %s%s → %s%s + %sH₂O + %s%s↑" % [
+			coef(k1), root_formula(carb_cation, root),
 			coef(k2), acid.formula,
 			coef(k3), salt_formula(carb_cation, acid_anion),
-			coef(k4), coef(k4)]
+			coef(k4), coef(k4), oxide]
 	return ""
+
+
+## 酸式碳酸盐（HCO₃⁻）+ 酸 → 正盐 + H₂O + CO₂↑。
+## HCO₃⁻ + H⁺ → H₂O + CO₂；用复分解通式配平，副产物 (1,1) 记作 H₂CO₃ 再分解。
+static func eq_bicarbonate_acid(bicarb: ChemReagent, cat: ChemIon, acid: ChemReagent, acid_anion: ChemIon) -> String:
+	var cnt1 := formula_counts(cat.charge, 1)          # M(HCO₃)_c
+	var cnt2 := formula_counts(1, acid_anion.charge)   # H_aA
+	var p12 := formula_counts(cat.charge, acid_anion.charge)
+	var co := balance_double_displacement(cnt1.x, cnt1.y, cnt2.x, cnt2.y, p12.x, p12.y, 1, 1)
+	if co.size() < 4:
+		return ""
+	return "%s%s + %s%s → %s%s + %sH₂O + %sCO₂↑" % [
+		coef(int(co[0])), bicarb.formula,
+		coef(int(co[1])), acid.formula,
+		coef(int(co[2])), salt_formula(cat, acid_anion),
+		coef(int(co[3])), coef(int(co[3]))]
+
+
+## 铵盐 + 碱 → 正盐 + NH₃↑ + H₂O（NH₄⁺ + OH⁻ → NH₃↑ + H₂O）。
+static func eq_ammonium_base(base: ChemReagent, base_cation: ChemIon, salt: ChemReagent,
+		salt_anion: ChemIon) -> String:
+	var cnt1 := formula_counts(1, salt_anion.charge)          # (NH₄)_a X
+	var cnt2 := formula_counts(base_cation.charge, 1)         # M(OH)_c
+	var p21 := formula_counts(base_cation.charge, salt_anion.charge)
+	var co := balance_double_displacement(cnt1.x, cnt1.y, cnt2.x, cnt2.y, 1, 1, p21.x, p21.y)
+	if co.size() < 4:
+		return ""
+	return "%s%s + %s%s → %s%s + %sNH₃↑ + %sH₂O" % [
+		coef(int(co[0])), salt.formula,
+		coef(int(co[1])), base.formula,
+		coef(int(co[3])), salt_formula(base_cation, salt_anion),
+		coef(int(co[2])), coef(int(co[2]))]
+
+
+## 复分解通式：r1 + r2 → 交换离子的两种产物（沉淀产物带 ↓）。
+static func eq_metathesis(r1: ChemReagent, c1: ChemIon, a1: ChemIon, r2: ChemReagent, c2: ChemIon, a2: ChemIon,
+		p12_precip: bool, p21_precip: bool) -> String:
+	var cnt1 := formula_counts(c1.charge, a1.charge)
+	var cnt2 := formula_counts(c2.charge, a2.charge)
+	var p12 := formula_counts(c1.charge, a2.charge)
+	var p21 := formula_counts(c2.charge, a1.charge)
+	var co := balance_double_displacement(cnt1.x, cnt1.y, cnt2.x, cnt2.y, p12.x, p12.y, p21.x, p21.y)
+	if co.size() < 4:
+		return ""
+	var s12 := salt_formula(c1, a2) + ("↓" if p12_precip else "")
+	var s21 := salt_formula(c2, a1) + ("↓" if p21_precip else "")
+	return "%s%s + %s%s → %s%s + %s%s" % [
+		coef(int(co[0])), r1.formula,
+		coef(int(co[1])), r2.formula,
+		coef(int(co[2])), s12,
+		coef(int(co[3])), s21]
+
+
+## 氧化性酸 + 金属（不放出 H₂）：
+##   浓酸：M + 2c·HNO₃ → M(NO₃)_c + c·NO₂↑ + c·H₂O
+##   稀酸：3M + 4c·HNO₃ → 3M(NO₃)_c + c·NO↑ + 2c·H₂O（c = 3 时约分为 1 : 4 : 1 : 1 : 2）
+static func eq_metal_oxidizing(metal_ion: ChemIon, acid: ChemReagent, acid_anion: ChemIon, conc: bool) -> String:
+	var c := metal_ion.charge
+	var m_coef := 1
+	var a_coef := 2 * c
+	var s_coef := 1
+	var g_coef := c
+	var w_coef := c
+	var gas := "NO₂"
+	if not conc:
+		m_coef = 3
+		a_coef = 4 * c
+		s_coef = 3
+		g_coef = c
+		w_coef = 2 * c
+		gas = "NO"
+	var gg := gcd(gcd(m_coef, a_coef), gcd(gcd(s_coef, g_coef), w_coef))
+	m_coef /= gg
+	a_coef /= gg
+	s_coef /= gg
+	g_coef /= gg
+	w_coef /= gg
+	return "%s%s + %s%s → %s%s + %s%s↑ + %sH₂O" % [
+		coef(m_coef), metal_ion.element,
+		coef(a_coef), acid.formula,
+		coef(s_coef), salt_formula(metal_ion, acid_anion),
+		coef(g_coef), gas,
+		coef(w_coef)]
 
 
 static func eq_carbonate_stage1(carb: ChemReagent, carb_cation: ChemIon, acid: ChemReagent, acid_anion: ChemIon) -> String:

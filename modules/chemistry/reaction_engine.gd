@@ -146,12 +146,17 @@ static func _single_info(pid: String) -> Dictionary:
 		"precip_color": DEFAULT_PRECIP, "reacted": false, "kind": "single", "nature": r.nature()}
 
 
-## 指示剂在指定酸碱性溶液中的显色（名称 / 颜色 / 说明）。
-static func _apply_indicator(base: Dictionary, ind_id: String, nature: String) -> Dictionary:
+## 指示剂在指定酸碱性 / pH 溶液中的显色（名称 / 颜色 / 说明）。
+## v0.28.0：指示剂若配置了多区间 ranges（石蕊 / 甲基橙），优先按 pH 查色（指示剂显色优先于溶液自身的淡离子色）。
+static func _apply_indicator(base: Dictionary, ind_id: String, nature: String, ph: float = -1.0) -> Dictionary:
 	var ind := ChemLibrary.get_reagent(ind_id) as ChemIndicator
 	if ind == null:
 		return base
-	var iv := ind.look(nature)
+	var iv: Dictionary
+	if ph >= 0.0 and ind.has_ranges():
+		iv = ind.look_ph(ph)
+	else:
+		iv = ind.look(nature)
 	var out := base.duplicate(true)
 	out["name"] = str(iv.get("name", ""))
 	out["color"] = iv.get("color", Color("#F8FAFC"))
@@ -253,10 +258,11 @@ static func _derive(parts: Array, stage: int) -> Dictionary:
 	if not inds.is_empty():
 		var kind := str(base.get("kind", ""))
 		if kind == "single" or kind == "indicator" or kind == "neutral" or kind == "none":
-			base = _apply_indicator(base, str(inds[0]), ChemRules.nature_of(core))
+			var phv := _ph_from_core(core, 0, kind)
+			base = _apply_indicator(base, str(inds[0]), ChemRules.nature_of(core), phv)
 		elif kind == "stage1":
 			# 逐步加酸中间体 NaHCO₃ 溶液仍显弱碱性：酚酞呈浅红、石蕊呈蓝
-			base = _apply_indicator(base, str(inds[0]), "base")
+			base = _apply_indicator(base, str(inds[0]), "base", 8.0)
 	return base
 
 
@@ -499,7 +505,27 @@ static func state_ph(state_id: String) -> float:
 	if int(parsed.get("stage", 0)) == 1:
 		return 8.0
 	var core := core_of(parsed.get("parts", []) as Array)
+	var kind := str(state_info(sid).get("kind", ""))
+	var objs: Array = []
+	for cid in core:
+		var r := ChemLibrary.get_reagent(str(cid))
+		if r != null:
+			objs.append(r)
+	return _ph_from_core(objs, int(parsed.get("stage", 0)), kind)
+
+
+## 由核心试剂对象列表按酸碱性规则估算 pH（不依赖状态 id，避免与 state_info 递归）。
+## - 弱酸根碳酸氢盐中间体（stage 1）显弱碱性约 8.0；
+## - 酸与碱恰好完全中和（kind == neutral）→ 7.0；沉淀 / 置换产物 → 7.0；
+## - 仍含酸（酸过量、金属 / 碳酸盐与酸、氧化性酸与金属）→ 酸对象自身 ph（强酸 1.0、醋酸 2.9）；
+## - 仅含碱性物质（强碱 / 弱碱氨水 / 弱酸根可溶盐）→ 碱对象的最大 ph（NaOH 13.0、Na₂CO₃ 11.0、NaHCO₃ 8.3）；
+## - 其余中性盐取自身 ph（如 CuSO₄ 4.5、FeCl₃ 2.2）。
+static func _ph_from_core(core: Array, stage: int, kind: String) -> float:
+	if stage == 1:
+		return 8.0
 	if core.is_empty():
+		return 7.0
+	if kind == "neutral" or kind == "precipitate" or kind == "copper":
 		return 7.0
 	var has_acid := false
 	var has_base := false
@@ -507,8 +533,8 @@ static func state_ph(state_id: String) -> float:
 	var base_ph := 0.0
 	var neutral_ph := 7.0
 	var neutral_set := false
-	for cid in core:
-		var r := ChemLibrary.get_reagent(str(cid))
+	for item in core:
+		var r := item as ChemReagent
 		if r == null:
 			continue
 		var n := r.nature()
@@ -521,10 +547,6 @@ static func state_ph(state_id: String) -> float:
 		elif not neutral_set:
 			neutral_ph = r.ph
 			neutral_set = true
-	# 中和 / 沉淀 / 置换反应后的产物为盐溶液（如 NaCl、Na₂SO₄），按中性处理
-	var kind := str(state_info(sid).get("kind", ""))
-	if kind == "neutral" or kind == "precipitate" or kind == "copper":
-		return 7.0
 	if has_acid and has_base and kind == "indicator":
 		# 中和后溶液中的指示剂显色（如酚酞褪色 / 石蕊仍显中性色）
 		return 7.0

@@ -28,6 +28,7 @@ func _ready() -> void:
 	_mod = ChemistryModule.new()
 	_test_rules()
 	_test_oo()
+	_test_ions_c2()
 	_test_solver()
 	_test_titration()
 	_test_hydrogen_gas()
@@ -46,7 +47,7 @@ func _ready() -> void:
 
 func _test_rules() -> void:
 	_check(_mod.status == "available" and _mod.is_available(), "化学板块状态为 available")
-	_check(_mod.reagents.size() == 11, "药品库 11 种药品")
+	_check(_mod.reagents.size() == 35, "药品库 35 种药品")
 	_check(_mod.apparatus.size() == 23 and _mod.experiments.size() == 6, "23 件器材 / 6 个可运行实验")
 	_check(_mod.categories == ["常用仪器", "测量与加热", "道具"], "分类：常用仪器 / 测量与加热 / 道具")
 	for e in _mod.experiments:
@@ -207,6 +208,226 @@ func _test_oo() -> void:
 		"置换规则按活动性自动判断：Zn + CuSO₄ → ZnSO₄ + Cu")
 	_check(ChemRules.nature_of([k2co3]) == "base" and ChemRules.nature_of([naoh, hcl]) == "neutral",
 		"共存体系酸碱性由各试剂性质叠加判断（K₂CO₃ 显碱性、酸与碱共存视为中和）")
+
+
+## C2（v0.28.0）：离子表扩充（沉淀颜色对象化）、弱酸弱碱电离、氧化性酸、铵盐 + 碱、酸式盐 / 亚硫酸盐、
+## 通用复分解（不写成对反应）、35 种药品与多区间指示剂。
+func _test_ions_c2() -> void:
+	# --- 离子与沉淀对象属性 ---
+	var ba = ChemIon.cation("ba")
+	var ag = ChemIon.cation("ag")
+	var mg = ChemIon.cation("mg")
+	var al = ChemIon.cation("al")
+	var fe3 = ChemIon.cation("fe3")
+	var fe2 = ChemIon.cation("fe2")
+	var nh4 = ChemIon.cation("nh4")
+	_check(ba != null and ba.symbol == "Ba²⁺" and ag.symbol == "Ag⁺" and mg.symbol == "Mg²⁺" and al.symbol == "Al³⁺"
+		and fe3.symbol == "Fe³⁺" and fe2 != null and fe2.symbol == "Fe²⁺" and nh4 != null and nh4.ammonium,
+		"新增阳离子 Ba²⁺ / Ag⁺ / Mg²⁺ / Al³⁺ / Fe³⁺ / Fe²⁺（别名 fe）/ NH₄⁺ 登记齐全")
+	_check(ChemIon.has_ion("br") and ChemIon.has_ion("i") and ChemIon.has_ion("hco3") and ChemIon.has_ion("so3")
+		and ChemIon.has_ion("mno4") and ChemIon.has_ion("ch3coo"), "新增阴离子 Br⁻ / I⁻ / HCO₃⁻ / SO₃²⁻ / MnO₄⁻ / CH₃COO⁻ 登记齐全")
+	_check((ba.precipitate_with("so4").get("color", Color.BLACK) as Color) == Color("#F8FAFC")
+		and str(ag.precipitate_with("cl").get("name", "")).contains("AgCl")
+		and (ag.precipitate_with("cl").get("color", Color.BLACK) as Color) == Color("#F8FAFC")
+		and (ag.precipitate_with("br").get("color", Color.BLACK) as Color) == Color("#FDE68A")
+		and (ag.precipitate_with("i").get("color", Color.BLACK) as Color) == Color("#FACC15")
+		and (fe3.precipitate_with("oh").get("color", Color.BLACK) as Color) == Color("#B45309")
+		and (mg.precipitate_with("oh").get("color", Color.BLACK) as Color) == Color("#F8FAFC")
+		and (al.precipitate_with("oh").get("color", Color.BLACK) as Color) == Color("#F8FAFC"),
+		"沉淀颜色由离子自身沉淀表驱动（AgCl 白 / AgBr 淡黄 / AgI 黄 / Fe(OH)₃ 红褐 / Mg(OH)₂ 白 / BaSO₄ 白）")
+	_check(ba.activity < ChemIon.cation("ca").activity and mg.activity < ba.activity and mg.activity > al.activity
+		and al.activity > ChemIon.cation("zn").activity and ChemIon.cation("zn").activity > ChemIon.cation("fe").activity
+		and fe3.activity < ChemIon.cation("fe").activity and ChemIon.cation("cu").activity > ag.activity
+		and ChemIon.cation("cu").h2_rate == 0.0 and ag.activity > 0.0 and ag.activity < ChemIon.cation("cu").activity,
+		"金属活动性顺序补全：K > Na > Ca > Ba > Mg > Al > Zn > Fe > H > Cu > Ag（Cu / Ag 析氢速率为 0）")
+	_check(not fe3.displaceable and ag.displaceable and str(nh4.metal_name) == "", "变价离子 Fe³⁺ 不参与简单置换、NH₄⁺ 不是金属阳离子")
+
+	# --- 35 种药品与对象参数 ---
+	var lib := ChemLibrary.all()
+	_check(lib.size() == 35, "药品库扩充到 35 种药品（只填参数，无成对反应定义）")
+	var new_ids := ["hno3", "hno3conc", "ch3cooh", "koh", "caoh2", "baoh2", "nh3h2o",
+		"nacl", "kcl", "agno3", "bacl2", "na2so4", "na2so3", "nahco3", "fecl3", "feso4", "mgcl2", "nh4so4", "kmno4",
+		"mg", "al", "cu", "ag", "methylorange"]
+	var missing: Array = []
+	for nid in new_ids:
+		if ChemLibrary.get_reagent(nid) == null:
+			missing.append(nid)
+	_check(missing.is_empty(), "新增药品全部实例化成功（缺失：%s）" % str(missing))
+	var ch3cooh := ChemLibrary.get_reagent("ch3cooh")
+	var nh3h2o := ChemLibrary.get_reagent("nh3h2o")
+	_check(ch3cooh is ChemAcid and ch3cooh.weak and absf(ch3cooh.ph - 2.88) < 0.06 and absf(ch3cooh.ph - 1.0) > 1.0
+		and (ChemLibrary.get_reagent("hcl") as ChemAcid).weak == false,
+		"弱酸电离参数：醋酸 pKa 4.76 → pH ≈ 2.9（同浓度盐酸 pH 1.0）")
+	_check(nh3h2o is ChemBase and nh3h2o.weak and absf(nh3h2o.ph - 11.13) < 0.08,
+		"弱碱电离参数：氨水 pKb 4.75 → pH ≈ 11.1")
+	_check(absf(ReactionEngine.state_ph("ch3cooh") - 2.88) < 0.06 and absf(ReactionEngine.state_ph("hcl") - 1.0) < 0.01
+		and absf(ReactionEngine.state_ph("nh3h2o") - 11.13) < 0.08 and absf(ReactionEngine.state_ph("caoh2") - 12.4) < 0.02
+		and absf(ReactionEngine.state_ph("nahco3") - 8.3) < 0.02,
+		"通用 pH 估算读取对象自身 ph / 弱电解质参数（醋酸 2.9、氨水 11.1、石灰水 12.4、小苏打 8.3）")
+	var hno3 := ChemLibrary.get_reagent("hno3")
+	var hno3c := ChemLibrary.get_reagent("hno3conc")
+	_check(hno3.oxidizing == "dilute" and hno3c.oxidizing == "conc" and (ChemLibrary.get_reagent("hcl") as ChemAcid).oxidizing == "",
+		"氧化性酸参数：稀硝酸 oxidizing=dilute、浓硝酸 oxidizing=conc，普通酸为空")
+	var kmno4 := ChemLibrary.get_reagent("kmno4")
+	var fecl3 := ChemLibrary.get_reagent("fecl3")
+	var feso4 := ChemLibrary.get_reagent("feso4")
+	_check(kmno4.color == Color("#9333EA") and kmno4.anion().key == "mno4" and fecl3.color == Color("#FBBF24")
+		and fe3.solution_color == Color("#FBBF24") and feso4.color == Color("#86EFAC")
+		and (ChemSalt.new({"id": "ki", "name": "碘化钾", "formula": "KI", "cation": "k", "anion": "i"})).anion().symbol == "I⁻",
+		"高锰酸钾紫红 / 氯化铁黄色 / 硫酸亚铁浅绿等溶液颜色写在药品与离子属性里")
+
+	# --- 通用规则：金属 + 酸（活动性差异、氧化性酸不放 H₂） ---
+	var m1: Dictionary = ReactionEngine.mix("mg", "hcl")
+	_check(str(m1.state) == "hcl_mg" and str(m1.effect) == "bubbles"
+		and str(m1.note).contains("Mg + 2HCl → MgCl₂ + H₂↑") and absf(float(ReactionEngine.state_info(str(m1.state)).get("gas_rate", 0.0)) - 5.0) < 0.001,
+		"镁条 + 稀盐酸 → 剧烈放出 H₂（Mg + 2HCl → MgCl₂ + H₂↑，速率 5.0）")
+	var m2: Dictionary = ReactionEngine.mix("al", "h2so4")
+	_check(str(m2.state) == "al_h2so4" and str(m2.note).contains("2Al + 3H₂SO₄ → Al₂(SO₄)₃ + 3H₂↑")
+		and absf(float(ReactionEngine.state_info(str(m2.state)).get("gas_rate", 0.0)) - 3.2) < 0.001,
+		"铝片 + 稀硫酸 → 2Al + 3H₂SO₄ → Al₂(SO₄)₃ + 3H₂↑（速率 3.2，弱于镁强于锌）")
+	var m3: Dictionary = ReactionEngine.mix("cu", "hcl")
+	_check(str(m3.state).begins_with("mix:") and str(m3.effect) == "", "铜片 + 稀盐酸 → 不反应（活动性在氢之后）")
+	var m4: Dictionary = ReactionEngine.mix("ag", "h2so4")
+	_check(str(m4.state).begins_with("mix:") and str(m4.effect) == "", "银片 + 稀硫酸 → 不反应")
+	var m5: Dictionary = ReactionEngine.mix("cu", "hno3")
+	_check(str(m5.state) == "cu_hno3" and str(m5.effect) == "bubbles"
+		and str(ReactionEngine.state_info(str(m5.state)).get("gas_name", "")) == "NO"
+		and str(m5.note).contains("3Cu + 8HNO₃ → 3Cu(NO₃)₂ + 2NO↑ + 4H₂O") and str(m5.note).contains("不放出 H₂"),
+		"铜片 + 稀硝酸 → 不放 H₂，生成 NO：3Cu + 8HNO₃ → 3Cu(NO₃)₂ + 2NO↑ + 4H₂O")
+	var m6: Dictionary = ReactionEngine.mix("cu", "hno3conc")
+	_check(str(m6.state) == "cu_hno3conc" and str(ReactionEngine.state_info(str(m6.state)).get("gas_name", "")) == "NO₂"
+		and str(m6.note).contains("Cu + 4HNO₃ → Cu(NO₃)₂ + 2NO₂↑ + 2H₂O"),
+		"铜片 + 浓硝酸 → 生成红棕色 NO₂：Cu + 4HNO₃ → Cu(NO₃)₂ + 2NO₂↑ + 2H₂O")
+	var m7: Dictionary = ReactionEngine.mix("ag", "hno3")
+	_check(str(m7.note).contains("3Ag + 4HNO₃ → 3AgNO₃ + NO↑ + 2H₂O"), "银片 + 稀硝酸 → 3Ag + 4HNO₃ → 3AgNO₃ + NO↑ + 2H₂O")
+	var m8: Dictionary = ReactionEngine.mix("fe", "hno3")
+	_check(str(m8.note).contains("Fe + 4HNO₃ → Fe(NO₃)₃ + NO↑ + 2H₂O"), "铁钉 + 稀硝酸 → 约分后 Fe + 4HNO₃ → Fe(NO₃)₃ + NO↑ + 2H₂O")
+	var m9: Dictionary = ReactionEngine.mix("zn", "ch3cooh")
+	_check(str(m9.state) == "ch3cooh_zn" and str(m9.effect) == "bubbles"
+		and str(m9.note).contains("Zn + 2CH₃COOH → Zn(CH₃COO)₂ + H₂↑"),
+		"锌粒 + 醋酸 → 弱酸同样按通式放出 H₂：Zn + 2CH₃COOH → Zn(CH₃COO)₂ + H₂↑")
+	var m10: Dictionary = ReactionEngine.mix("ch3cooh", "naoh")
+	_check(str(m10.state) == "ch3cooh_naoh" and str(m10.note).contains("CH₃COOH + NaOH → CH₃COONa + H₂O"),
+		"醋酸 + 氢氧化钠 → 中和：CH₃COOH + NaOH → CH₃COONa + H₂O")
+	var m11: Dictionary = ReactionEngine.mix("koh", "h2so4")
+	_check(str(m11.state) == "h2so4_koh" and str(m11.note).contains("H₂SO₄ + 2KOH → K₂SO₄ + 2H₂O"),
+		"稀硫酸 + 氢氧化钾 → H₂SO₄ + 2KOH → K₂SO₄ + 2H₂O（碱规则自动推广）")
+	var m12: Dictionary = ReactionEngine.mix("hcl", "nh3h2o")
+	_check(str(m12.state) == "hcl_nh3h2o" and str(m12.note).contains("NH₄Cl"), "稀盐酸 + 氨水 → NH₄Cl + H₂O（弱碱按中和规则推导）")
+
+	# --- 通用复分解：沉淀颜色全部由离子沉淀表驱动 ---
+	var p1: Dictionary = ReactionEngine.mix("agno3", "nacl")
+	var p1_info: Dictionary = ReactionEngine.state_info(str(p1.state))
+	_check(str(p1.state) == "agno3_nacl" and str(p1.effect) == "precipitate"
+		and str(p1.note).contains("AgNO₃ + NaCl → AgCl↓ + NaNO₃")
+		and (p1_info.precip_color as Color) == Color("#F8FAFC") and str(p1.note).contains("AgCl"),
+		"硝酸银 + 氯化钠 → 白色 AgCl 沉淀：AgNO₃ + NaCl → AgCl↓ + NaNO₃")
+	var p2: Dictionary = ReactionEngine.mix("agno3", "na2co3")
+	_check(str(p2.state) == "agno3_na2co3" and str(p2.note).contains("Na₂CO₃ + 2AgNO₃ → 2NaNO₃ + Ag₂CO₃↓")
+		and (ReactionEngine.state_info(str(p2.state)).precip_color as Color) == Color("#FDE68A"),
+		"硝酸银 + 碳酸钠 → 淡黄色 Ag₂CO₃ 沉淀")
+	var kbr := ChemSalt.new({"id": "kbr", "name": "溴化钾溶液", "formula": "KBr", "cation": "k", "anion": "br", "soluble": true})
+	var ki := ChemSalt.new({"id": "ki", "name": "碘化钾溶液", "formula": "KI", "cation": "k", "anion": "i", "soluble": true})
+	var r_br: ChemReaction = ChemRules.double_displacement(ChemLibrary.get_reagent("agno3"), kbr)
+	var r_i: ChemReaction = ChemRules.double_displacement(ChemLibrary.get_reagent("agno3"), ki)
+	_check(r_br != null and r_br.equation == "AgNO₃ + KBr → AgBr↓ + KNO₃" and r_br.precip_color == Color("#FDE68A")
+		and r_i != null and r_i.equation == "AgNO₃ + KI → AgI↓ + KNO₃" and r_i.precip_color == Color("#FACC15"),
+		"同一 AgNO₃ 与不同卤化物按沉淀表自动给出不同沉淀颜色（AgBr 淡黄 / AgI 黄），不写成对反应")
+	var p3: Dictionary = ReactionEngine.mix("bacl2", "na2so4")
+	_check(str(p3.state) == "bacl2_na2so4" and str(p3.note).contains("BaCl₂ + Na₂SO₄ → BaSO₄↓ + 2NaCl")
+		and (ReactionEngine.state_info(str(p3.state)).precip_color as Color) == Color("#F8FAFC"),
+		"氯化钡 + 硫酸钠 → 白色 BaSO₄ 沉淀：BaCl₂ + Na₂SO₄ → BaSO₄↓ + 2NaCl")
+	var p4: Dictionary = ReactionEngine.mix("bacl2", "na2so3")
+	_check(str(p4.state) == "bacl2_na2so3" and str(p4.note).contains("BaCl₂ + Na₂SO₃ → BaSO₃↓ + 2NaCl"),
+		"氯化钡 + 亚硫酸钠 → 白色 BaSO₃ 沉淀（通用复分解同样适用于亚硫酸盐）")
+	var p5: Dictionary = ReactionEngine.mix("fecl3", "naoh")
+	_check(str(p5.state) == "fecl3_naoh" and str(p5.effect) == "precipitate"
+		and (ReactionEngine.state_info(str(p5.state)).precip_color as Color) == Color("#B45309")
+		and str(p5.note).contains("3NaOH + FeCl₃ → 3NaCl + Fe(OH)₃↓"),
+		"氯化铁 + 氢氧化钠 → 红褐色 Fe(OH)₃ 沉淀：3NaOH + FeCl₃ → 3NaCl + Fe(OH)₃↓")
+	var p6: Dictionary = ReactionEngine.mix("mgcl2", "naoh")
+	_check(str(p6.state) == "mgcl2_naoh" and str(p6.note).contains("2NaOH + MgCl₂ → 2NaCl + Mg(OH)₂↓")
+		and (ReactionEngine.state_info(str(p6.state)).precip_color as Color) == Color("#F8FAFC"),
+		"氯化镁 + 氢氧化钠 → 白色 Mg(OH)₂ 沉淀")
+	var p7: Dictionary = ReactionEngine.mix("baoh2", "cuso4")
+	_check(str(p7.state) == "baoh2_cuso4" and str(p7.note).contains("Ba(OH)₂ + CuSO₄ → BaSO₄↓ + Cu(OH)₂↓")
+		and str(p7.note).contains("BaSO₄") and str(p7.note).contains("Cu(OH)₂"),
+		"氢氧化钡 + 硫酸铜 → 两种沉淀：Ba(OH)₂ + CuSO₄ → BaSO₄↓ + Cu(OH)₂↓")
+	var p8: Dictionary = ReactionEngine.mix("caoh2", "na2co3")
+	_check(str(p8.state) == "caoh2_na2co3" and str(p8.note).contains("Ca(OH)₂ + Na₂CO₃ → CaCO₃↓ + 2NaOH")
+		and (ReactionEngine.state_info(str(p8.state)).precip_color as Color) == Color("#F8FAFC"),
+		"澄清石灰水 + 碳酸钠 → 变浑浊（CaCO₃ 白色沉淀）：Ca(OH)₂ + Na₂CO₃ → CaCO₃↓ + 2NaOH")
+
+	# --- 铵盐 + 碱、酸式碳酸盐 + 酸、亚硫酸盐 + 酸 ---
+	var a1: Dictionary = ReactionEngine.mix("nh4so4", "naoh")
+	_check(str(a1.state) == "naoh_nh4so4" and str(a1.effect) == "bubbles"
+		and str(ReactionEngine.state_info(str(a1.state)).get("gas_name", "")) == "NH₃"
+		and str(a1.note).contains("(NH₄)₂SO₄ + 2NaOH → Na₂SO₄ + 2NH₃↑ + 2H₂O"),
+		"硫酸铵 + 氢氧化钠 → 放出刺激性气味 NH₃：(NH₄)₂SO₄ + 2NaOH → Na₂SO₄ + 2NH₃↑ + 2H₂O")
+	var a2: Dictionary = ReactionEngine.mix("nh4so4", "caoh2")
+	_check(str(a2.effect) == "bubbles" and str(ReactionEngine.state_info(str(a2.state)).get("gas_name", "")) == "NH₃",
+		"铵盐 + 碱规则不限于 NaOH（石灰水同样放出 NH₃）")
+	var b1: Dictionary = ReactionEngine.mix("nahco3", "hcl")
+	_check(str(b1.state) == "hcl_nahco3" and str(b1.effect) == "bubbles"
+		and str(ReactionEngine.state_info(str(b1.state)).get("gas_name", "")) == "CO₂"
+		and str(b1.note).contains("NaHCO₃ + HCl → NaCl + H₂O + CO₂↑"),
+		"碳酸氢钠 + 稀盐酸 → 立即放出 CO₂：NaHCO₃ + HCl → NaCl + H₂O + CO₂↑")
+	var b2: Dictionary = ReactionEngine.mix("na2co3", "hcl")
+	var b3: Dictionary = ReactionEngine.mix("nahco3", "hcl")
+	_check(float(ReactionEngine.state_info(str(b2.state)).get("gas_rate", 0.0)) == 0.0
+		and float(ReactionEngine.state_info(str(b3.state)).get("gas_rate", 0.0)) > 2.0,
+		"碳酸钠逐滴加酸先生成 NaHCO₃ 不产气，而碳酸氢钠直接加入立即产气（性质对比由对象自身规则得出）")
+	var s1: Dictionary = ReactionEngine.mix("na2so3", "hcl")
+	_check(str(s1.state) == "hcl_na2so3" and str(s1.effect) == "bubbles"
+		and str(ReactionEngine.state_info(str(s1.state)).get("gas_name", "")) == "SO₂"
+		and str(s1.note).contains("Na₂SO₃ + 2HCl → 2NaCl + H₂O + SO₂↑"),
+		"亚硫酸钠 + 稀盐酸 → 放出刺激性气味 SO₂：Na₂SO₃ + 2HCl → 2NaCl + H₂O + SO₂↑")
+
+	# --- 多区间指示剂（按 pH 查色） ---
+	var lit := ChemLibrary.get_reagent("litmus") as ChemIndicator
+	var mo := ChemLibrary.get_reagent("methylorange") as ChemIndicator
+	_check(lit.has_ranges() and mo.has_ranges() and mo.look_ph(1.0).color == Color("#EF4444")
+		and mo.look_ph(4.0).color == Color("#F97316") and mo.look_ph(7.0).color == Color("#FACC15")
+		and mo.look_ph(13.0).color == Color("#FACC15") and lit.look_ph(3.0).color == Color("#EF4444")
+		and lit.look_ph(7.0).color == Color("#8B5CF6") and lit.look_ph(11.0).color == Color("#3B82F6"),
+		"指示剂多区间变色表：石蕊 pH<5 红 / 5–8 紫 / >8 蓝；甲基橙 <3.1 红 / 3.1–4.4 橙 / >4.4 黄")
+	var i1: Dictionary = ReactionEngine.mix("ch3cooh", "methylorange")
+	var i2: Dictionary = ReactionEngine.mix("water", "methylorange")
+	var i3: Dictionary = ReactionEngine.mix("fecl3", "litmus")
+	_check((ReactionEngine.state_info(str(i1.state)).color as Color) == Color("#EF4444")
+		and (ReactionEngine.state_info(str(i2.state)).color as Color) == Color("#FACC15")
+		and (ReactionEngine.state_info(str(i3.state)).color as Color) == Color("#EF4444")
+		and str(ReactionEngine.state_info(str(i3.state)).name).contains("变红"),
+		"指示剂按溶液 pH 显色：醋酸遇甲基橙变红、水中甲基橙呈黄、FeCl₃ 水解显酸性使石蕊变红（不写具体药品对）")
+	var n1: Dictionary = ReactionEngine.mix("nh3h2o", "phenolphthalein")
+	_check(str(n1.state) == "nh3h2o_phenolphthalein" and (ReactionEngine.state_info(str(n1.state)).color as Color) == Color("#F472B6"),
+		"氨水显碱性使酚酞变红（弱碱同样按通用显色规则）")
+	var k1: Dictionary = ReactionEngine.mix("kmno4", "naoh")
+	_check(str(k1.state).begins_with("mix:") or str(k1.state).begins_with("kmno4"), "高锰酸钾 + 氢氧化钠不满足沉淀 / 复分解规则（保持混合液）")
+
+	# --- 新气体的收集方法（按密度与水溶性通用判定） ---
+	var c_nh3: Dictionary = ChemRules.collect_method("NH₃", true, false)
+	var c_nh3w: Dictionary = ChemRules.collect_method("NH₃", false, true)
+	var c_no2: Dictionary = ChemRules.collect_method("NO₂", false, false)
+	var c_no2w: Dictionary = ChemRules.collect_method("NO₂", false, true)
+	var c_so2: Dictionary = ChemRules.collect_method("SO₂", false, false)
+	var c_no: Dictionary = ChemRules.collect_method("NO", false, true)
+	_check(c_nh3.method == "向下排空气法" and bool(c_nh3.ok) and not bool(c_nh3w.ok)
+		and c_no2.method == "向上排空气法" and bool(c_no2.ok) and not bool(c_no2w.ok)
+		and c_so2.method == "向上排空气法" and bool(c_so2.ok) and bool(c_no.ok),
+		"新气体收集方法由密度 / 水溶性属性自动判定（NH₃ 向下排空气、NO₂ / SO₂ 向上排空气、NO 可排水法）")
+
+	# --- 新药品与通用过程（过滤 / 蒸发） ---
+	var f1: Dictionary = ReactionEngine.filter_split(ReactionEngine.compose_state(["caco3", "water"]))
+	_check(bool(f1.has_solid) and (f1.retained as Array).has("caco3") and (f1.filtrate as Array).has("water"), "过滤：难溶 CaCO₃ 截留、水穿透")
+	var ev: Dictionary = ReactionEngine.evap_info(ReactionEngine.compose_state(["nahco3", "water"]))
+	_check(bool(ev.has_water) and bool(ev.has_solute) and absf(float(ev.crystal_onset) - 51.0) < 0.5
+		and str(ev.crystal_name).contains("碳酸氢钠"),
+		"蒸发结晶按溶解度参数推导：NaHCO₃（9.6 g）比 NaCl（36 g）更早析出（onset ≈ 51%）")
+
+	# --- 页面级：新药品可在药品页签找到且密度不破坏现有布局 ---
+	var bottle := _mod.find_apparatus("bottle_agno3")
+	_check(not bottle.is_empty() and str(bottle.get("bottle_of", "")) == "agno3", "每种新药品都可生成实体试剂瓶（bottle_agno3）")
 
 
 func _test_solver() -> void:
@@ -515,7 +736,7 @@ func _test_page_integration() -> void:
 	(btns["reagents"] as Button).pressed.emit()
 	await get_tree().process_frame
 	var grid: GridContainer = lab.get("_apparatus_grid")
-	_check(grid != null and grid.get_child_count() == 11 and grid.get_child(0) is ReagentCard, "药品页签显示 11 张药品卡片")
+	_check(grid != null and grid.get_child_count() == 35 and grid.get_child(0) is ReagentCard, "药品页签显示 35 张药品卡片")
 	# v0.22.0：未选中容器时点击药品 → 在画布放置该药品的试剂瓶（A5 自由摆放），不加入容器
 	var before_n := canvas.get_nodes().size()
 	canvas.select_node(null)
