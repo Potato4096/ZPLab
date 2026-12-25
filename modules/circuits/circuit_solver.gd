@@ -43,6 +43,13 @@ var _fuse_load: Dictionary = {}
 var _fuse_acc: Dictionary = {}
 var _led_state: Dictionary = {}
 
+# v0.25.0：探究式实验数据轨迹。每次 _solve() 追加一份快照（通路 / 断路 / 短路），
+# 跨 refresh_live() 保留、仅在 reset() 清空，供 step_checks 判断「多组不同电压 / 电阻 / 滑片」数据。
+var trials: Array = []
+# 会话事件统计：short 出现过短路 / blown 熔断次数 / blown_by_short 短路引起熔断 /
+# conduct 出现过通路 / open 出现过断路 / reverse 电表正负接反 / over_range 电表超量程
+var history: Dictionary = {"short": false, "blown": 0, "blown_by_short": false, "conduct": false, "open": false, "reverse": false, "over_range": false}
+
 # 并查集 / 节点编号（_solve 期间的有效上下文）
 var _uf_parent: Dictionary = {}
 var _uf_root_net: Dictionary = {}
@@ -67,6 +74,8 @@ func _on_reset() -> void:
 	_fuse_load.clear()
 	_fuse_acc.clear()
 	_led_state.clear()
+	trials.clear()
+	history = {"short": false, "blown": 0, "blown_by_short": false, "conduct": false, "open": false, "reverse": false, "over_range": false}
 
 
 func _on_start() -> void:
@@ -95,6 +104,9 @@ func _step(dt: float) -> void:
 			_fuse_acc[id] = acc
 			if acc >= FUSE_BLOW_T:
 				_fuse_acc[id] = 0.0
+				history["blown"] = int(history.get("blown", 0)) + 1
+				if _short:
+					history["blown_by_short"] = true
 				f.set_prop("blown", true)
 				blown_any = true
 				fault_changed.emit("保险丝熔断：电流 %.2f A 超过额定 %.2f A" % [cur, rated])
@@ -263,8 +275,8 @@ func _solve() -> void:
 			var vf := maxf(float(led.get_prop("forward_voltage", 2.0)), 0.5)
 			var vdiff := float(v[na]) - float(v[nc])
 			if bool(cur.get(id, false)):
-				# 导通态：支路电流 i_b 为负表示正向电流，若出现反向则关断
-				if float(led_i.get(id, 0.0)) > 1e-5:
+				# 导通态：支路电流 i_b 为负表示正向电流；一旦不是明显的正向电流（反向或浮空为 0）即关断
+				if float(led_i.get(id, 0.0)) > -1e-5:
 					cur[id] = false
 					any_change = true
 			elif vdiff > vf + 0.002:
@@ -306,7 +318,7 @@ func _solve() -> void:
 		if nn3 == np3 or rext < SHORT_REXT:
 			_short = true
 		total_batt_i += absf(i_b)
-		batt_info.append({"node": bat, "i": i_b, "u": u_term, "rext": rext, "short": (nn3 == np3 or rext < SHORT_REXT)})
+		batt_info.append({"node": bat, "i": i_b, "u": u_term, "rext": rext, "e": e3, "short": (nn3 == np3 or rext < SHORT_REXT)})
 
 	# 4) 小灯泡读数
 	var bulb_res: Array = []
@@ -388,8 +400,10 @@ func _solve() -> void:
 				data["readout"] = "I = %.3f A" % absf(i_am)
 				if i_am < -0.0005:
 					data["warning"] = "正负接线柱接反"
+					history["reverse"] = true
 				elif absf(i_am) > range_a + 0.0005:
 					data["warning"] = "超出量程 %.1f A" % range_a
+					history["over_range"] = true
 			data["vectors"] = []
 			_result[am] = data
 		elif kind == "voltmeter":
@@ -400,8 +414,10 @@ func _solve() -> void:
 			data["readout"] = "U = %.2f V" % absf(u_vm)
 			if u_vm < -0.005:
 				data["warning"] = "正负接线柱接反"
+				history["reverse"] = true
 			elif absf(u_vm) > range_v + 0.005:
 				data["warning"] = "超出量程 %.0f V" % range_v
+				history["over_range"] = true
 			data["vectors"] = []
 			_result[vm] = data
 
@@ -537,6 +553,103 @@ func _solve() -> void:
 		"v_nodes": v_nodes,
 		"extra": extra,
 	}
+	_record_trial(batt_info, bulb_res, v_nodes, cur, led_i2, total_batt_i)
+	if _short:
+		history["short"] = true
+	elif any_current:
+		history["conduct"] = true
+	else:
+		history["open"] = true
+
+
+## 记录一次求解快照（v0.25.0）：供探究式实验的步骤判定统计多组不同条件的数据点。
+func _record_trial(batt_info: Array, bulb_res: Array, v_nodes: Array, led_on: Dictionary, led_i_map: Dictionary, total_batt_i: float) -> void:
+	var e0 := 0.0
+	var u_term := 0.0
+	if not batt_info.is_empty():
+		e0 = absf(float(batt_info[0].get("e", 0.0)))
+		u_term = absf(float(batt_info[0].get("u", 0.0)))
+	var res_list: Array = []
+	for rn in _resistors:
+		var na := _tnode(rn, "a")
+		var nb := _tnode(rn, "b")
+		var rval := clampf(float(rn.get_prop("resistance", 10.0)), 1.0, 5000.0)
+		var u_r := 0.0
+		if na >= 0 and nb >= 0:
+			u_r = absf(float(v_nodes[na]) - float(v_nodes[nb]))
+		res_list.append({"r": rval, "u": u_r, "i": u_r / rval})
+	var rh_list: Array = []
+	for rh in _rheostats:
+		var rmax := clampf(float(rh.get_prop("max_resistance", 20.0)), 1.0, 1000.0)
+		var s := clampf(float(rh.get_prop("slider", 0.5)), 0.0, 1.0)
+		var eff := _rheostat_effective(rh, s, rmax)
+		rh_list.append({"r": float(eff.get("r", 0.0)), "slider": s})
+	var bulb_list: Array = []
+	for item in bulb_res:
+		var b: ApparatusNode = item["node"]
+		bulb_list.append({
+			"u": float(item["u"]), "i": float(item["i"]), "p": float(item["p"]),
+			"ratio": float(item["ratio"]),
+			"rated_v": maxf(float(b.get_prop("rated_voltage", 2.5)), 0.1),
+			"rated_p": maxf(float(b.get_prop("rated_power", 0.75)), 0.01),
+		})
+	var vm_list: Array = []
+	for vm in _voltmeters:
+		var na_v := _tnode(vm, "-")
+		var nb_v := _tnode(vm, "+")
+		var u_v := 0.0
+		if na_v >= 0 and nb_v >= 0:
+			u_v = absf(float(v_nodes[nb_v]) - float(v_nodes[na_v]))
+		vm_list.append({"u": u_v})
+	var am_list: Array = []
+	for am in _ammeters:
+		var na_a := _tnode(am, "-")
+		var nb_a := _tnode(am, "+")
+		var i_a := 0.0
+		if na_a >= 0 and nb_a >= 0:
+			i_a = absf((float(v_nodes[nb_a]) - float(v_nodes[na_a])) / SMALL_R)
+		am_list.append({"i": i_a})
+	var led_list: Array = []
+	for led in _leds:
+		var lid3: int = int(led.get_instance_id())
+		var on3 := bool(led_on.get(lid3, false))
+		var i_l := maxf(-float(led_i_map.get(lid3, 0.0)), 0.0) if on3 else 0.0
+		led_list.append({"on": on3, "i": i_l})
+	var dp_list: Array = []
+	for dp in _dpdts:
+		dp_list.append({"throw2": bool(dp.get_prop("throw2", false))})
+	var fu_list: Array = []
+	for fu in _fuses:
+		fu_list.append({"blown": bool(fu.get_prop("blown", false)), "i": absf(float(_fuse_load.get(fu, 0.0)))})
+	var sw_list: Array = []
+	for sw in _switches:
+		sw_list.append(bool(sw.get_prop("closed", false)))
+	trials.append({
+		"status": status_text,
+		"e": e0,
+		"u_term": u_term,
+		"i_src": absf(total_batt_i),
+		"resistors": res_list,
+		"rheostats": rh_list,
+		"bulbs": bulb_list,
+		"voltmeters": vm_list,
+		"ammeters": am_list,
+		"leds": led_list,
+		"dpdt": dp_list,
+		"fuses": fu_list,
+		"switches": sw_list,
+	})
+	if trials.size() > 200:
+		trials.pop_front()
+
+
+## 当前求解快照（供模块 step_checks 以鸭子类型读取，避免跨模块类型依赖）。
+func snapshot_trials() -> Array:
+	return trials
+
+
+func snapshot_history() -> Dictionary:
+	return history
 
 
 ## 滑动变阻器 4 接线柱几何模型：下方 A/B 接电阻丝两端，上方 C/D 经滑杆接滑片。

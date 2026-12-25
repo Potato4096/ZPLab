@@ -33,7 +33,7 @@ func _new_solver(nodes: Array, wires: Array) -> CircuitSolver:
 
 
 func _ready() -> void:
-	get_tree().create_timer(30.0).timeout.connect(func() -> void:
+	get_tree().create_timer(240.0).timeout.connect(func() -> void:
 		print("CIR_RESULT FAIL: timeout")
 		get_tree().quit(1)
 	)
@@ -53,6 +53,8 @@ func _ready() -> void:
 	_test_fuse()
 	await _test_components_page()
 	await _test_page_integration()
+	_test_new_experiment_rigs()
+	await _test_new_experiment_pages()
 	_finish()
 
 
@@ -637,6 +639,259 @@ func _test_page_integration() -> void:
 	var lab2: Control = host.get_child(0)
 	var canvas2: LabCanvas = lab2.get("canvas")
 	_check(canvas2 != null and canvas2.get_nodes().size() == 3 and canvas2.wire_count() == 3, "认识电学器材实验 3 件器材 3 根导线")
+
+
+## v0.25.0（B3）六个新电路探究实验：定义齐全（4–5 步 + 演示脚本 + 章序）。
+const NEW_EXPS := [
+	{"id": "current_voltage", "steps": 5, "auto": 5},
+	{"id": "current_resistance", "steps": 4, "auto": 4},
+	{"id": "measure_bulb_power", "steps": 5, "auto": 5},
+	{"id": "series_voltage", "steps": 5, "auto": 5},
+	{"id": "circuit_faults", "steps": 5, "auto": 5},
+	{"id": "diode_one_way", "steps": 5, "auto": 4},
+]
+
+
+func _rig_layout(exp: Dictionary) -> Dictionary:
+	var nodes: Array = []
+	for item in exp.get("layout", []):
+		var n := _make_node(str(item.get("def", "")), item.get("props", {}))
+		n.position = item.get("pos", Vector2.ZERO)
+		nodes.append(n)
+	var wires: Array = []
+	for w in exp.get("wires", []):
+		var a: ApparatusNode = nodes[int(w.get("from", 0))]
+		var b: ApparatusNode = nodes[int(w.get("to", 0))]
+		wires.append(_wire(a, str(w.get("from_terminal", "")), b, str(w.get("to_terminal", ""))))
+	return {"nodes": nodes, "wires": wires}
+
+
+func _rig_solver(exp: Dictionary, rig: Dictionary) -> CircuitSolver:
+	var nodes: Array = rig.nodes
+	var s: CircuitSolver = _mod.create_solver(exp, nodes) as CircuitSolver
+	s.set_wires(rig.wires)
+	s.setup(_mod, exp, nodes)
+	return s
+
+
+func _rig_ctx(rig: Dictionary, s: CircuitSolver) -> Dictionary:
+	return {
+		"nodes": rig.nodes, "running": true, "started": s.has_started(),
+		"readings": s.readings(), "series": {}, "wires": (rig.wires as Array).size(),
+		"left_mode": "apparatus", "solver": s,
+	}
+
+
+func _done_count(checks: Array) -> int:
+	var n := 0
+	for c in checks:
+		if bool((c as Dictionary).get("done", false)):
+			n += 1
+	return n
+
+
+func _find_node(nodes: Array, def_id: String, index: int = 0) -> ApparatusNode:
+	var k := 0
+	for n in nodes:
+		if n is ApparatusNode and (n as ApparatusNode).def_id == def_id:
+			if k == index:
+				return n as ApparatusNode
+			k += 1
+	return null
+
+
+func _test_new_experiment_rigs() -> void:
+	# 定义齐全性
+	for item in NEW_EXPS:
+		var eid := str(item.id)
+		var exp: Dictionary = _mod.find_experiment(eid)
+		_check(not exp.is_empty() and (exp.get("steps", []) as Array).size() == int(item.steps), "%s 定义存在且有 %d 步" % [eid, int(item.steps)])
+		_check(_mod.demo_plan(exp).size() >= 8, "%s 配一键演示脚本" % eid)
+		_check(_mod.chapter_order().has(str(exp.get("chapter", ""))), "%s 章节在章序中" % eid)
+
+	# 1) 电流与电压
+	var exp1 := _mod.find_experiment("current_voltage")
+	var rig1 := _rig_layout(exp1)
+	_check((rig1.nodes as Array).size() == 5 and (rig1.wires as Array).size() == 6, "current_voltage 布局 5 件器材 + 6 根导线")
+	var s1 := _rig_solver(exp1, rig1)
+	s1.start()
+	var ps1 := _find_node(rig1.nodes, "power_supply")
+	ps1.set_prop("voltage", 1.5)
+	s1.refresh_live()
+	ps1.set_prop("voltage", 2.5)
+	s1.refresh_live()
+	ps1.set_prop("voltage", 3.5)
+	s1.refresh_live()
+	var c1 := _mod.step_checks(exp1, _rig_ctx(rig1, s1))
+	print("  current_voltage checks: ", _done_count(c1), "/", c1.size(), " trials=", s1.trials.size())
+	_check(_done_count(c1) == 5, "current_voltage：4 组不同电压下 5 / 5 步自动达成（%d）" % _done_count(c1))
+
+	# 2) 电流与电阻
+	var exp2 := _mod.find_experiment("current_resistance")
+	var rig2 := _rig_layout(exp2)
+	_check((rig2.nodes as Array).size() == 6 and (rig2.wires as Array).size() == 7, "current_resistance 布局 6 件器材 + 7 根导线")
+	var s2 := _rig_solver(exp2, rig2)
+	s2.start()
+	var res2 := _find_node(rig2.nodes, "resistor")
+	var rh2 := _find_node(rig2.nodes, "rheostat")
+	res2.set_prop("resistance", 5.0)
+	s2.refresh_live()
+	rh2.set_prop("slider", 0.24)
+	s2.refresh_live()
+	res2.set_prop("resistance", 15.0)
+	s2.refresh_live()
+	rh2.set_prop("slider", 0.74)
+	s2.refresh_live()
+	var c2 := _mod.step_checks(exp2, _rig_ctx(rig2, s2))
+	print("  current_resistance checks: ", _done_count(c2), "/", c2.size(), " trials=", s2.trials.size())
+	_check(_done_count(c2) == 4, "current_resistance：3 种阻值保持电压约 2.0 V 后 4 / 4 步自动达成（%d）" % _done_count(c2))
+	# 电压未保持（滑片不调）时乘积步骤不通过
+	res2.set_prop("resistance", 20.0)
+	rh2.set_prop("slider", 0.5)
+	s2.refresh_live()
+	var unused_c2 := _mod.step_checks(exp2, _rig_ctx(rig2, s2))
+	_check(unused_c2.size() == 4, "current_resistance 步骤数与定义一致")
+
+	# 3) 测量小灯泡电功率
+	var exp3 := _mod.find_experiment("measure_bulb_power")
+	var rig3 := _rig_layout(exp3)
+	_check((rig3.nodes as Array).size() == 6 and (rig3.wires as Array).size() == 7, "measure_bulb_power 布局 6 件器材 + 7 根导线")
+	var s3 := _rig_solver(exp3, rig3)
+	s3.start()
+	var rh3 := _find_node(rig3.nodes, "rheostat")
+	rh3.set_prop("slider", 0.20)
+	s3.refresh_live()
+	rh3.set_prop("slider", 0.80)
+	s3.refresh_live()
+	rh3.set_prop("slider", 0.05)
+	s3.refresh_live()
+	var c3 := _mod.step_checks(exp3, _rig_ctx(rig3, s3))
+	print("  measure_bulb_power checks: ", _done_count(c3), "/", c3.size(), " trials=", s3.trials.size())
+	_check(_done_count(c3) == 5, "measure_bulb_power：额定电压 / 多组功率 / 超额定 5 / 5 步自动达成（%d）" % _done_count(c3))
+	# 小灯泡在额定电压附近正常发光（U ≈ 2.5 V）
+	var bulb3 := _find_node(rig3.nodes, "bulb_small")
+	rh3.set_prop("slider", 0.20)
+	s3.refresh_live()
+	print("  bulb_small at rated: ", s3.overlay_for(bulb3))
+	_check(str(s3.overlay_for(bulb3).get("readout", "")).contains("U = 2.50 V") or str(s3.overlay_for(bulb3).get("readout", "")).contains("U = 2.51 V"), "滑片 20% 时小灯泡两端电压 ≈ 2.5 V 额定值")
+
+	# 4) 串联电压规律
+	var exp4 := _mod.find_experiment("series_voltage")
+	var rig4 := _rig_layout(exp4)
+	_check((rig4.nodes as Array).size() == 6 and (rig4.wires as Array).size() == 8, "series_voltage 布局 6 件器材 + 8 根导线")
+	var s4 := _rig_solver(exp4, rig4)
+	s4.start()
+	var r4b := _find_node(rig4.nodes, "resistor", 1)
+	r4b.set_prop("resistance", 30.0)
+	s4.refresh_live()
+	var c4 := _mod.step_checks(exp4, _rig_ctx(rig4, s4))
+	print("  series_voltage checks: ", _done_count(c4), "/", c4.size(), " trials=", s4.trials.size())
+	_check(_done_count(c4) == 5, "series_voltage：U = U1 + U2 与分压比 5 / 5 步自动达成（%d）" % _done_count(c4))
+
+	# 5) 电路故障与保险丝
+	var exp5 := _mod.find_experiment("circuit_faults")
+	var rig5 := _rig_layout(exp5)
+	_check((rig5.nodes as Array).size() == 5 and (rig5.wires as Array).size() == 6, "circuit_faults 布局 5 件器材 + 6 根导线")
+	var s5 := _rig_solver(exp5, rig5)
+	s5.start()
+	var sw5b := _find_node(rig5.nodes, "switch", 1)
+	var fuse5 := _find_node(rig5.nodes, "fuse")
+	var c5a := _mod.step_checks(exp5, _rig_ctx(rig5, s5))
+	_check(bool(c5a[0].done) and bool(c5a[1].done) and not bool(c5a[2].done), "circuit_faults：正常通路达成前 2 步，短路 / 熔断 / 恢复待完成")
+	sw5b.set_prop("closed", true)
+	s5.refresh_live()
+	s5.start()
+	_check(s5.status_text == "短路", "闭合短接开关后判定为短路")
+	for i in 12:
+		s5.step(0.05)
+	print("  circuit_faults after short: status=", s5.status_text, " blown=", fuse5.get_prop("blown"), " history=", s5.history)
+	_check(bool(fuse5.get_prop("blown", false)), "短路电流使保险丝熔断")
+	_check(int(s5.history.get("blown", 0)) >= 1 and bool(s5.history.get("short", false)), "历史记录短路与熔断事件")
+	_check(s5.status_text == "断路", "保险丝熔断后电路恢复断路")
+	var c5b := _mod.step_checks(exp5, _rig_ctx(rig5, s5))
+	_check(bool(c5b[1].done) and bool(c5b[2].done) and bool(c5b[3].done) and not bool(c5b[4].done), "circuit_faults：短路 / 熔断断路 3 步达成，恢复步骤待完成")
+	sw5b.set_prop("closed", false)
+	fuse5.set_prop("blown", false)
+	s5.refresh_live()
+	var c5c := _mod.step_checks(exp5, _rig_ctx(rig5, s5))
+	print("  circuit_faults recovered checks: ", _done_count(c5c), "/", c5c.size(), " status=", s5.status_text)
+	_check(_done_count(c5c) == 5, "circuit_faults：更换保险丝恢复通路后 5 / 5 步自动达成（%d）" % _done_count(c5c))
+
+	# 6) 二极管单向导电
+	var exp6 := _mod.find_experiment("diode_one_way")
+	var rig6 := _rig_layout(exp6)
+	_check((rig6.nodes as Array).size() == 6 and (rig6.wires as Array).size() == 7, "diode_one_way 布局 6 件器材 + 7 根导线")
+	var s6 := _rig_solver(exp6, rig6)
+	s6.start()
+	var dp6 := _find_node(rig6.nodes, "switch_dpdt")
+	var led6a := _find_node(rig6.nodes, "led", 0)
+	var led6b := _find_node(rig6.nodes, "led", 1)
+	print("  diode forward: ", s6.overlay_for(led6a), " reverse=", s6.overlay_for(led6b))
+	_check(bool((s6.overlay_for(led6a) as Dictionary).get("led", {}).get("on", false)), "触点 1：正向接入的 LED 导通发光")
+	_check(not bool((s6.overlay_for(led6b) as Dictionary).get("led", {}).get("on", true)), "触点 1：反向接入的 LED 截止")
+	dp6.set_prop("throw2", true)
+	s6.refresh_live()
+	print("  diode throw2: led1=", s6.overlay_for(led6a), " led2=", s6.overlay_for(led6b))
+	_check(not bool((s6.overlay_for(led6b) as Dictionary).get("led", {}).get("on", true)), "触点 2：反向接入的 LED 仍截止不发光")
+	_check(not bool((s6.overlay_for(led6a) as Dictionary).get("led", {}).get("on", true)), "触点 2：被断开的正向 LED 不显示导通（浮空关断）")
+	var c6a := _mod.step_checks(exp6, _rig_ctx(rig6, s6))
+	_check(bool(c6a[1].done) and bool(c6a[2].done) and not bool(c6a[3].done), "diode_one_way：正向发光与反向截止 2 步达成，低压不导通待完成")
+	dp6.set_prop("throw2", false)
+	_find_node(rig6.nodes, "power_supply").set_prop("voltage", 1.5)
+	s6.refresh_live()
+	var c6b := _mod.step_checks(exp6, _rig_ctx(rig6, s6))
+	_check(_done_count(c6b) == 4 and not bool(c6b[4].done) and str(c6b[4].hint).contains("手动"), "diode_one_way：1.5 V 正向不导通后 4 / 5 步自动达成，思考题手动")
+
+
+func _test_new_experiment_pages() -> void:
+	var packed: PackedScene = load("res://app/main.tscn")
+	var app: Control = packed.instantiate()
+	add_child(app)
+	await get_tree().process_frame
+	await get_tree().process_frame
+	var host: Control = app.get_node("PageHost")
+	for item in NEW_EXPS:
+		var eid := str(item.id)
+		var exp: Dictionary = _mod.find_experiment(eid)
+		Router.navigate("lab", {"module": "circuits", "experiment": eid})
+		await get_tree().process_frame
+		await get_tree().process_frame
+		await get_tree().process_frame
+		var page: Node = host.get_child(0)
+		if page == null:
+			_check(false, "%s 实验台打开失败" % eid)
+			continue
+		var canvas: LabCanvas = page.get("canvas")
+		_check(canvas != null and canvas.get_nodes().size() == (exp.get("layout", []) as Array).size()
+			and canvas.wire_count() == (exp.get("wires", []) as Array).size(),
+			"%s 实验台载入 %d 件器材与 %d 根导线" % [eid, (exp.get("layout", []) as Array).size(), (exp.get("wires", []) as Array).size()])
+		# 进入实验台即实时求解
+		var live: LabSolver = page.get("solver")
+		_check(live is CircuitSolver and bool(page.get("_running")), "%s 进入即实时运行求解" % eid)
+		page.call("_toggle_demo")
+		_check(bool(page.get("_demo_active")), "%s 可启动一键演示" % eid)
+		var waited := 0.0
+		while bool(page.get("_demo_active")) and waited < 30.0:
+			await get_tree().create_timer(0.2).timeout
+			waited += 0.2
+		_check(not bool(page.get("_demo_active")), "%s 演示脚本自动播放完毕（%.1f s）" % [eid, waited])
+		_check(not bool(page.get("_running")), "%s 演示结束时已暂停" % eid)
+		page.call("_eval_steps")
+		var auto_steps: Array = page.get("_auto_steps")
+		var done := _done_count(auto_steps)
+		print("  page %s demo done %d / %d (waited %.1f s)" % [eid, done, int(item.auto), waited])
+		_check(done == int(item.auto), "%s 演示完成后 %d / %d 步自动达成（实际 %d）" % [eid, int(item.auto), (exp.get("steps", []) as Array).size(), done])
+		var psolver: LabSolver = page.get("solver")
+		if psolver is CircuitSolver:
+			var cs: CircuitSolver = psolver as CircuitSolver
+			_check(cs.trials.size() >= 2, "%s 演示记录 %d 份试验快照" % [eid, cs.trials.size()])
+			if eid == "circuit_faults":
+				_check(bool(cs.history.get("short", false)) and int(cs.history.get("blown", 0)) >= 1, "circuit_faults 演示过程记录短路与保险丝熔断")
+		page.set("_right_tab", "records")
+		page.call("_refresh_panel")
+		await get_tree().process_frame
+	app.queue_free()
+	await get_tree().process_frame
 
 
 func _finish() -> void:

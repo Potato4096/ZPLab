@@ -14,8 +14,9 @@ ZPLab 是一个基于 **Godot 4.8** 的大型虚拟实验教学平台，对标 N
 - 在线地址：**https://potato4096.github.io/ZPLab/**
 - 自动发布：推送到 `main` 分支（或在 Actions 页手动触发 `Deploy Web to GitHub Pages`）后，GitHub Actions 自动在 Ubuntu 无头环境导出 Godot Web 版并发布到独立的 `gh-pages` 分支；仓库 Settings → Pages 的 Source 设为 `gh-pages` 分支 `/ (root)`。构建脚本见 `.github/workflows/deploy-pages.yml`。
 
-## 当前进度（v0.24.0 · 6 板块 28 个实验 · 电路 14 件器材；实时运算 + 自由沙盘 + 多 PCK 按需加载 + PWA 缓存）
+## 当前进度（v0.25.0 · 6 板块 34 个实验 · 电路 14 件器材 / 9 个实验；实时运算 + 自由沙盘 + 多 PCK 按需加载 + PWA 缓存）
 
+- **阶段 B3 · 电路新实验六连发（v0.25.0，D-077）**：电路板块 3 → 9 个实验，全部 4–5 步自动判定 + 一键演示——`current_voltage`「探究电流与电压的关系」（学生电源调压测 3–4 组 U、I，验证 U/I 比值不变）、`current_resistance`「探究电流与电阻的关系」（换 5/10/15/20 Ω 定值电阻并调滑动变阻器滑片保持电压表示数约 2.0 V，验证 I·R 不变）、`measure_bulb_power`「测量小灯泡的电功率」（伏安法：滑片调到 2.5 V 额定电压正常发光、多组实际功率对比、超额定偏亮）、`series_voltage`「探究串联电路的电压规律」（两只电压表测 U1、U2，验证 U = U1 + U2 与 U1/U2 = R1/R2）、`circuit_faults`「电路故障诊断与保险丝保护」（闭合并联开关短接灯泡 → 保险丝熔断切断电路 → 更换保险丝恢复通路）、`diode_one_way`「探究发光二极管的单向导电性」（单刀双掷切换正向 / 反向接入的两只 LED，并验证低于导通电压不导通）；`CircuitSolver` 新增**试验快照 `trials`（跨 `refresh_live()` 保留、仅 `reset()` 清空）与会话事件 `history`（短路 / 熔断 / 接反 / 超量程）**，并修正 LED 浮空时误显示导通的问题；`smoke_circuit` 扩至 204 项 OK，新增 6 张截图 `lab_circuit_voltage / lab_circuit_resistance / lab_circuit_power / lab_circuit_series_voltage / lab_circuit_faults / lab_circuit_diode`（共 48 张）。
 - **阶段 B2 · 电路常见元件大扩充（v0.24.0，D-076）**：电路板块 5 → 14 件自绘器材——新增 **学生电源**（0–12 V 连续可调、内阻可调）、**小灯泡（小功率）**、**定值电阻**（5–500 Ω）、**滑动变阻器**（最大 5–50 Ω、滑片 0–100%，下 A/B + 上 C/D 四接线柱；A + 上 = R·s、B + 上 = R·(1−s)、A + B = 全阻值）、**单刀双掷开关**（公共 A 掷向触点 1 / 2）、**发光二极管**（正向达导通电压导通发光、反向截止，分段线性迭代求解）、**电铃**（通电响铃声波）、**电动机**（通电转动扇叶）、**保险丝**（超额定累积熔断，属性面板可更换恢复）；`CircuitSolver` 升级为通用 MNA + 多端辅助节点 + 非线性迭代；属性面板新增「断开该器材全部导线」，连线工具悬停接线柱高亮、任意工具右键删线；`smoke_circuit` 118 项全 OK、其余 8 个冒烟全 OK，新增截图 `lab_circuit_components / lab_circuit_actuators`（共 42 张）。
 - **阶段 B1 · 电路独立成第 6 板块 `circuits`（v0.23.0，D-075）**：
   - 新建 `modules/circuits/`（`CircuitsModule`，id `circuits`、名称「电路实验室」、简称「电路」、accent `#D97706`、自绘图标 `assets/icons/circuit.svg`）与 `circuit_solver.gd`（`CircuitSolver` MNA 求解器），迁移电池组 / 小灯泡 / 开关 / 电流表 / 电压表 5 件器材与 3 个实验（`intro_circuit / ohm_law / series_parallel`，**实验 id 保持不变**）；`PhysicsModule` 收敛为力学板块（斜面 / 小车 / 弹簧测力计 3 器材、2 实验，分类 `["力学"]`）；
@@ -165,9 +166,9 @@ ZPLab 是一个基于 **Godot 4.8** 的大型虚拟实验教学平台，对标 N
   - `ChemistrySolver`：每 0.25 s 采样写入「溶液温度（℃）」与「生成 CO₂ 体积（mL）」，记录页显示「溶液温度–时间图像」折线图并可导出 CSV；运行时加药 / 点灯不中断采样；
   - 6 个化学实验：`探究酸碱指示剂与溶液变色`、`碳酸钙与稀盐酸的反应`、`探究铁与硫酸铜溶液的反应`、`用 pH 传感器探究酸碱中和反应`（v0.17.0，滴定管 + pH 计与 pH–滴加体积曲线）、`探究碳酸钠与稀盐酸反应的用量与滴加顺序`、`探究锌与稀硫酸反应制取氢气`（v0.18.0）
 - 实验存档：保存为 `user://experiments/*.zplab`（含器材、参数与导线 `wires`），可在「打开」中重新加载并保持可撤销
-- 板块注册（6 个，v0.23.0 拆出电路）：**物理 · 力学**（斜面、小车、弹簧测力计 3 件器材、2 个实验）、**电路**（`CircuitsModule`，id `circuits`、accent `#D97706`、电池组 / 小灯泡 / 开关 / 电流表 / 电压表 5 件器材、3 个实验：认识电学实验器材 / 探究电流与电压、电阻的关系 / 探究并联电路的电流规律，实验 id 不变）、**化学**（12 件器材 + 4 件道具、6 个实验、11 种药品，含滴定管 / pH 计、中和滴定曲线、用量与滴加顺序、制取氢气、动态试剂瓶）、**光学**（8 件器材、6 个实验，含量角器 / 激光笔与光的反射定律）、**热学**（8 件器材、6 个实验，含试管（冰）与水浴热传递）、**声学**（8 件器材、5 个实验，含回声墙 / 声级计 / 噪声源 / 隔音板）—— 全部已开放，共 28 个实验
+- 板块注册（6 个，v0.23.0 拆出电路）：**物理 · 力学**（斜面、小车、弹簧测力计 3 件器材、2 个实验）、**电路**（`CircuitsModule`，id `circuits`、accent `#D97706`、14 件器材：电池组 / 学生电源 / 小灯泡 / 小灯泡（小功率）/ 开关 / 单刀双掷开关 / 电流表 / 电压表 / 定值电阻 / 滑动变阻器 / 发光二极管 / 电铃 / 电动机 / 保险丝；9 个实验：认识电学实验器材 / 探究电流与电压、电阻的关系 / 探究并联电路的电流规律 / 探究电流与电压的关系 / 探究电流与电阻的关系 / 测量小灯泡的电功率 / 探究串联电路的电压规律 / 电路故障诊断与保险丝保护 / 探究发光二极管的单向导电性，旧实验 id 不变）、**化学**（12 件器材 + 4 件道具、6 个实验、11 种药品，含滴定管 / pH 计、中和滴定曲线、用量与滴加顺序、制取氢气、动态试剂瓶）、**光学**（8 件器材、6 个实验，含量角器 / 激光笔与光的反射定律）、**热学**（8 件器材、6 个实验，含试管（冰）与水浴热传递）、**声学**（8 件器材、5 个实验，含回声墙 / 声级计 / 噪声源 / 隔音板）—— 全部已开放，共 34 个实验
 - 自绘 SVG 视觉资源（品牌 2 / 图标 48 / 器材 33；化学与热学容器插画不预置液体与火焰，全部由状态驱动；光路、像与示波器波形为运行时矢量自绘）、统一主题系统（浅色教学工作台 + 墨蓝顶栏 + 琥珀品牌色）
-- 开发自检：`tools/smoke_core.tscn`、`tools/smoke_ui.tscn`、`tools/smoke_sim.tscn`、`tools/smoke_circuit.tscn`、`tools/smoke_chem.tscn`、`tools/smoke_optics.tscn`、`tools/smoke_teach.tscn`、`tools/smoke_thermal.tscn`、`tools/smoke_acoustics.tscn` 9 个端到端冒烟全部通过；`tools/qa_shot.gd` 40 张页面截图
+- 开发自检：`tools/smoke_core.tscn`、`tools/smoke_ui.tscn`、`tools/smoke_sim.tscn`、`tools/smoke_circuit.tscn`、`tools/smoke_chem.tscn`、`tools/smoke_optics.tscn`、`tools/smoke_teach.tscn`、`tools/smoke_thermal.tscn`、`tools/smoke_acoustics.tscn` 9 个端到端冒烟全部通过；`tools/qa_shot.gd` 48 张页面截图
 
 - **光学板块与凸透镜成像（v0.5.0）**：
   - 新增独立板块 **光学实验室**（`OpticsModule`，accent `#7C3AED`）：4 件自绘器材 —— **光源**（物高 1–8 cm 可调）、**凸透镜**（焦距 f 5–30 cm 可调）、**光屏**、**光具座**（刻度 1 小格 = 1 cm），3 个实验：`认识光学实验器材`、`探究凸透镜成像的规律`、`测定凸透镜的焦距`；

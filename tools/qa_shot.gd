@@ -55,6 +55,18 @@ func RunIt() -> void:
 			Router.navigate("lab", {"module": "circuits", "experiment": "intro_circuit"})
 		"lab_circuit_actuators":
 			Router.navigate("lab", {"module": "circuits", "experiment": "intro_circuit"})
+		"lab_circuit_voltage":
+			Router.navigate("lab", {"module": "circuits", "experiment": "current_voltage"})
+		"lab_circuit_resistance":
+			Router.navigate("lab", {"module": "circuits", "experiment": "current_resistance"})
+		"lab_circuit_power":
+			Router.navigate("lab", {"module": "circuits", "experiment": "measure_bulb_power"})
+		"lab_circuit_series_voltage":
+			Router.navigate("lab", {"module": "circuits", "experiment": "series_voltage"})
+		"lab_circuit_faults":
+			Router.navigate("lab", {"module": "circuits", "experiment": "circuit_faults"})
+		"lab_circuit_diode":
+			Router.navigate("lab", {"module": "circuits", "experiment": "diode_one_way"})
 		"lab_chem":
 			Router.navigate("lab", {"module": "chemistry", "experiment": "ca_co3_hcl"})
 		"lab_chem_reagents":
@@ -396,6 +408,41 @@ func RunIt() -> void:
 					ccc.select_node(fu)
 				ccc.fit_view()
 				await _frames(40)
+	if (shot == "lab_circuit_voltage" or shot == "lab_circuit_resistance" or shot == "lab_circuit_power" or shot == "lab_circuit_series_voltage" or shot == "lab_circuit_faults" or shot == "lab_circuit_diode") and host != null and host.get_child_count() > 0:
+		# v0.25.0：B3 六个电路探究实验布局截图；故障实验额外闭合短接开关观察保险丝熔断
+		var np: Node = host.get_child(0)
+		var nc: LabCanvas = np.get("canvas")
+		if nc != null:
+			np.call("_ensure_running")
+			await _frames(20)
+			var sel_def := ""
+			match shot:
+				"lab_circuit_voltage":
+					sel_def = "power_supply"
+				"lab_circuit_resistance":
+					sel_def = "rheostat"
+				"lab_circuit_power":
+					sel_def = "rheostat"
+				"lab_circuit_series_voltage":
+					sel_def = "voltmeter"
+				"lab_circuit_faults":
+					sel_def = "fuse"
+				"lab_circuit_diode":
+					sel_def = "switch_dpdt"
+			if shot == "lab_circuit_faults":
+				var sw_bypass: ApparatusNode = null
+				for n in nc.get_nodes():
+					if n.def_id == "switch" and not bool(n.get_prop("closed", false)):
+						sw_bypass = n
+				if sw_bypass != null:
+					np.call("_apply_prop", sw_bypass, "closed", true)
+					await get_tree().create_timer(0.7).timeout
+			for n in nc.get_nodes():
+				if sel_def != "" and n.def_id == sel_def:
+					nc.select_node(n)
+					break
+			nc.fit_view()
+			await _frames(30)
 	if (shot == "lab_chem" or shot == "lab_chem_reagents" or shot == "lab_chem_records") and host != null and host.get_child_count() > 0:
 		var chem_page: Node = host.get_child(0)
 		var cc: LabCanvas = chem_page.get("canvas")
