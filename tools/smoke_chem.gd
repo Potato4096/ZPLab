@@ -31,6 +31,7 @@ func _ready() -> void:
 	_test_ions_c2()
 	_test_c3_batch1()
 	_test_c3_batch2()
+	_test_c1_batch3()
 	_test_solver()
 	_test_titration()
 	_test_hydrogen_gas()
@@ -51,7 +52,7 @@ func _ready() -> void:
 func _test_rules() -> void:
 	_check(_mod.status == "available" and _mod.is_available(), "化学板块状态为 available")
 	_check(_mod.reagents.size() == 35, "药品库 35 种药品")
-	_check(_mod.apparatus.size() == 23 and _mod.experiments.size() == 14, "23 件器材 / 14 个可运行实验（C3 批次 1·2 各新增 4 个）")
+	_check(_mod.apparatus.size() == 26 and _mod.experiments.size() == 14, "26 件器材 / 14 个可运行实验（C3 批次 1·2 各新增 4 个 + C1 批次 3 三件辅助器材）")
 	_check(_mod.categories == ["常用仪器", "测量与加热", "道具"], "分类：常用仪器 / 测量与加热 / 道具")
 	for e in _mod.experiments:
 		_check(not (e.get("layout", []) as Array).is_empty(), "实验「%s」带初始布局" % str(e.get("title", "")))
@@ -431,6 +432,90 @@ func _test_ions_c2() -> void:
 	# --- 页面级：新药品可在药品页签找到且密度不破坏现有布局 ---
 	var bottle := _mod.find_apparatus("bottle_agno3")
 	_check(not bottle.is_empty() and str(bottle.get("bottle_of", "")) == "agno3", "每种新药品都可生成实体试剂瓶（bottle_agno3）")
+
+
+## C1 批次 3（v0.31.0）：点滴板显色（通用规则）、表面皿 vessel、试管架。
+func _apply_use_changes(target: Variant, tool: Variant, res: Dictionary) -> void:
+	for ch in res.get("changes", []):
+		var nd: Variant = tool if str(ch.get("node", "")) == "tool" else target
+		if nd is ApparatusNode:
+			(nd as ApparatusNode).set_prop(str(ch.get("key", "")), ch.get("value"))
+
+
+func _test_c1_batch3() -> void:
+	var new_ids := ["spot_plate", "watch_glass", "test_tube_rack"]
+	for id in new_ids:
+		var d: Dictionary = _mod.find_apparatus(id)
+		_check(not d.is_empty() and ResourceLoader.exists(str(d.get("icon", ""))), "器材 %s：定义与自绘 SVG 存在" % id)
+	var presets: Dictionary = ApparatusNode.ChemLayer.VESSEL_PRESETS
+	_check(presets.has("spot_plate") and presets.has("watch_glass"), "点滴板 / 表面皿的 vessel 几何已登记")
+	var plate := _make_node("spot_plate")
+	var wg := _make_node("watch_glass", {"content": "hcl"})
+	var rack := _make_node("test_tube_rack")
+	_check(not SandboxRules.is_heatable(plate) and not SandboxRules.is_pour_source(plate) and not SandboxRules.is_pour_target(plate),
+		"点滴板不可加热、不可倾倒也不接收整杯倾倒")
+	_check(SandboxRules.is_heatable(wg) and SandboxRules.is_pour_source(wg) and SandboxRules.is_pour_target(wg),
+		"表面皿可加热、可倾倒、可接收倾倒")
+	_check(rack.props.is_empty(), "试管架为无参数摆放辅助件")
+	var dropper := _make_node("dropper")
+	var r0 := _mod.use_tool("dropper", plate, dropper, {})
+	_check(not bool(r0.get("ok", false)), "空滴管滴到点滴板被拒绝并提示先吸取液体")
+	# 孔穴 1：滴入稀盐酸；孔穴 2：滴入氢氧化钠溶液
+	dropper.set_prop("state", "hcl")
+	var r1 := _mod.use_tool("dropper", plate, dropper, {})
+	_apply_use_changes(plate, dropper, r1)
+	_check(bool(r1.get("ok", false)) and str(plate.get_prop("wells", "")).begins_with("spot::hcl|"), "滴管滴入稀盐酸 → 第 1 孔为稀盐酸")
+	dropper.set_prop("state", "naoh")
+	var r2 := _mod.use_tool("dropper", plate, dropper, {})
+	_apply_use_changes(plate, dropper, r2)
+	var slots_raw := str(plate.get_prop("wells", "")).trim_prefix("spot::")
+	var slots := slots_raw.split("|", true)
+	_check(bool(r2.get("ok", false)) and slots.size() == 6 and str(slots[0]) == "hcl" and str(slots[1]) == "naoh",
+		"滴入新药品 → 自动进入第 2 个空孔（6 孔编码完整）")
+	# 指示剂滴入最近一次样品孔（第 2 孔 NaOH）→ 通用规则显色 naoh_phen
+	dropper.set_prop("state", "phenolphthalein")
+	var r3 := _mod.use_tool("dropper", plate, dropper, {})
+	_apply_use_changes(plate, dropper, r3)
+	slots = str(plate.get_prop("wells", "")).trim_prefix("spot::").split("|", true)
+	_check(bool(r3.get("ok", false)) and str(slots[1]) == "naoh_phen" and str(slots[0]) == "hcl",
+		"指示剂滴入最近一次样品孔：NaOH + 酚酞 → naoh_phen，另一孔不受影响")
+	_check(str(r3.get("message", "")).contains("第 2 孔"), "滴加提示报出孔穴编号与显色结果")
+	_check(str(_mod.describe_content(str(plate.get_prop("wells", ""))).get("name", "")) == "2 孔已滴加",
+		"属性面板 / 报告可读描述点滴板孔穴样品")
+	# 求解器叠加：孔穴色由通用 state_info 颜色驱动
+	var s := ChemistrySolver.new()
+	s.setup(_mod, {}, [plate])
+	var ov := s.overlay_for(plate)
+	var wells: Array = ov.get("chem", {}).get("wells", [])
+	_check(wells.size() == 2 and str(ov.get("readout", "")).contains("2 孔"), "点滴板叠加层输出 2 个显色孔穴与读数胶囊")
+	_check((wells[1].get("color") as Color) == ReactionEngine.state_info("naoh_phen").color,
+		"第 2 孔颜色由通用状态 naoh_phen 的 color 属性驱动（酚酞红）")
+	# 石蕊遇酸变红（通用规则另一路径）
+	var plate2 := _make_node("spot_plate")
+	dropper.set_prop("state", "hcl")
+	_apply_use_changes(plate2, dropper, _mod.use_tool("dropper", plate2, dropper, {}))
+	dropper.set_prop("state", "litmus")
+	_apply_use_changes(plate2, dropper, _mod.use_tool("dropper", plate2, dropper, {}))
+	var s2 := ChemistrySolver.new()
+	s2.setup(_mod, {}, [plate2])
+	var w2: Array = s2.overlay_for(plate2).get("chem", {}).get("wells", [])
+	_check(w2.size() == 1 and (w2[0].get("color") as Color) == Color("#EF4444"), "稀盐酸 + 石蕊 → 第 1 孔变红（#EF4444）")
+	# 6 孔容积上限
+	var plate3 := _make_node("spot_plate")
+	dropper.set_prop("state", "nacl")
+	for i in 6:
+		_apply_use_changes(plate3, dropper, _mod.use_tool("dropper", plate3, dropper, {}))
+	var r7 := _mod.use_tool("dropper", plate3, dropper, {})
+	_check(not bool(r7.get("ok", false)) and str(r7.get("message", "")).contains("6"), "6 个孔穴滴满后拒绝继续滴加并提示清空")
+	# 表面皿作为通用容器参与反应与叠加
+	var wg2 := _make_node("watch_glass", {"content": "hcl"})
+	var mx := ReactionEngine.mix_states(str(wg2.get_prop("content", "")), "agno3")
+	wg2.set_prop("content", str(mx.get("state", "")))
+	var s3 := ChemistrySolver.new()
+	s3.setup(_mod, {}, [wg2])
+	var ov3 := s3.overlay_for(wg2)
+	_check(str(mx.get("state", "")) == "agno3_hcl" and str(ov3.get("chem", {}).get("effect", "")) == "precipitate",
+		"表面皿走通用容器管线：HCl + AgNO₃ → 白色沉淀")
 
 
 func _test_solver() -> void:
@@ -1347,7 +1432,7 @@ func _test_bottles() -> void:
 
 ## 化学容器与量取器材（v0.26.0 C1 批次 1）：10 件新器材定义 / vessel 几何 / 可加热与倾倒规则 / 量筒读数 / 实验台集成。
 func _test_glassware() -> void:
-	_check(_mod.apparatus.size() == 23, "化学器材 23 件（新增 10 件容器量取器材 + pH 试纸）")
+	_check(_mod.apparatus.size() == 26, "化学器材 26 件（新增 10 件容器量取器材 + pH 试纸 + 点滴板 / 表面皿 / 试管架）")
 	var new_ids := ["wide_mouth_bottle", "narrow_mouth_bottle", "conical_flask", "round_flask",
 		"measuring_cylinder", "gas_jar", "water_trough", "evaporating_dish", "funnel", "wire_gauze"]
 	for id in new_ids:

@@ -19,6 +19,8 @@ class ChemLayer extends Node2D:
 		"water_trough": {"shape": "rect", "l": -54.0, "r": 54.0, "t": 8.0, "b": 54.0, "rad": 8.0},
 		"evaporating_dish": {"shape": "bowl", "l": -46.0, "r": 46.0, "t": 18.0, "b": 52.0, "cx": 0.0, "cy": 18.0, "rx": 46.0, "ry": 34.0, "rad": 18.0, "fill": 0.3},
 		"funnel": {"shape": "funnel", "l": -36.0, "r": 36.0, "t": -40.0, "cone_b": 10.0, "stem_w": 5.0, "b": 64.0, "rad": 4.0, "fill": 0.3, "filter": true},
+		"watch_glass": {"shape": "bowl", "l": -50.0, "r": 50.0, "t": -32.0, "b": 36.0, "cx": 0.0, "cy": 2.0, "rx": 48.0, "ry": 34.0, "rad": 18.0, "fill": 0.32},
+		"spot_plate": {"shape": "spot_plate"},
 	}
 	var overlay: Dictionary = {}
 	var box := Vector2(120, 120)
@@ -337,6 +339,17 @@ class ChemLayer extends Node2D:
 		var effect := str(chem.get("effect", ""))
 		var color: Color = chem.get("color", Color("#E2E8F0"))
 		var fill_frac := float(g.get("fill", 0.60))
+		# v0.31.0（C1 批次 3）：点滴板 —— 按 chem.wells 在对应孔穴绘制色滴（白瓷孔穴由 SVG 插画提供底图）
+		if shape == "spot_plate":
+			var wells: Array = chem.get("wells", [])
+			for wl in wells:
+				var wp := Vector2(float(wl.get("x", 0.0)), float(wl.get("y", 0.0))) * u
+				var wr := float(wl.get("r", 11.0)) * u
+				var wc: Color = wl.get("color", Color("#E2E8F0"))
+				draw_circle(wp, wr, Color(wc.r, wc.g, wc.b, 0.92))
+				draw_arc(wp, wr, 0.0, TAU, 20, Color(0.2, 0.28, 0.4, 0.35), 1.2, true)
+				draw_circle(wp + Vector2(-wr * 0.3, -wr * 0.34), wr * 0.26, Color(1, 1, 1, 0.5))
+			return
 		# v0.27.0（C1 批次 2）：蒸发皿等可按 chem.fill 动态覆盖液面高度，chem.crystals 绘制析出的晶体
 		var fill_override := float(chem.get("fill", -1.0))
 		var crystals := clampf(float(chem.get("crystals", 0.0)), 0.0, 1.0)

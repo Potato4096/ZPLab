@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="320" height="320" viewBox="0 0 160 160">
+  <defs><linearGradient id="rackWood" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#E2B277"/><stop offset="1" stop-color="#BC7C3F"/></linearGradient></defs>
+
+  <ellipse cx="80" cy="142" rx="64" ry="6" fill="#0F1B2D" fill-opacity="0.10"/>
+  <rect x="18" y="118" width="124" height="18" rx="4" fill="url(#rackWood)" stroke="#9A6430" stroke-width="2.6"/>
+  <rect x="26" y="60" width="10" height="62" rx="3" fill="url(#rackWood)" stroke="#9A6430" stroke-width="2.4"/>
+  <rect x="124" y="60" width="10" height="62" rx="3" fill="url(#rackWood)" stroke="#9A6430" stroke-width="2.4"/>
+  <rect x="20" y="58" width="120" height="14" rx="5" fill="url(#rackWood)" stroke="#9A6430" stroke-width="2.6"/>
+  <ellipse cx="44" cy="65" rx="9" ry="4" fill="#3B2613" fill-opacity="0.75"/>
+  <ellipse cx="68" cy="65" rx="9" ry="4" fill="#3B2613" fill-opacity="0.75"/>
+  <ellipse cx="92" cy="65" rx="9" ry="4" fill="#3B2613" fill-opacity="0.75"/>
+  <ellipse cx="116" cy="65" rx="9" ry="4" fill="#3B2613" fill-opacity="0.75"/>
+  <path d="M24 62 H136" stroke="#F6D5A6" stroke-opacity="0.55" stroke-width="2" stroke-linecap="round"/>
+
+</svg>

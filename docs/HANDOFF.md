@@ -321,3 +321,10 @@ ZPLab/
 - 收尾报告提交：`c1fe186`（`docs/REPORT-2026-12-24.md` + README 导航）
 - 当日完整提交历史：`git log --oneline --reverse`（27 个提交，v0.1.0 → v0.16.0）
 - 原 2026-12-24 无人值守任务书：`git show ba655f2:docs/HANDOFF.md`
+
+---
+
+## 附：2026-12-25 追加备忘（v0.31.0，C1 批次 3）
+
+- 化学 26 件器材：在 v0.27.0 的容器 / pH 试纸基础上新增 **点滴板** `spot_plate`（`wells` 属性 `spot::s1|…|s6`，胶头滴管逐孔取样：新药品 → 下一空孔，指示剂 → 最近非空孔，通用 `mix_states / state_info` 显色；`ChemistrySolver._spot_overlay()` 输出 `chem.wells`，`ChemLayer._draw_vessel` 的 `spot_plate` 分支绘制色滴）、**表面皿** `watch_glass`（`bowl` 浅弧，通用容器）、**试管架** `test_tube_rack`。
+- 冒烟 `smoke_chem` 531 项；截图共 59 张（新增 `lab_chem_c1_aux`）；`AppState.APP_VERSION = "0.31.0"`。

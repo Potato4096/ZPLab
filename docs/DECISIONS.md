@@ -680,3 +680,16 @@
   - **冒烟与截图**：`smoke_chem` 计数 10 → 14（`_test_rules` / `_test_c3_batch1` 两处）；新增 `_test_c3_batch2`（4 实验 rig 级：三组分混合态 + 过滤截留 / 滤液守恒、蒸干留 NaCl、天平 / 量筒读数与质量分数随读数变化、滴定三态 + `effective_ph` + 试纸实时读数、沙盘 5 条开放条件）与 `_push_sandbox_pour`；`_c3_run_demo` 行数据补 `stirred / load / reading / gas_fill / evaporated` 字段，`_test_c3_page` 增补 4 个演示用例（粗盐、配制、中和、沙盘：集气 ≥ 20%、记录 ≥ 6、试纸中性 7.0）。`tools/qa_shot.gd` 新增 `lab_chem_c3_salt / lab_chem_c3_prepare / lab_chem_c3_neutral / lab_chem_c3_sandbox`（预置内容与试纸状态，取消选中后拍）。
   - **素材**：无新增 SVG（复用既有器材插画与 `ChemLayer` 运行时绘制）。
 - **影响与验证**：化学 14 个实验 / 全站 42 个实验；`smoke_chem` 513 项 `CHEM ok`（`CHEM_RESULT OK`，+62）；其余 8 个冒烟（core / ui / sim / circuit / optics / teach / thermal / acoustics）全部 OK、`python tools/check_text.py OK`、`python tools/sync_pack_presets.py` 无 diff；4 张新截图目检通过（共 58 张）；`AppState.APP_VERSION = "0.30.0"`。
+
+
+## D-083 化学辅助小件（C1 批次 3）：点滴板 6 孔通用显色、表面皿、试管架（v0.31.0）
+
+- **背景**：阶段 C1 批次 1 / 2 已完成 10 件容器与量取器材、通用过滤 / 蒸发结晶 / 气体收集 / pH 试纸；批次 3 为任务书「辅助小件（视进度选做）」——表面皿 / 点滴板（少量指示剂显色对比）/ 试管架。本轮为 13:10 余力轮，在阶段 C3 与收尾之间的空档落地，不改变任何既有实验、规则与进度存档。
+- **决定**：
+  - **新增 3 件器材（化学 23 → 26 件）**：**点滴板** `spot_plate`（`vessel: "spot_plate"`，属性 `wells` 内容类型编码 `spot::s1|…|s6`；`heatable / can_pour / can_receive = false`）、**表面皿** `watch_glass`（`vessel: "watch_glass"`，`bowl` 浅弧几何 `rx 48 / ry 34 / cy 2 / fill 0.32`，可倾倒、可接收、可拖到外焰加热）、**试管架** `test_tube_rack`（无参数摆放辅助件）。
+  - **点滴板通用显色协议**：`use_tool("dropper")` 在目标 `vessel == "spot_plate"` 时启用——空滴管拒绝并提示先吸液；**非指示剂药品滴入下一个空孔**，**指示剂（`ReactionEngine.reagent(id).role == "指示剂"`，由试剂对象 role 判定，不列 id 白名单）滴入最近一次有样品的孔穴**；孔内状态由 `ReactionEngine.mix_states(当前孔状态, 滴管 held)` 推导、颜色由 `state_info(state).color` 给出（点色 / 沉淀色 / 指示剂区间变色全部沿用既有通用规则）；6 孔满后拒绝并提示属性面板清空；`describe_content("spot::…")` 给出「N 孔已滴加」+ 各孔名称供面板与报告显示。
+  - **为何不用 `content` 属性**：若用 `content`，点滴板会被 `SandboxRules` 与 `ChemistrySolver` 当作普通整杯容器（可被整杯倾倒、参与加热升温 / 过滤承接 / 气体收集），语义错误。使用独立 `wells` 键后只有滴管取样这一条交互入口，`overlay_for` 在普通容器判断前按 `vessel == "spot_plate"` 早退走 `_spot_overlay()`，不影响其它容器逻辑；`wells` 仍为 `content` 类型可被 `_apply_prop / 撤销 / 存档 / 报告` 通用处理。
+  - **叠加绘制**：`ChemLayer._draw_vessel` 支持 `shape == "spot_plate"`——按 `chem.wells` 的网格坐标在 SVG 白瓷底图的 6 个孔穴上绘制色滴圆、孔沿与高光（通用层只认数据）。
+  - **素材**：`tools/gen_svg_assets.py` 自绘 3 张 SVG（`spot_plate / watch_glass / test_tube_rack`，器材插画 56 → 59，图标仍 47 + 2 手柄 = 49），全部项目自绘。
+  - **简化边界**：点滴板只做显色对比，不做点滴板上的继续加热、气体收集或整杯倾倒；试管架为纯摆放件不提供夹持物理；表面皿可作通用容器，但未强制「盖在烧杯口」的防尘盖交互。
+- **影响与验证**：化学 26 件器材（14 个实验 / 35 种药品不变）；`smoke_chem` 新增 `_test_c1_batch3()` 18 项，总计 531 项 `CHEM ok` 全部通过（`CHEM_RESULT OK`）；其余 8 个冒烟全部 OK；`python tools/check_text.py OK`；`python tools/sync_pack_presets.py` 无 diff；新增截图 `lab_chem_c1_aux`（共 59 张）目检通过；`AppState.APP_VERSION = "0.31.0"`。

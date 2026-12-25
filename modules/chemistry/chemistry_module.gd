@@ -305,10 +305,82 @@ func _build_apparatus() -> void:
 				{"key": "dipped", "label": "已蘸取", "type": "bool", "value": false},
 			],
 		},
+		# v0.31.0（C1 批次 3）：辅助小件 —— 点滴板（6 孔显色比色）、表面皿、试管架
+		{
+			"id": "spot_plate",
+			"name": "点滴板",
+			"category": "常用仪器",
+			"icon": "res://assets/apparatus/spot_plate.svg",
+			"size": Vector2(150, 150),
+			"vessel": "spot_plate",
+			"heatable": false,
+			"can_pour": false,
+			"can_receive": false,
+			"desc": "白瓷 6 孔点滴板，用于少量试剂的显色对比：用胶头滴管吸取药液后拖到点滴板上松手，每个新药品滴入下一个空孔，指示剂滴入最近一次样品的孔穴并立即按通用规则显色。",
+			"props": [
+				{"key": "wells", "label": "孔穴样品", "type": "content", "value": ""},
+			],
+		},
+		{
+			"id": "watch_glass",
+			"name": "表面皿",
+			"category": "常用仪器",
+			"icon": "res://assets/apparatus/watch_glass.svg",
+			"size": Vector2(140, 110),
+			"vessel": "watch_glass",
+			"desc": "浅弧形玻璃皿，可盛放少量液体 / 固体、覆盖烧杯或拖到点燃的酒精灯上直接加热；可倾倒、可接收上方容器倾倒。",
+			"props": [
+				{"key": "content", "label": "盛装药品", "type": "content", "value": ""},
+				{"key": "volume", "label": "容积", "type": "float", "value": 40.0, "min": 10.0, "max": 150.0, "step": 10.0, "unit": "mL"},
+			],
+		},
+		{
+			"id": "test_tube_rack",
+			"name": "试管架",
+			"category": "常用仪器",
+			"icon": "res://assets/apparatus/test_tube_rack.svg",
+			"size": Vector2(150, 130),
+			"desc": "木质试管架，用于摆放与固定试管（自由沙盘装饰 / 摆放辅助件，不改变物质状态）。",
+			"props": [],
+		},
 	]
 
 
+## v0.31.0（C1 批次 3）：点滴板孔穴编码 "spot::s1|s2|…"（6 孔，空孔留空串）。
+const SPOT_PREFIX := "spot::"
+const SPOT_CELLS := 6
+
+
+func _spot_slots(raw: String) -> Array:
+	var out: Array = []
+	var body := raw.trim_prefix(SPOT_PREFIX) if raw.begins_with(SPOT_PREFIX) else ""
+	var parts := body.split("|", true) if body != "" else PackedStringArray()
+	for i in SPOT_CELLS:
+		out.append(str(parts[i]) if i < parts.size() else "")
+	return out
+
+
+func _spot_encode(slots: Array) -> String:
+	var arr := PackedStringArray()
+	for i in SPOT_CELLS:
+		arr.append(str(slots[i]) if i < slots.size() else "")
+	return SPOT_PREFIX + "|".join(arr)
+
+
+func _is_indicator_id(rid: String) -> bool:
+	return str(ReactionEngine.reagent(rid).get("role", "")) == "指示剂"
+
+
 func describe_content(state_id: String) -> Dictionary:
+	if state_id.begins_with(SPOT_PREFIX):
+		var slots := _spot_slots(state_id)
+		var names := PackedStringArray()
+		for i in slots.size():
+			if str(slots[i]) != "":
+				names.append("%d 孔：%s" % [i + 1, str(ReactionEngine.state_info(str(slots[i])).get("name", str(slots[i])))])
+		if names.is_empty():
+			return {"name": "空点滴板", "note": "用胶头滴管吸取药液后滴入孔穴。"}
+		return {"name": "%d 孔已滴加" % names.size(), "note": "；".join(names)}
 	return ReactionEngine.state_info(state_id)
 
 
@@ -428,6 +500,33 @@ func use_tool(tool_kind: String, target: Variant, tool: Variant, _ctx: Dictionar
 			if tool_node == null:
 				return {"ok": false, "message": "", "changes": []}
 			var held := str(tool_node.get_prop("state", ""))
+			# v0.31.0（C1 批次 3）：点滴板显色 —— 新药品滴入下一个空孔，指示剂滴入最近一次样品孔穴按通用规则显色
+			if tgt != null and str(tgt.def.get("vessel", "")) == "spot_plate":
+				if held.strip_edges() == "":
+					return {"ok": false, "message": "滴管里没有液体：先从盛液容器吸取，再滴到点滴板孔穴中", "changes": []}
+				var slots := _spot_slots(str(tgt.get_prop("wells", "")))
+				var cell := -1
+				if _is_indicator_id(held):
+					for i in range(SPOT_CELLS - 1, -1, -1):
+						if str(slots[i]) != "":
+							cell = i
+							break
+				if cell < 0:
+					for i in SPOT_CELLS:
+						if str(slots[i]) == "":
+							cell = i
+							break
+				if cell < 0:
+					return {"ok": false, "message": "点滴板 6 个孔穴都已滴满，可在属性面板清空后继续使用", "changes": []}
+				var cur := str(slots[cell])
+				var next_state := held
+				if cur != "":
+					next_state = str(ReactionEngine.mix_states(cur, held).get("state", cur))
+				# 若新药品与当前孔穴混合没有新状态（例如向已饱和同种样品再次取样），仍保留原孔并新建空孔？保持通用：按混合结果写回
+				slots[cell] = next_state
+				var winfo := ReactionEngine.state_info(next_state)
+				return {"ok": true, "message": "滴入第 %d 孔：%s" % [cell + 1, str(winfo.get("name", "样品"))],
+					"changes": [{"node": "target", "key": "wells", "value": _spot_encode(slots)}]}
 			if tgt == null or not tgt.props.has("content"):
 				return {"ok": false, "message": "胶头滴管要对准烧杯或试管使用", "changes": []}
 			var t_state := str(tgt.get_prop("content", ""))

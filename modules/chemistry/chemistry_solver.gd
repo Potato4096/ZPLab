@@ -491,6 +491,9 @@ func overlay_for(node: Variant) -> Dictionary:
 		return {}
 	var n := node as ApparatusNode
 	_refresh_titration()
+	# v0.31.0（C1 批次 3）：点滴板独立显色叠加（不当作普通容器参与加热 / 反应）
+	if str(n.def.get("vessel", "")) == "spot_plate":
+		return _spot_overlay(n)
 	if _tit_mode:
 		if n == _tit_burette:
 			return {"readout": "已滴加 %.1f mL" % _tit_volume()}
@@ -950,3 +953,35 @@ func process_summary() -> Dictionary:
 			out["ph"] = float(node.get_prop("ph", 7.0))
 			out["ph_kind"] = ReactionEngine.ph_kind(out["ph"])
 	return out
+
+
+# --------------------------------------------------------------------------
+# v0.31.0（C1 批次 3）：点滴板显色叠加 —— 6 孔白瓷比色板
+# --------------------------------------------------------------------------
+const SPOT_WELL_POS := [
+	Vector2(-42.0, -15.0), Vector2(0.0, -15.0), Vector2(42.0, -15.0),
+	Vector2(-42.0, 17.0), Vector2(0.0, 17.0), Vector2(42.0, 17.0),
+]
+
+
+## 点滴板叠加：解析 "spot::s1|…|s6"，孔穴颜色由通用规则 ReactionEngine.state_info(state).color 决定
+## （指示剂显色 / 沉淀颜色 / 离子颜色全部来自试剂对象属性，不在此写死任何药品对）。
+func _spot_overlay(n: ApparatusNode) -> Dictionary:
+	var raw := str(n.get_prop("wells", ""))
+	var body := raw.trim_prefix("spot::") if raw.begins_with("spot::") else ""
+	var parts := body.split("|", true) if body != "" else PackedStringArray()
+	var wells: Array = []
+	var last_name := ""
+	for i in SPOT_WELL_POS.size():
+		if i >= parts.size() or str(parts[i]) == "":
+			continue
+		var st := str(parts[i])
+		_seen_states[st] = true
+		var info := ReactionEngine.state_info(st)
+		wells.append({"x": SPOT_WELL_POS[i].x, "y": SPOT_WELL_POS[i].y, "r": 11.0,
+			"color": info.get("color", Color("#E2E8F0")), "state": st})
+		last_name = str(info.get("name", st))
+	if wells.is_empty():
+		return {"readout": "点滴板（空）", "chem": {"effect": "spot", "wells": []}}
+	return {"readout": "点滴板：%d 孔 · %s" % [wells.size(), last_name],
+		"chem": {"effect": "spot", "wells": wells}}

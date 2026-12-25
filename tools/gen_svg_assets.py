@@ -1422,6 +1422,52 @@ APPARATUS["ph_paper"] = svg_art(
 )
 
 
+# v0.31.0（C1 批次 3）：辅助小件 —— 点滴板（6 孔白瓷比色板）、表面皿、试管架
+APPARATUS["spot_plate"] = svg_art(
+    """
+  <ellipse cx="80" cy="126" rx="64" ry="6" fill="#0F1B2D" fill-opacity="0.10"/>
+  <rect x="14" y="40" width="132" height="78" rx="12" fill="url(#porcelain)" stroke="#94A3B8" stroke-width="2.8"/>
+  <rect x="14" y="40" width="132" height="12" rx="6" fill="#FFFFFF" fill-opacity="0.55"/>
+  <ellipse cx="38" cy="65" rx="13" ry="13" fill="#E2E8F4" stroke="#94A3B8" stroke-width="2"/>
+  <ellipse cx="80" cy="65" rx="13" ry="13" fill="#E2E8F4" stroke="#94A3B8" stroke-width="2"/>
+  <ellipse cx="122" cy="65" rx="13" ry="13" fill="#E2E8F4" stroke="#94A3B8" stroke-width="2"/>
+  <ellipse cx="38" cy="97" rx="13" ry="13" fill="#E2E8F4" stroke="#94A3B8" stroke-width="2"/>
+  <ellipse cx="80" cy="97" rx="13" ry="13" fill="#E2E8F4" stroke="#94A3B8" stroke-width="2"/>
+  <ellipse cx="122" cy="97" rx="13" ry="13" fill="#E2E8F4" stroke="#94A3B8" stroke-width="2"/>
+""",
+    '<linearGradient id="porcelain" x1="0" y1="0" x2="0" y2="1">'
+    '<stop offset="0" stop-color="#FFFFFF"/><stop offset="1" stop-color="#E2E8F0"/></linearGradient>',
+)
+
+APPARATUS["watch_glass"] = svg_art(
+    """
+  <ellipse cx="80" cy="122" rx="50" ry="5" fill="#0F1B2D" fill-opacity="0.10"/>
+  <path d="M26 88 C34 104 54 114 80 114 C106 114 126 104 134 88 Z"
+        fill="#E0F2FE" fill-opacity="0.34" stroke="#475569" stroke-width="2.8" stroke-linejoin="round"/>
+  <path d="M24 88 H136" stroke="#475569" stroke-width="3.4" stroke-linecap="round"/>
+  <path d="M24 88 H136" stroke="#FFFFFF" stroke-opacity="0.45" stroke-width="1.4" stroke-linecap="round"/>
+  <path d="M40 95 C48 105 60 110 72 111" fill="none" stroke="#FFFFFF" stroke-opacity="0.85" stroke-width="2.6" stroke-linecap="round"/>
+""",
+)
+
+APPARATUS["test_tube_rack"] = svg_art(
+    """
+  <ellipse cx="80" cy="142" rx="64" ry="6" fill="#0F1B2D" fill-opacity="0.10"/>
+  <rect x="18" y="118" width="124" height="18" rx="4" fill="url(#rackWood)" stroke="#9A6430" stroke-width="2.6"/>
+  <rect x="26" y="60" width="10" height="62" rx="3" fill="url(#rackWood)" stroke="#9A6430" stroke-width="2.4"/>
+  <rect x="124" y="60" width="10" height="62" rx="3" fill="url(#rackWood)" stroke="#9A6430" stroke-width="2.4"/>
+  <rect x="20" y="58" width="120" height="14" rx="5" fill="url(#rackWood)" stroke="#9A6430" stroke-width="2.6"/>
+  <ellipse cx="44" cy="65" rx="9" ry="4" fill="#3B2613" fill-opacity="0.75"/>
+  <ellipse cx="68" cy="65" rx="9" ry="4" fill="#3B2613" fill-opacity="0.75"/>
+  <ellipse cx="92" cy="65" rx="9" ry="4" fill="#3B2613" fill-opacity="0.75"/>
+  <ellipse cx="116" cy="65" rx="9" ry="4" fill="#3B2613" fill-opacity="0.75"/>
+  <path d="M24 62 H136" stroke="#F6D5A6" stroke-opacity="0.55" stroke-width="2" stroke-linecap="round"/>
+""",
+    '<linearGradient id="rackWood" x1="0" y1="0" x2="0" y2="1">'
+    '<stop offset="0" stop-color="#E2B277"/><stop offset="1" stop-color="#BC7C3F"/></linearGradient>',
+)
+
+
 def gen_apparatus() -> None:
     for name, content in APPARATUS.items():
         write(f"assets/apparatus/{name}.svg", content)

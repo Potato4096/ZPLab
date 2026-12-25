@@ -109,6 +109,8 @@ func RunIt() -> void:
 			Router.navigate("lab", {"module": "chemistry", "experiment": "neutralization_ph"})
 		"lab_chem_c3_sandbox":
 			Router.navigate("lab", {"module": "chemistry", "experiment": "free_sandbox"})
+		"lab_chem_c1_aux":
+			Router.navigate("lab", {"module": "chemistry", "experiment": "ca_co3_hcl"})
 		"lab_optics":
 			Router.navigate("lab", {"module": "optics", "experiment": "convex_lens_imaging"})
 		"lab_optics_virtual":
@@ -714,6 +716,41 @@ func RunIt() -> void:
 				b2bar.visible = false
 			await _frames(30)
 
+	if shot == "lab_chem_c1_aux" and host != null and host.get_child_count() > 0:
+		# v0.31.0（C1 批次 3）：点滴板 6 孔显色 + 表面皿 + 试管架 + 胶头滴管
+		var axp: Node = host.get_child(0)
+		axp.call("_add_apparatus", "spot_plate", Vector2(-90, -110), false)
+		axp.call("_add_apparatus", "watch_glass", Vector2(160, -180), false)
+		axp.call("_add_apparatus", "test_tube_rack", Vector2(300, 130), false)
+		axp.call("_add_apparatus", "dropper", Vector2(-300, 40), false)
+		await get_tree().process_frame
+		var axc: LabCanvas = axp.get("canvas")
+		if axc != null:
+			for n in axc.get_nodes():
+				if n is ApparatusNode:
+					var nd := n as ApparatusNode
+					if nd.def_id == "test_tube":
+						axc.move_node_to(nd, axc.snap(Vector2(-50, 110)))
+					elif nd.def_id == "alcohol_lamp":
+						axc.move_node_to(nd, axc.snap(Vector2(-220, 130)))
+					elif nd.def_id == "thermometer":
+						axc.move_node_to(nd, axc.snap(Vector2(210, 120)))
+			for n in axc.get_nodes():
+				if n is ApparatusNode:
+					var nd := n as ApparatusNode
+					if nd.def_id == "spot_plate":
+						axp.call("_apply_prop", nd, "wells", "spot::hcl_litmus|naoh_phen|naoh_cuso4|fecl3_naoh|kmno4|")
+					elif nd.def_id == "watch_glass":
+						axp.call("_apply_prop", nd, "content", "cuso4")
+					elif nd.def_id == "test_tube":
+						axp.call("_apply_prop", nd, "content", "caco3_hcl")
+					elif str(nd.def.get("tool_kind", "")) == "dropper":
+						axp.call("_apply_prop", nd, "state", "naoh")
+					elif nd.def_id == "alcohol_lamp":
+						axp.call("_apply_prop", nd, "lit", true)
+			axc.call("_select", null)
+			axc.fit_view()
+			await _frames(18)
 	if (shot == "lab_chem" or shot == "lab_chem_reagents" or shot == "lab_chem_records") and host != null and host.get_child_count() > 0:
 		var chem_page: Node = host.get_child(0)
 		var cc: LabCanvas = chem_page.get("canvas")
