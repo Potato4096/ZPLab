@@ -82,6 +82,7 @@ func _ready() -> void:
 	_test_melt()
 	_test_ice()
 	_test_bath()
+	_test_alignment()
 	await _test_page()
 	_finish()
 
@@ -494,6 +495,49 @@ func _test_page() -> void:
 	var bcanvas: LabCanvas = bpage.get("canvas") if bpage != null else null
 	_check(bcanvas != null and bcanvas.get_nodes().size() == 6 and str(bpage.get("experiment").get("id", "")) == "bath_water",
 		"水浴加热实验台载入 6 件器材（铁架台 / 烧杯 / 试管冰 / 两支温度计 / 酒精灯）")
+
+
+func _test_alignment() -> void:
+	var exp := _mod.find_experiment("intro_thermal")
+	var nodes := _rig(exp)
+	var beaker := _find(nodes, "water_beaker")
+	var lamp := _find(nodes, "alcohol_lamp")
+	var s := ThermalSolver.new()
+	s.setup(_mod, exp, nodes)
+	_check(SandboxRules.is_heatable(beaker) and not SandboxRules.is_heatable(lamp),
+		"热学烧杯（无 content、带 vessel）可判定为可加热容器，酒精灯本身不可加热")
+	lamp.set_prop("lit", true)
+	_check(absf(s._power_for(beaker) - ThermalSolver.LAMP_POWER) < 0.01
+		and str(s.overlay_for(lamp).get("readout", "")) == "加热中",
+		"酒精灯放在烧杯旁：未对准外焰，功率 1800 W、叠加层「加热中」")
+	var drop_pos := Vector2(lamp.position.x + 30.0, lamp.position.y - 110.0)
+	_check(SandboxRules.nearest_lit_lamp(nodes, beaker, drop_pos) == lamp,
+		"烧杯拖到点燃酒精灯附近可识别吸附目标（热学）")
+	beaker.position = SandboxRules.snap_heat_pos(lamp, beaker)
+	var align := SandboxRules.heat_alignment(lamp, beaker)
+	_check(bool(align.get("aligned", false)) and float(align.get("strength", 0.0)) >= 0.99,
+		"烧杯吸附到外焰上方后 aligned、对准强度 1.0")
+	_check(absf(s._power_for(beaker) - ThermalSolver.LAMP_POWER * ThermalSolver.LAMP_ALIGN_BONUS) < 0.01,
+		"外焰对准功率 = 1800 × 1.2 = 2160 W")
+	_check(str(s.overlay_for(lamp).get("readout", "")) == "外焰加热中",
+		"外焰对准时酒精灯叠加层显示「外焰加热中」")
+	s.start()
+	_run_for(s, 2.0)
+	var t_aligned := _last_reading(s, "水温度")
+	var nodes2 := _rig(_mod.find_experiment("intro_thermal"))
+	var beaker2 := _find(nodes2, "water_beaker")
+	var lamp2 := _find(nodes2, "alcohol_lamp")
+	var s2 := ThermalSolver.new()
+	s2.setup(_mod, _mod.find_experiment("intro_thermal"), nodes2)
+	lamp2.set_prop("lit", true)
+	s2.start()
+	_run_for(s2, 2.0)
+	var t_side := _last_reading(s2, "水温度")
+	_check(t_aligned > t_side + 0.8,
+		"同样加热 2 s：外焰对准升温（%.1f ℃）明显高于旁置（%.1f ℃）" % [t_aligned, t_side])
+	beaker.position = Vector2(lamp.position.x + 560.0, lamp.position.y - 40.0)
+	_check(absf(s._power_for(beaker)) < 0.01 and str(s.overlay_for(lamp).get("readout", "")) == "已点燃",
+		"烧杯拖远后失去直接加热（功率 0、叠加层「已点燃」）")
 
 
 func _finish() -> void:

@@ -718,3 +718,12 @@
   - `docs/ARCHITECTURE.md` 附录：按「主页 / 实验库、通用实验台、电路、化学（原有 / 沙盘 / C1 / C3 + 药匙）、光学、热学、声学」分组重写为 64 个场景全量清单，每条 `--zp-shot=<name>` 附一行说明；用脚本与 `qa_shot.gd` 的 `match shot` 分支列表做集合比对确认 64 = 64、无遗漏无重复。
   - 审计用的临时脚本 `tools/_tmp_patch.py` 用后即删，不入库；未新增截图、未改素材。
 - **影响与验证**：无代码改动；`python tools/check_text.py OK`；`git status` 仅包含上述两份 wiki/架构文档、本日 devlog 与 DECISIONS 追加；`tools/qa_shot.gd` 与 `docs/ARCHITECTURE.md` 附录场景集合一致（64/64）。
+
+## D-086 阶段 D 小修：热学 / 化学统一酒精灯外焰空间关系（v0.33.0）
+
+- **背景**：阶段 A3 要求「同一套热源-受热容器空间关系同时服务化学与热学，避免两套互相矛盾」。A 阶段落地时 `SandboxRules.heat_alignment` 的 `is_heatable()` 以 `props.has("content")` 为前提（化学容器都有 `content`），而热学 `ThermalSolver` 的烧杯 / 试管没有 `content`（只有 `vessel` 几何与 `mass` 质量参数），因此热学容器既不能拖到酒精灯上吸附，酒精灯也永远只按距离判定（1800 W、读数「加热中」），与化学的「外焰对准 / 外焰加热中」不一致；这是 15:00 轮（余力小项窗口）适合修的低风险兼容性问题。
+- **决定**：
+  - **`SandboxRules.is_heatable()` 放宽**：可加热容器 = 器材定义 `heatable` 不为 false，且 `props.has("content")` 或 `def.has("vessel")`。热学烧杯 / 试管 def 已声明 `vessel: "beaker" / "test_tube"`，因此自动成为可加热容器；化学 `heatable: false` 的量筒 / 集气瓶 / 点滴板 / 漏斗、无 `vessel` 的酒精灯、以及其它板块的非容器器材不受影响。`LabPage._on_drag_finished` 已有的吸附逻辑（`nearest_lit_lamp → snap_heat_pos`）无需改动即对热学生效。
+  - **热学接入 `SandboxRules.heat_alignment`**：`ThermalSolver` 新增 `LAMP_ALIGN_BONUS = 1.2` 与 `_lamp_aligned(lamp, container)`。**不改变**旁置 / 未对准的基线功率（仍 `LAMP_POWER = 1800 W`，既有热学实验 `layout` 里酒精灯摆在烧杯旁 `dx ≈ 140 px`、`aligned == false`，全部温度曲线、步骤判定与演示时序保持不变）；仅当容器底部竖直对准外焰（`aligned`：水平偏移 ≤ 64 px 且底部到外焰中点 ≤ 36 px，例如拖到点燃酒精灯上松手吸附后）时功率 ×1.2 → 2160 W。酒精灯叠加层在加热中且最近容器 aligned 时读数「外焰加热中」，否则沿用「加热中 / 已点燃」。
+  - **不加反向惩罚**：远离或偏斜仍按原距离模型（240 px 内最近容器 1800 W）保持兼容；未对准不降功率，避免既有实验预期与截图大面积变化。
+- **影响与验证**：不改器材数 / 实验数 / 药品数 / 存档格式；`alcohol_lamp.desc` 文案补充吸附与外焰说明。`smoke_thermal` 新增 `_test_alignment()` 8 项（热学烧杯 `is_heatable`、旁置 1800 W +「加热中」、`nearest_lit_lamp` 吸附识别、吸附后 `aligned` 强度 1.0、2160 W、「外焰加热中」、同样 2 s 对准 45.6 ℃ 高于旁置 42.1 ℃、拖远功率 0 +「已点燃」），总计 96 项 `THERM ok` 全部通过（原 88 项 + 8）；`smoke_chem` 551 项、`smoke_core`、`smoke_ui` 回归全部 OK；`python tools/check_text.py OK`；`python tools/sync_pack_presets.py` 无 diff；新增截图 `lab_thermal_flame`（共 65 场景）目检通过；`AppState.APP_VERSION = "0.33.0"`。

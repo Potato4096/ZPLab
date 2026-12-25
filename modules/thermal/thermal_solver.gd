@@ -3,12 +3,14 @@ extends LabSolver
 ## 热学模拟求解器（v0.7.0 / v0.13.0）：水 / 煤油的升温与沸腾、海波与冰的熔化曲线。
 ## 加热源按距离作用：酒精灯（点燃，等效功率 1800 W，约 240 px）与电加热器（功率可调，约 190 px），
 ## 且只直接加热距加热源最近的容器（水浴时外层烧杯先受热）。
+## v0.33.0：酒精灯外焰对准（与化学共用 SandboxRules.heat_alignment 空间关系）时功率 ×1.2，叠加层显示「外焰加热中」。
 ## 热传递（v0.13.0）：相距 BATH_RANGE 内的两个容器按温差交换热量 P = K·(T高 − T低)，高温放热、低温吸热，
 ## 用于模拟水浴加热与热平衡；冰在 0 ℃ 熔化时吸热但温度不变，完全熔化成水后才继续升温。
 ## 吸热升温 dT = P·dt / (c·m)；达到沸点后继续吸热温度不变；采样写入各容器「XX温度（℃）」。
 
 const AMBIENT_TEMP := 25.0
 const LAMP_POWER := 1800.0        # 酒精灯等效加热功率（教学加速模型，W）
+const LAMP_ALIGN_BONUS := 1.2     # 容器竖直对准外焰时的功率倍率（v0.33.0）
 const LAMP_RANGE := 240.0
 const HEATER_RANGE := 190.0
 const BATH_RANGE := 150.0         # 水浴 / 热传递有效距离（px）
@@ -163,7 +165,13 @@ func _is_direct_target(container: ApparatusNode, source_pos: Vector2, max_dist: 
 	return best == container
 
 
-## 容器获得的直接加热功率（W）：附近点燃的酒精灯 + 附近电加热器的功率之和（均须为最近容器）。
+## 容器底部是否竖直对准该酒精灯外焰（与化学共用 SandboxRules.heat_alignment）。
+func _lamp_aligned(lamp: ApparatusNode, container: ApparatusNode) -> bool:
+	return bool(SandboxRules.heat_alignment(lamp, container).get("aligned", false))
+
+
+## 容器获得的直接加热功率（W）：附近点燃的酒精灯 + 附近电加热器的功率之和（均须为最近容器）；
+## 酒精灯对正对外焰的容器按 LAMP_ALIGN_BONUS 加成（v0.33.0）。
 func _power_for(container: ApparatusNode) -> float:
 	var p := 0.0
 	for n in nodes:
@@ -174,7 +182,7 @@ func _power_for(container: ApparatusNode) -> float:
 			continue
 		if _lamp_lit(a):
 			if _is_direct_target(container, a.position, LAMP_RANGE):
-				p += LAMP_POWER
+				p += LAMP_POWER * (LAMP_ALIGN_BONUS if _lamp_aligned(a, container) else 1.0)
 		elif a.def_id == "heater":
 			if _is_direct_target(container, a.position, HEATER_RANGE):
 				p += maxf(float(a.get_prop("power", 500.0)), 0.0)
@@ -449,13 +457,15 @@ func overlay_for(node: Variant) -> Dictionary:
 	if n.def_id == "alcohol_lamp":
 		if _lamp_lit(n):
 			var heating := false
+			var aligned := false
 			for other in nodes:
 				if other is ApparatusNode and _is_container(other as ApparatusNode):
 					if _is_direct_target(other as ApparatusNode, n.position, LAMP_RANGE):
 						heating = true
+						aligned = _lamp_aligned(n, other as ApparatusNode)
 			return {
 				"flame": 1.0,
-				"readout": "加热中" if heating else "已点燃",
+				"readout": ("外焰加热中" if aligned else "加热中") if heating else "已点燃",
 				"chem": {"effect": "lamp", "lit": 1.0, "color": Color("#F59E0B")},
 			}
 		return {}

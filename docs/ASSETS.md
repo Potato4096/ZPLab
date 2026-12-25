@@ -43,6 +43,7 @@
 
 ## 更新备注
 
+- v0.33.0（2026-12-25）：阶段 D 小修（热学接入外焰空间关系、`is_heatable` 放宽到带 `vessel` 的容器）为纯物理判定、求解器功率系数与叠加层文案改动，复用既有 `alcohol_lamp.svg / beaker.svg / test_tube.svg / thermometer.svg` 与读数胶囊运行时绘制，未新增或修改任何 SVG、位图与字体；器材插画仍为 61 件、图标仍为 47 个线性图标 + 2 个滑块手柄 = 49。
 - v0.31.0（2026-12-25）：C1 批次 3 化学辅助小件自绘新增 3 张器材插画 `assets/apparatus/spot_plate.svg`（白瓷 6 孔比色板，6 孔圆心对齐网格 (-42/-15)、(0/-15)、(42/-15)、(-42/17)、(0/17)、(42/17)）、`watch_glass.svg`（浅弧形玻璃表面皿 + 皿沿高光）、`test_tube_rack.svg`（木质试管架 + 4 孔），均由 `tools/gen_svg_assets.py` 生成并 `--import`（器材插画 56 → 59；图标仍为 47 个线性图标 + 2 个滑块手柄 = 49）；点滴板孔穴色滴（`ChemLayer._draw_vessel` 的 `spot_plate` 分支）为运行时矢量自绘，无新增位图或字体。
 - v0.27.0（2026-12-25）：化学通用过程自绘新增 1 张器材插画 `assets/apparatus/ph_paper.svg`（黄色试纸条 + 底部六色 pH 比色卡，`tools/gen_svg_assets.py` 生成并 `--import`；器材插画共 56 件；图标仍为 47 个线性图标 + 2 个滑块手柄 = 49）；pH 试纸色块（`swatch`）与蒸发皿菱形晶体堆（`_draw_crystals`）为 `ChemLayer` 运行时矢量自绘，无新增位图或字体。
 - v0.26.0（2026-12-25）：化学容器与量取器材（C1 批次 1）自绘新增 9 张器材插画 `assets/apparatus/wide_mouth_bottle.svg`（广口瓶）、`conical_flask.svg`（锥形瓶）、`round_flask.svg`（圆底烧瓶）、`measuring_cylinder.svg`（量筒）、`gas_jar.svg`（集气瓶）、`water_trough.svg`（水槽）、`evaporating_dish.svg`（蒸发皿）、`funnel.svg`（漏斗 + 滤纸）、`wire_gauze.svg`（陶土网），均由 `tools/gen_svg_assets.py` 生成并 `--import`（器材插画共 55 件；图标 47 个线性图标 + 2 个滑块手柄 = 49；细口瓶复用既有 `reagent_bottle.svg`）；液面 / 滤纸层 / 沉淀 / 气泡 / 金属为 `ChemLayer._draw_vessel` 运行时矢量自绘，无新增位图或字体。

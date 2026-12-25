@@ -96,11 +96,15 @@ static func nearest_pour_pair(nodes: Array, selected: Variant = null) -> Diction
 
 
 ## 该容器能否放到酒精灯火焰上直接加热（试剂瓶、滴管等不应直接加热）。
+## v0.33.0：容器判定放宽为「带 content 属性，或器材定义声明了 vessel 几何」（热学烧杯 / 试管无 content 也是容器），
+## 仍受器材定义 heatable:false 约束（如量筒、集气瓶、点滴板）。
 static func is_heatable(n: Variant) -> bool:
 	var node := _node(n)
-	if node == null or not node.props.has("content"):
+	if node == null:
 		return false
-	return bool(node.def.get("heatable", true))
+	if not bool(node.def.get("heatable", true)):
+		return false
+	return node.props.has("content") or node.def.has("vessel")
 
 
 ## 酒精灯火焰中部近似世界坐标（与 ChemLayer 火焰绘制对齐：u = min(size)/160）。

@@ -143,6 +143,8 @@ func RunIt() -> void:
 			Router.navigate("lab", {"module": "thermal", "experiment": "melt_ice"})
 		"lab_thermal_bath":
 			Router.navigate("lab", {"module": "thermal", "experiment": "bath_water"})
+		"lab_thermal_flame":
+			Router.navigate("lab", {"module": "thermal", "experiment": "boil_water"})
 		"lab_acoustics":
 			Router.navigate("lab", {"module": "acoustics", "experiment": "pitch_loudness"})
 		"lab_acoustics_vacuum":
@@ -976,7 +978,21 @@ func RunIt() -> void:
 					ttube = n
 				elif n.def_id == "ice_tube":
 					tice = n
-			if shot == "lab_thermal_ice":
+			if shot == "lab_thermal_flame":
+				# v0.33.0：烧杯拖到酒精灯外焰上——吸附对准、外焰加热中、功率 ×1.2
+				var tbeaker: ApparatusNode = null
+				for n in tc.get_nodes():
+					if n.def_id == "water_beaker":
+						tbeaker = n
+				if tlamp != null and tbeaker != null:
+					tp.call("_apply_prop", tlamp, "lit", true)
+					tc.move_node_to(tbeaker, SandboxRules.snap_heat_pos(tlamp, tbeaker))
+					tp.call("_ensure_running")
+					await get_tree().create_timer(1.6).timeout
+					tp.call("_ensure_running")
+					tc.select_node(tlamp)
+				await _frames(15)
+			elif shot == "lab_thermal_ice":
 				# v0.13.0：水浴法冰熔化——运行到熔化中段（0 ℃ 平台），选中试管（冰）看读数与熔化进度
 				tp.call("_ensure_running")
 				await get_tree().create_timer(5.2).timeout
