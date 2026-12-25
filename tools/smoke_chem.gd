@@ -42,6 +42,7 @@ func _ready() -> void:
 	await _test_hydrogen_page()
 	await _test_sandbox()
 	await _test_tools()
+	await _test_solid_tools()
 	await _test_bottles()
 	await _test_glassware()
 	await _test_processes()
@@ -52,7 +53,7 @@ func _ready() -> void:
 func _test_rules() -> void:
 	_check(_mod.status == "available" and _mod.is_available(), "化学板块状态为 available")
 	_check(_mod.reagents.size() == 35, "药品库 35 种药品")
-	_check(_mod.apparatus.size() == 26 and _mod.experiments.size() == 14, "26 件器材 / 14 个可运行实验（C3 批次 1·2 各新增 4 个 + C1 批次 3 三件辅助器材）")
+	_check(_mod.apparatus.size() == 28 and _mod.experiments.size() == 14, "28 件器材 / 14 个可运行实验（含 C1 批次 3 三件辅助器材与 v0.32.0 药匙 / 镊子）")
 	_check(_mod.categories == ["常用仪器", "测量与加热", "道具"], "分类：常用仪器 / 测量与加热 / 道具")
 	for e in _mod.experiments:
 		_check(not (e.get("layout", []) as Array).is_empty(), "实验「%s」带初始布局" % str(e.get("title", "")))
@@ -1432,7 +1433,7 @@ func _test_bottles() -> void:
 
 ## 化学容器与量取器材（v0.26.0 C1 批次 1）：10 件新器材定义 / vessel 几何 / 可加热与倾倒规则 / 量筒读数 / 实验台集成。
 func _test_glassware() -> void:
-	_check(_mod.apparatus.size() == 26, "化学器材 26 件（新增 10 件容器量取器材 + pH 试纸 + 点滴板 / 表面皿 / 试管架）")
+	_check(_mod.apparatus.size() == 28, "化学器材 28 件（新增 10 件容器量取器材 + pH 试纸 + 点滴板 / 表面皿 / 试管架 + 药匙 / 镊子）")
 	var new_ids := ["wide_mouth_bottle", "narrow_mouth_bottle", "conical_flask", "round_flask",
 		"measuring_cylinder", "gas_jar", "water_trough", "evaporating_dish", "funnel", "wire_gauze"]
 	for id in new_ids:
@@ -2379,3 +2380,98 @@ func _test_c3_page() -> void:
 func _finish() -> void:
 	print("CHEM_RESULT ", "OK" if _fails.is_empty() else "FAIL: " + ", ".join(_fails))
 	get_tree().quit(0 if _fails.is_empty() else 1)
+
+
+## v0.32.0：药匙 / 镊子 —— 从固体试剂瓶取药再放入容器（取药分工由试剂对象自身属性 kind / role 推导）。
+func _test_solid_tools() -> void:
+	_check(_mod.apparatus.size() == 28, "化学器材 28 件（新增药匙 / 镊子两件道具）")
+	var scoop_u := _make_node("scoop")
+	var twee_u := _make_node("tweezers")
+	_check(str(scoop_u.def.get("tool_kind", "")) == "scoop" and str(twee_u.def.get("tool_kind", "")) == "tweezers"
+		and scoop_u.props.has("state") and twee_u.props.has("state") and scoop_u.props.has("used"),
+		"药匙 / 镊子带 tool_kind、state 与 used 属性")
+	var caco_b := _make_node("bottle_caco3")
+	var zn_b := _make_node("bottle_zn")
+	var hcl_b := _make_node("bottle_hcl")
+	var bk_u := _make_node("beaker", {"content": ""})
+	var r0: Dictionary = _mod.use_tool("scoop", bk_u, scoop_u)
+	_check(not bool(r0.get("ok", true)) and str(r0.get("message", "")).contains("没有固体"), "空药匙直接放到容器上被拒绝")
+	var r1: Dictionary = _mod.use_tool("scoop", caco_b, scoop_u)
+	_check(bool(r1.get("ok", false)) and str(r1.changes[0].key) == "state" and str(r1.changes[0].value) == "caco3",
+		"药匙从碳酸钙试剂瓶取一勺固体（state=caco3）")
+	scoop_u.set_prop("state", "caco3")
+	var r2: Dictionary = _mod.use_tool("scoop", zn_b, scoop_u)
+	_check(not bool(r2.get("ok", true)) and str(r2.get("message", "")).contains("加入容器"), "药匙里已有固体时再取药被拒绝")
+	var r3: Dictionary = _mod.use_tool("scoop", hcl_b, _make_node("scoop"))
+	_check(not bool(r3.get("ok", true)) and str(r3.get("message", "")).contains("滴管"), "药匙不能从稀盐酸试剂瓶取药（提示改用胶头滴管）")
+	var r4: Dictionary = _mod.use_tool("scoop", zn_b, _make_node("scoop"))
+	_check(not bool(r4.get("ok", true)) and str(r4.get("message", "")).contains("镊子"), "药匙不能取金属锌粒（提示用镊子）")
+	var bk_hcl := _make_node("beaker", {"content": "hcl"})
+	var r5: Dictionary = _mod.use_tool("scoop", bk_hcl, scoop_u)
+	_check(bool(r5.get("ok", false)) and str(r5.changes[0].key) == "content" and str(r5.changes[0].value) == "caco3_hcl"
+		and (r5.changes as Array).size() == 3 and str(r5.changes[1].value) == "" and bool(r5.changes[2].value),
+		"药匙把碳酸钙加入稀盐酸 → 内容变为 caco3_hcl，匙清空并记录「已取用」")
+	scoop_u.set_prop("state", "")
+	scoop_u.set_prop("used", true)
+	var t1: Dictionary = _mod.use_tool("tweezers", zn_b, twee_u)
+	_check(bool(t1.get("ok", false)) and str(t1.changes[0].value) == "zn", "镊子从锌粒试剂瓶夹取锌粒（state=zn）")
+	twee_u.set_prop("state", "zn")
+	var t2: Dictionary = _mod.use_tool("tweezers", caco_b, _make_node("tweezers"))
+	_check(not bool(t2.get("ok", true)) and str(t2.get("message", "")).contains("药匙"), "镊子不能夹碳酸钙粉末（提示用药匙）")
+	var tube_u := _make_node("test_tube", {"content": "hcl"})
+	var t3: Dictionary = _mod.use_tool("tweezers", tube_u, twee_u)
+	_check(bool(t3.get("ok", false)) and str(t3.changes[0].value) == "hcl_zn"
+		and str(ReactionEngine.state_info("hcl_zn").get("gas_name", "")) == "H₂",
+		"镊子把锌粒放入稀盐酸 → 生成 H₂（hcl_zn）")
+	twee_u.set_prop("state", "")
+	twee_u.set_prop("used", true)
+	var r6: Dictionary = _mod.use_tool("scoop", _make_node("beaker", {"content": ""}), _make_node("scoop", {"state": "caco3"}))
+	_check(bool(r6.get("ok", false)) and str(r6.changes[0].value) == "caco3", "药匙把碳酸钙加入空烧杯 → 白色固体")
+	var r7: Dictionary = _mod.use_tool("scoop", _make_node("gas_jar", {"content": "gas:CO₂"}), _make_node("scoop", {"state": "caco3"}))
+	_check(not bool(r7.get("ok", true)) and str(r7.get("message", "")).contains("气体"), "盛有气体的集气瓶不能加入固体")
+	_check(_mod._any_tool_action([scoop_u]), "自由沙盘：药匙已取用计入道具操作")
+	_check(_mod._any_tool_action([twee_u]), "自由沙盘：镊子已取用计入道具操作")
+	# --- 页面级：拖药匙到碳酸钙试剂瓶取药 → 拖到试管加入 → 两次撤销 ---
+	var packed: PackedScene = load("res://app/main.tscn")
+	var app: Control = packed.instantiate()
+	add_child(app)
+	await get_tree().process_frame
+	await get_tree().process_frame
+	Router.navigate("lab", {"module": "chemistry", "experiment": "free_sandbox"})
+	await get_tree().process_frame
+	await get_tree().process_frame
+	var host: Control = app.get_node("PageHost")
+	var page: Node = host.get_child(0)
+	var canvas: LabCanvas = page.get("canvas")
+	var scoop_n: ApparatusNode = null
+	var caco_n: ApparatusNode = null
+	var tube_n: ApparatusNode = null
+	for n in canvas.get_nodes():
+		if n is ApparatusNode:
+			var nd := n as ApparatusNode
+			if nd.def_id == "scoop":
+				scoop_n = nd
+			elif nd.def_id == "bottle_caco3":
+				caco_n = nd
+			elif nd.def_id == "test_tube":
+				tube_n = nd
+	_check(scoop_n != null and caco_n != null and tube_n != null, "自由沙盘预置药匙 / 镊子与碳酸钙试剂瓶、试管")
+	if scoop_n != null and caco_n != null and tube_n != null:
+		var home := scoop_n.position
+		page.call("_use_tool_at", scoop_n, "scoop", caco_n.position, home)
+		await get_tree().process_frame
+		_check(str(scoop_n.get_prop("state", "")) == "caco3" and scoop_n.position == home,
+			"页面：药匙拖到碳酸钙试剂瓶 → 取到 caco3 且自动回位")
+		page.call("_use_tool_at", scoop_n, "scoop", tube_n.position, home)
+		await get_tree().process_frame
+		_check(str(tube_n.get_prop("content", "")) == "caco3" and str(scoop_n.get_prop("state", "")) == ""
+			and bool(scoop_n.get_prop("used", false)), "页面：药匙把碳酸钙加入试管，匙清空并标记已取用")
+		page.call("_do_undo")
+		await get_tree().process_frame
+		_check(str(tube_n.get_prop("content", "")) == "" and str(scoop_n.get_prop("state", "")) == "caco3"
+			and not bool(scoop_n.get_prop("used", false)), "撤销放入：试管清空，药匙重新盛有 caco3")
+		page.call("_do_undo")
+		await get_tree().process_frame
+		_check(str(scoop_n.get_prop("state", "")) == "", "撤销取药：药匙清空")
+	app.queue_free()
+	await get_tree().process_frame

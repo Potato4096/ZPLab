@@ -305,6 +305,35 @@ func _build_apparatus() -> void:
 				{"key": "dipped", "label": "已蘸取", "type": "bool", "value": false},
 			],
 		},
+		# v0.32.0：药匙 / 镊子 —— 从固体试剂瓶取定量固体加入容器（取药 → 放入两步，与滴管吸液 / 滴加对称）
+		{
+			"id": "scoop",
+			"name": "药匙",
+			"category": "道具",
+			"icon": "res://assets/apparatus/scoop.svg",
+			"size": Vector2(70, 140),
+			"tool_kind": "scoop",
+			"desc": "自由沙盘道具：拖到盛有粉末 / 颗粒状固体药品的试剂瓶上松手取一勺（匙中显示所取药品）；再拖到烧杯 / 试管 / 蒸发皿等容器上松手即把这一勺固体加入并观察反应。",
+			"props": [
+				{"key": "state", "label": "匙中固体", "type": "content", "value": "",
+					"hint": "拖到盛有固体药品（粉末、颗粒）的试剂瓶上松手即可取一勺。"},
+				{"key": "used", "label": "已取用", "type": "bool", "value": false},
+			],
+		},
+		{
+			"id": "tweezers",
+			"name": "镊子",
+			"category": "道具",
+			"icon": "res://assets/apparatus/tweezers.svg",
+			"size": Vector2(64, 140),
+			"tool_kind": "tweezers",
+			"desc": "自由沙盘道具：拖到金属试剂瓶（镁条、铝片、锌粒、铁钉、铜片、银片）上松手夹取一块金属；再拖到容器上松手即把金属块放入并观察反应。",
+			"props": [
+				{"key": "state", "label": "夹取的金属", "type": "content", "value": "",
+					"hint": "拖到金属试剂瓶上松手即可夹取一块金属。"},
+				{"key": "used", "label": "已取用", "type": "bool", "value": false},
+			],
+		},
 		# v0.31.0（C1 批次 3）：辅助小件 —— 点滴板（6 孔显色比色）、表面皿、试管架
 		{
 			"id": "spot_plate",
@@ -574,7 +603,64 @@ func use_tool(tool_kind: String, target: Variant, tool: Variant, _ctx: Dictionar
 				"message": "pH 试纸蘸取%s后显色：pH ≈ %.1f（%s）" % [ph_src, ph_val, ph_kind],
 				"changes": [{"node": "tool", "key": "ph", "value": ph_val},
 					{"node": "tool", "key": "dipped", "value": true}]}
+		"scoop", "tweezers":
+			# v0.32.0：药匙 / 镊子 —— 从固体试剂瓶取药再放入容器（取药规则由试剂对象自身属性推导）
+			return _solid_tool_use(tool_kind, tgt, tool_node)
 	return {"ok": false, "message": "", "changes": []}
+
+
+## 药匙 / 镊子（v0.32.0）：两步交互 —— ① 拖到固体试剂瓶上取药（写入道具 state，空匙才能取）；
+## ② 拖到容器上把所取固体加入并走 ReactionEngine.mix 通用规则。分工由试剂对象自身属性决定：
+## 药匙取粉末 / 颗粒状非金属固体（kind == "solid" 且 role != "金属"），镊子夹取块状金属（role == "金属"）。
+func _solid_tool_use(tool_kind: String, tgt: ApparatusNode, tool_node: ApparatusNode) -> Dictionary:
+	if tool_node == null:
+		return {"ok": false, "message": "", "changes": []}
+	var is_scoop := tool_kind == "scoop"
+	var tool_name := "药匙" if is_scoop else "镊子"
+	if tgt == null:
+		return {"ok": false, "message": "%s要对准试剂瓶或容器使用" % tool_name, "changes": []}
+	var held := str(tool_node.get_prop("state", ""))
+	# ① 试剂瓶取药
+	if tgt.def.has("bottle_of"):
+		if held.strip_edges() != "":
+			return {"ok": false, "message": "%s里还有%s，先把它加入容器再取药" % [tool_name, str(ReactionEngine.state_info(held).get("name", "固体"))], "changes": []}
+		var rid := str(tgt.def.get("bottle_of", ""))
+		var r: Dictionary = find_reagent(rid)
+		if r.is_empty():
+			return {"ok": false, "message": "未知药品", "changes": []}
+		var rname := str(r.get("name", "药品"))
+		var is_solid := str(r.get("kind", "liquid")) == "solid"
+		var is_metal := str(r.get("role", "")) == "金属"
+		if is_scoop and not (is_solid and not is_metal):
+			if is_solid:
+				return {"ok": false, "message": "药匙取不了块状金属：%s请用镊子夹取" % rname, "changes": []}
+			return {"ok": false, "message": "药匙只能取固体药品：%s要改用胶头滴管吸取" % rname, "changes": []}
+		if not is_scoop and not is_metal:
+			if is_solid:
+				return {"ok": false, "message": "镊子夹不了粉末 / 颗粒状固体：%s请用药匙取用" % rname, "changes": []}
+			return {"ok": false, "message": "镊子只能夹取块状金属：%s要改用胶头滴管吸取" % rname, "changes": []}
+		var verb := "取了一勺" if is_scoop else "夹取了一块"
+		return {"ok": true, "message": "%s%s%s" % [tool_name, verb, rname],
+			"changes": [{"node": "tool", "key": "state", "value": rid}]}
+	# ② 容器放入
+	if not tgt.props.has("content"):
+		return {"ok": false, "message": "%s要对准烧杯、试管等容器加入固体" % tool_name, "changes": []}
+	if held.strip_edges() == "":
+		return {"ok": false, "message": "%s里没有固体：先从固体试剂瓶取药，再拖到容器上加入" % tool_name, "changes": []}
+	var t_state := str(tgt.get_prop("content", ""))
+	var held_name := str(ReactionEngine.state_info(held).get("name", "固体"))
+	if t_state.begins_with(ReactionEngine.GAS_PREFIX):
+		return {"ok": false, "message": "容器里装有气体，不能再加入%s" % held_name, "changes": []}
+	var res := ReactionEngine.mix(t_state, held)
+	var new_state := str(res.get("state", t_state))
+	if new_state == t_state:
+		return {"ok": false, "message": str(res.get("note", "没有观察到变化")), "changes": []}
+	var verb2 := "加入一勺" if is_scoop else "放入一块"
+	return {"ok": true,
+		"message": "%s把%s%s：%s" % [tool_name, verb2, held_name, str(res.get("note", "已加入"))],
+		"changes": [{"node": "target", "key": "content", "value": new_state},
+			{"node": "tool", "key": "state", "value": ""},
+			{"node": "tool", "key": "used", "value": true}]}
 
 
 func create_solver(_experiment: Dictionary, _nodes: Array) -> RefCounted:
@@ -868,11 +954,11 @@ func _build_experiments() -> void:
 			"difficulty": "进阶",
 			"minutes": 30,
 			"tags": ["化学", "自由沙盘", "开放探究", "气泡", "沉淀", "气体收集"],
-			"summary": "实验台预置 10 瓶常见试剂（酸、碱、盐、金属、指示剂）与烧杯、试管、集气瓶、酒精灯、pH 试纸等器材：自由把试剂瓶拖到容器上倾倒、用道具操控物品、把集气瓶放到产气容器旁收集气体，自主发现颜色变化、沉淀与气泡，并尝试写出反应方程式。",
+			"summary": "实验台预置 10 瓶常见试剂（酸、碱、盐、金属、指示剂）与烧杯、试管、集气瓶、酒精灯、pH 试纸、药匙、镊子等器材：自由把试剂瓶拖到容器上倾倒、用药匙取固体 / 镊子夹金属 / 滴管吸取滴加 / 玻璃棒搅拌 / pH 试纸测酸碱度、把集气瓶放到产气容器旁收集气体，自主发现颜色变化、沉淀与气泡，并尝试写出反应方程式。",
 			"steps": [
 				"把至少两种试剂瓶拖到同一个容器（烧杯或试管）上松手倾倒并混合。",
 				"观察到一种明显现象：产生气泡、生成沉淀或溶液变色。",
-				"用道具直接操控物品：用 pH 试纸蘸取溶液、用玻璃棒搅拌、用滴管吸液滴加或点燃酒精灯加热。",
+				"用道具直接操控物品：用药匙 / 镊子从试剂瓶取固体加入容器、用 pH 试纸蘸取溶液、用玻璃棒搅拌、用滴管吸液滴加或点燃酒精灯加热。",
 				"成功制得并收集一种气体：把集气瓶放到产气容器附近，观察集气进度达到 20% 以上。",
 				"点击顶部「运行」，在记录页查看温度、气体生成与收集进度等数据，并写出至少一个反应的化学方程式。",
 			],
@@ -892,6 +978,8 @@ func _build_experiments() -> void:
 				{"def": "gas_jar", "pos": Vector2(168, 184), "props": {"content": "", "gas_fill": 0.0}},
 				{"def": "ph_paper", "pos": Vector2(296, 48), "props": {}},
 				{"def": "alcohol_lamp", "pos": Vector2(296, 184), "props": {"lit": false}},
+				{"def": "scoop", "pos": Vector2(-252, 40), "props": {"state": "", "used": false}},
+				{"def": "tweezers", "pos": Vector2(-252, 172), "props": {"state": "", "used": false}},
 			],
 		},
 	]
@@ -1046,7 +1134,7 @@ func step_checks(experiment: Dictionary, ctx: Dictionary) -> Array:
 					gas_ok = true
 			out.append(_chk(_saw_mixed(contents, seen), "把至少两种试剂瓶拖到同一个容器上倾倒混合"))
 			out.append(_chk(_saw_effect(contents, seen), "观察到明显现象：产生气泡、生成沉淀或溶液变色"))
-			out.append(_chk(_any_tool_action(nodes), "用道具直接操控物品（pH 试纸蘸取 / 玻璃棒搅拌 / 滴管 / 点燃酒精灯）"))
+			out.append(_chk(_any_tool_action(nodes), "用道具直接操控物品（药匙 / 镊子取固体、pH 试纸蘸取、玻璃棒搅拌、滴管、点燃酒精灯）"))
 			out.append(_chk(gas_ok, "把集气瓶放到产气容器附近收集一种气体，集气进度达到 20% 以上"))
 			out.append(_chk(readings.size() >= 6, "点击「运行」，在记录页查看温度、气体生成与集气进度记录并写出方程式"))
 	return out
@@ -1732,6 +1820,8 @@ func _any_tool_action(nodes: Array) -> bool:
 		if tk == "glass_rod" and bool(nd.get_prop("stirred", false)):
 			return true
 		if tk == "dropper" and str(nd.get_prop("state", "")).strip_edges() != "":
+			return true
+		if (tk == "scoop" or tk == "tweezers") and bool(nd.get_prop("used", false)):
 			return true
 		if nd.def_id == "alcohol_lamp" and bool(nd.get_prop("lit", false)):
 			return true

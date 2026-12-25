@@ -1093,6 +1093,41 @@ APPARATUS["glass_rod"] = svg_art(
 )
 
 
+# v0.32.0 自由沙盘道具：药匙（瓷勺 + 白色药粉）/ 镊子（不锈钢尖头镊，夹取块状金属）
+APPARATUS["scoop"] = svg_art(
+    """
+  <ellipse cx="78" cy="142" rx="40" ry="5" fill="#0F1B2D" fill-opacity="0.10"/>
+  <path d="M124 20 L78 96" stroke="#64748B" stroke-width="13" stroke-linecap="round"/>
+  <path d="M124 20 L78 96" stroke="#F1F5F9" stroke-width="9" stroke-linecap="round"/>
+  <path d="M121 22 L77 92" stroke="#FFFFFF" stroke-width="2.6" stroke-linecap="round" stroke-opacity="0.95"/>
+  <ellipse cx="122" cy="20" rx="7" ry="7" fill="#E2E8F0" stroke="#64748B" stroke-width="2.2"/>
+  <path d="M50 96 C36 104 28 120 36 132 C46 144 76 142 90 126 C98 114 94 104 82 98 Z"
+        fill="url(#scBowl)" stroke="#64748B" stroke-width="2.6" stroke-linejoin="round"/>
+  <path d="M42 116 C42 108 48 102 56 99" fill="none" stroke="#FFFFFF" stroke-opacity="0.85" stroke-width="3.4" stroke-linecap="round"/>
+  <path d="M46 104 C54 92 72 90 82 100 C74 106 56 108 46 104 Z" fill="#F8FAFC" stroke="#CBD5E1" stroke-width="1.6"/>
+  <circle cx="58" cy="97" r="2.4" fill="#FFFFFF"/>
+  <circle cx="68" cy="99" r="2" fill="#FFFFFF"/>
+""",
+    '<linearGradient id="scBowl" x1="0" y1="0" x2="1" y2="1">'
+    '<stop offset="0" stop-color="#FFFFFF"/><stop offset="0.55" stop-color="#EEF2F7"/>'
+    '<stop offset="1" stop-color="#CBD5E1"/></linearGradient>',
+)
+
+APPARATUS["tweezers"] = svg_art(
+    """
+  <ellipse cx="80" cy="146" rx="32" ry="5" fill="#0F1B2D" fill-opacity="0.10"/>
+  <path d="M80 16 C70 30 66 54 62 86 L53 136" fill="none" stroke="#475569" stroke-width="11" stroke-linecap="round"/>
+  <path d="M80 16 C90 30 94 54 98 86 L107 136" fill="none" stroke="#475569" stroke-width="11" stroke-linecap="round"/>
+  <path d="M79.2 18 C70.4 31.5 67 54 63 86 L55.5 132" fill="none" stroke="#E2E8F0" stroke-width="6.5" stroke-linecap="round"/>
+  <path d="M80.8 18 C89.6 31.5 93 54 97 86 L104.5 132" fill="none" stroke="#E2E8F0" stroke-width="6.5" stroke-linecap="round"/>
+  <path d="M76.5 24 C70 38 67.5 58 64.5 78" fill="none" stroke="#FFFFFF" stroke-width="2" stroke-linecap="round" stroke-opacity="0.9"/>
+  <path d="M83.5 24 C90 38 92.5 58 95.5 78" fill="none" stroke="#FFFFFF" stroke-width="2" stroke-linecap="round" stroke-opacity="0.9"/>
+  <rect x="73" y="8" width="14" height="14" rx="6" fill="#64748B" stroke="#334155" stroke-width="2"/>
+  <path d="M64 58 h11 M96 58 h11" stroke="#94A3B8" stroke-width="2.2" stroke-linecap="round" stroke-opacity="0.85"/>
+""",
+)
+
+
 # v0.22.0 自由沙盘：试剂瓶（细口瓶，瓶身标签 + 少量液体示意）
 APPARATUS["reagent_bottle"] = svg_art(
     """

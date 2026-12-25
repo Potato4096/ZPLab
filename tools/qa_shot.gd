@@ -109,6 +109,8 @@ func RunIt() -> void:
 			Router.navigate("lab", {"module": "chemistry", "experiment": "neutralization_ph"})
 		"lab_chem_c3_sandbox":
 			Router.navigate("lab", {"module": "chemistry", "experiment": "free_sandbox"})
+		"lab_chem_solid_tools":
+			Router.navigate("lab", {"module": "chemistry", "experiment": "free_sandbox"})
 		"lab_chem_c1_aux":
 			Router.navigate("lab", {"module": "chemistry", "experiment": "ca_co3_hcl"})
 		"lab_optics":
@@ -629,7 +631,7 @@ func RunIt() -> void:
 				c3bar.visible = false
 			await _frames(25)
 
-	if host != null and host.get_child_count() > 0 and shot in ["lab_chem_c3_salt", "lab_chem_c3_prepare", "lab_chem_c3_neutral", "lab_chem_c3_sandbox"]:
+	if host != null and host.get_child_count() > 0 and shot in ["lab_chem_c3_salt", "lab_chem_c3_prepare", "lab_chem_c3_neutral", "lab_chem_c3_sandbox", "lab_chem_solid_tools"]:
 		# v0.30.0（C3 批次 2）：粗盐提纯（过滤 + 蒸发结晶）/ 溶液配制（天平 + 量筒）/ 中和反应综合 / 化学自由沙盘
 		var b2p: Node = host.get_child(0)
 		var b2c: LabCanvas = b2p.get("canvas")
@@ -704,6 +706,20 @@ func RunIt() -> void:
 					elif str(nd4.def.get("tool_kind", "")) == "ph_paper":
 						b2p.call("_apply_prop", nd4, "ph", 7.0)
 						b2p.call("_apply_prop", nd4, "dipped", true)
+				b2p.call("_ensure_running")
+			elif shot == "lab_chem_solid_tools":
+				# v0.32.0：药匙取碳酸钙加入稀盐酸（气泡）+ 镊子夹锌粒放入稀盐酸（气泡）
+				for n in b2_nodes:
+					var nd5 := n as ApparatusNode
+					if nd5.def_id == "beaker":
+						b2p.call("_apply_prop", nd5, "content", "caco3_hcl")
+					elif nd5.def_id == "test_tube":
+						b2p.call("_apply_prop", nd5, "content", "hcl")
+					elif str(nd5.def.get("tool_kind", "")) == "scoop":
+						b2p.call("_apply_prop", nd5, "state", "caco3")
+					elif str(nd5.def.get("tool_kind", "")) == "tweezers":
+						b2p.call("_apply_prop", nd5, "state", "zn")
+						b2p.call("_apply_prop", nd5, "used", true)
 				b2p.call("_ensure_running")
 			b2c.call("_select", null)
 			b2c.fit_view()

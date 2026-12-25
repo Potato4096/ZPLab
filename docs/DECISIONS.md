@@ -693,3 +693,17 @@
   - **素材**：`tools/gen_svg_assets.py` 自绘 3 张 SVG（`spot_plate / watch_glass / test_tube_rack`，器材插画 56 → 59，图标仍 47 + 2 手柄 = 49），全部项目自绘。
   - **简化边界**：点滴板只做显色对比，不做点滴板上的继续加热、气体收集或整杯倾倒；试管架为纯摆放件不提供夹持物理；表面皿可作通用容器，但未强制「盖在烧杯口」的防尘盖交互。
 - **影响与验证**：化学 26 件器材（14 个实验 / 35 种药品不变）；`smoke_chem` 新增 `_test_c1_batch3()` 18 项，总计 531 项 `CHEM ok` 全部通过（`CHEM_RESULT OK`）；其余 8 个冒烟全部 OK；`python tools/check_text.py OK`；`python tools/sync_pack_presets.py` 无 diff；新增截图 `lab_chem_c1_aux`（共 59 张）目检通过；`AppState.APP_VERSION = "0.31.0"`。
+
+## D-084 药匙与镊子实体道具：从固体试剂瓶取药再放入容器（v0.32.0）
+
+- **背景**：阶段 A4 要求的 5 类工具中，点火器 / 灯帽 / 胶头滴管 / 玻璃棒 / pH 试纸已在 v0.22.0 ~ v0.27.0 落地，**药匙 / 镊子**一直缺位——固体只能通过「选中容器后点药品卡片」加入，缺少「用工具取药」的实体道具体验。本轮为 14:00 余力轮（阶段 A/B/C 与 C1 批次 3 均已完成），补齐该道具，不改任何既有实验、规则与存档。
+- **决定**：
+  - **两件新道具（化学 26 → 28 件，其中道具 5 → 7 件）**：**药匙** `scoop`、**镊子** `tweezers`，均 `category: "道具"`、带 `tool_kind`、属性 `state`（内容类型，取的固体）与 `used`（bool，是否已取用过，供步骤判定与存档）；`size` 分别 70×140 / 64×140。自绘 SVG `assets/apparatus/scoop.svg`（瓷勺 + 白色药粉）、`tweezers.svg`（不锈钢尖头镊）。
+  - **两步交互（取药 → 放入）**：`ChemistryModule.use_tool` 新增 `scoop / tweezers` 分支走 `_solid_tool_use(tool_kind, tgt, tool_node)`：
+    - ① 目标为试剂瓶（`def.has("bottle_of")`）：空匙 / 空镊才能取药（已有固体时提示先加入容器）；取药只写入道具 `state = 试剂 id`，**试剂瓶不减少**（与 A5 药剂瓶 reusable_source 一致）。
+    - ② 目标为容器（`props.has("content")`）：`state` 为空提示先取药；容器盛气体（`gas:` 前缀）拒绝；否则 `ReactionEngine.mix(容器状态, 取到的药品)` 走既有通用规则（金属活动性、复分解、碳酸盐分气、指示剂显色、氧化性酸……），返回三条变更 `target.content = 新状态`、`tool.state = ""`（一份用完）、`tool.used = true`，整组成为一条撤销记录。
+  - **分工由试剂对象自身属性推导，不写死药品 id**：`scoop` 取「`kind == "solid"` 且 `role != "金属"`」的粉末 / 颗粒固体（碳酸钙等）；`tweezers` 取「`role == "金属"`」的块状金属（镁条 / 铝片 / 锌粒 / 铁钉 / 铜片 / 银片）。不匹配时给出指向另一件道具或胶头滴管的提示（如「药匙不能取金属锌粒（提示用镊子）」「镊子不能夹碳酸钙（提示用药匙）」「药匙只能取固体药品（液体改用胶头滴管）」）。
+  - **通用层小改**：`LabPage._build_prop_row` 对道具空 `state` 的提示语改为读取属性定义中的 `hint` 字段（缺省仍为滴管提示「拖到盛有液体的容器上松手即可吸取」）；`_bool_text` 新增 `used` →「已取用 / 未取用」。这样学科相关的提示文案留在模块定义里，通用层不写化学名词。
+  - **自由沙盘**：`free_sandbox` 布局追加 `scoop (-252, 40)`、`tweezers (-252, 172)`（底部与既有器材齐平、不改变 `fit_view` 取景），简介与第 3 步文案同步提及药匙 / 镊子；`_any_tool_action` 把「药匙 / 镊子 `used == true`」计为道具操作（开放任务第 3 条）。
+  - **简化边界**：只做「一勺 / 一块」的定量加入（不设质量 / 块数累积）；药匙不能从容器里的固体堆再取药，只能从试剂瓶取；取药 / 放入不做时间延迟动画（与滴管一致）。
+- **影响与验证**：化学 28 件器材（14 个实验 / 35 种药品不变）；`smoke_chem` 新增 `_test_solid_tools()` 20 项（道具属性、空匙拒绝、取药、已有固体拒绝、取液拒绝、药匙不取金属、加入稀盐酸生成 `caco3_hcl` 并清空 + `used`、镊子取锌粒、镊子不夹碳酸钙、锌粒入稀盐酸 `hcl_zn` 产 H₂、加入空烧杯、集气瓶拒绝、`_any_tool_action` 两项、页面级取药 → 加入 → 两次撤销），总计 551 项 `CHEM ok` 全部通过（`CHEM_RESULT OK`，+20）；其余 8 个冒烟全部 OK；`python tools/check_text.py OK`；`python tools/sync_pack_presets.py` 无 diff；新增截图 `lab_chem_solid_tools` 并重拍 `lab_chem_c3_sandbox`（共 60 张）目检通过；`AppState.APP_VERSION = "0.32.0"`。

@@ -327,4 +327,4 @@ ZPLab/
 ## 附：2026-12-25 追加备忘（v0.31.0，C1 批次 3）
 
 - 化学 26 件器材：在 v0.27.0 的容器 / pH 试纸基础上新增 **点滴板** `spot_plate`（`wells` 属性 `spot::s1|…|s6`，胶头滴管逐孔取样：新药品 → 下一空孔，指示剂 → 最近非空孔，通用 `mix_states / state_info` 显色；`ChemistrySolver._spot_overlay()` 输出 `chem.wells`，`ChemLayer._draw_vessel` 的 `spot_plate` 分支绘制色滴）、**表面皿** `watch_glass`（`bowl` 浅弧，通用容器）、**试管架** `test_tube_rack`。
-- 冒烟 `smoke_chem` 531 项；截图共 59 张（新增 `lab_chem_c1_aux`）；`AppState.APP_VERSION = "0.31.0"`。
+- 冒烟 `smoke_chem` 531 项；截图共 59 张（新增 `lab_chem_c1_aux`）；`AppState.APP_VERSION = "0.31.0"`。 此后 v0.32.0（D-084）又新增 **药匙** `scoop` / **镊子** `tweezers` 两件道具（`use_tool` → `_solid_tool_use()`：试剂瓶取药写 `tool.state`，容器加入走 `ReactionEngine.mix()` 并清空 `state`、置 `used`；分工由 `kind == "solid"` / `role == "金属"` 推导；属性定义 `hint` 字段供道具提示语；`_any_tool_action` 计入 `used`；`free_sandbox` 已预置两件道具；化学 28 件器材 / 道具 7 件，`smoke_chem` 551 项，截图 60 张，`APP_VERSION = "0.32.0"`）。

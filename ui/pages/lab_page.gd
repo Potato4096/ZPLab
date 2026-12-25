@@ -1158,7 +1158,8 @@ func _build_prop_row(node: ApparatusNode, p: Dictionary) -> Control:
 			cnote_text = "拖到烧杯或试管上松手即可倾倒（瓶内药品不减少）；也可选中容器后点击该药品加入。"
 		elif state == "":
 			if is_tool_prop:
-				cnote_text = "拖到盛有液体的容器上松手即可吸取。"
+				# v0.32.0：道具提示语由器材定义中该属性的 hint 给出（缺省沿用滴管提示）
+				cnote_text = str(p.get("hint", "拖到盛有液体的容器上松手即可吸取。"))
 			else:
 				cnote_text = "切换到左侧「药品」页签，点击药品即可加入该容器。"
 		var cnote := UiKit.label(cnote_text, "Caption")
@@ -1275,6 +1276,8 @@ func _bool_text(key: String, on: bool) -> String:
 		return "倒放" if on else "正放"
 	if key == "dipped":
 		return "已蘸取" if on else "未蘸取"
+	if key == "used":
+		return "已取用" if on else "未取用"
 	return "开启" if on else "关闭"
 
 
