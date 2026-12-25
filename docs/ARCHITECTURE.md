@@ -270,40 +270,92 @@ var experiments: Array[Dictionary]
 - 资源文件名小写下划线；图标与插画统一自绘 SVG，避免版权风险；2x 光栅保证缩放清晰。
 - 视觉改动后运行 `tools/qa_shot.gd` 截图检查各页面（见 `docs/ARCHITECTURE.md` 附录）。
 
-## 附录：开发期截图
+## 附录：开发期截图（共 64 个场景，见 `tools/qa_shot.gd`）
 
 ```bash
-godot --path . -- --zp-shot=home      # 主页（预置进度后展示「继续上次实验」按钮）
-godot --path . -- --zp-shot=library   # 实验库
-godot --path . -- --zp-shot=library_progress  # 实验库：进度筛选「进行中」
-godot --path . -- --zp-shot=library_textbook  # 实验库：教材目录视图（含完成徽标）
-godot --path . -- --zp-shot=library_continue  # 实验库：顶栏「继续上次实验」+ 卡片「上次实验」徽标 /「继续实验」
-godot --path . -- --zp-shot=lab       # 实验台（自动选中第一件器材）
-godot --path . -- --zp-shot=lab_chem  # 化学：碳酸钙与稀盐酸（试管气泡 + 酒精灯加热 + 温度计）
-godot --path . -- --zp-shot=lab_chem_reagents  # 化学：药品库页签 + 指示剂变色
-godot --path . -- --zp-shot=lab_chem_records  # 化学：记录页温度表 + 温度–时间曲线
-godot --path . -- --zp-shot=lab_chem_titration  # 化学中和滴定：滴加 19.5 mL · pH 11.10 · 酚酞变红（选中滴定管）
-godot --path . -- --zp-shot=lab_chem_titration_curve  # 化学中和滴定：滴加 21.0 mL 过量 · pH 2.61 · 酚酞褪色 + pH–体积曲线
-godot --path . -- --zp-shot=lab_chem_order  # 化学：用量与滴加顺序（两杯都冒 CO₂ 气泡，烧杯面板显示最简方程式）
-godot --path . -- --zp-shot=lab_chem_hydrogen  # 化学：锌与稀硫酸制氢气（加热中加速，试管读数「冒气泡 · H₂」）
-godot --path . -- --zp-shot=lab_optics        # 光学：三条特殊光线 + 清晰实像
-godot --path . -- --zp-shot=lab_optics_virtual  # 光学：虚像虚线箭头
-godot --path . -- --zp-shot=lab_optics_records  # 光学：记录页 u–v 图像
-godot --path . -- --zp-shot=lab_optics_measure  # 光学：光屏偏离像距的模糊与提示
+# 主页 / 实验库
+godot --path . -- --zp-shot=home                 # 主页（预置学习进度后展示「继续上次实验」按钮与各板块统计）
+godot --path . -- --zp-shot=library              # 实验库（卡片视图 + 搜索 / 板块 / 难度 / 进度筛选）
+godot --path . -- --zp-shot=library_progress     # 实验库：进度筛选「进行中」+ 卡片进度徽标
+godot --path . -- --zp-shot=library_textbook     # 实验库：教材目录视图（板块 → 章节 → 实验行，含完成徽标）
+godot --path . -- --zp-shot=library_continue     # 实验库：顶栏「继续上次实验」+ 卡片「上次实验」徽标 /「继续实验」
+
+# 通用实验台
+godot --path . -- --zp-shot=lab                  # 实验台（力学入门，自动选中第一件器材）
+godot --path . -- --zp-shot=lab_select           # 实验台：选中斜面（属性面板 + 受力）
+godot --path . -- --zp-shot=lab_settings         # 实验台：设置弹窗（实验报告信息 / 学习进度汇总）
+godot --path . -- --zp-shot=lab_run              # 实验台：运行中小车沿斜面下滑（受力矢量 + 速度读数）
+godot --path . -- --zp-shot=lab_records          # 实验台：记录页数据表 + 折线图
+godot --path . -- --zp-shot=lab_steps            # 光学步骤页：运行并改变物距后自动判定进度
+godot --path . -- --zp-shot=lab_steps_chem       # 化学步骤页：加药 + 点燃酒精灯 + 运行后的自动判定进度
+
+# 电路实验室（v0.23.0 独立板块 circuits）
+godot --path . -- --zp-shot=lab_circuit          # 电路：欧姆定律（串联电路、电表读数、导线与接线柱）
+godot --path . -- --zp-shot=lab_parallel         # 电路：并联电路（干路 / 支路电流）
+godot --path . -- --zp-shot=lab_open             # 电路：开关断开（断路提示）
+godot --path . -- --zp-shot=lab_circuit_components  # 电路元件（一）：学生电源 + 单刀双掷开关 + 滑动变阻器 + 定值电阻 + 发光二极管
+godot --path . -- --zp-shot=lab_circuit_actuators   # 电路元件（二）：电池组 + 开关 + 保险丝 + 电铃 + 电动机
+godot --path . -- --zp-shot=lab_circuit_voltage      # 探究电流与电压的关系（选中学生电源调压）
+godot --path . -- --zp-shot=lab_circuit_resistance   # 探究电流与电阻的关系（选中滑动变阻器）
+godot --path . -- --zp-shot=lab_circuit_power        # 测量小灯泡的电功率（选中滑动变阻器）
+godot --path . -- --zp-shot=lab_circuit_series_voltage  # 串联电路电压规律（选中电压表）
+godot --path . -- --zp-shot=lab_circuit_faults       # 电路故障：闭合短接开关 → 保险丝熔断
+godot --path . -- --zp-shot=lab_circuit_diode        # 发光二极管单向导电（单刀双掷切换，选中开关）
+
+# 化学 · 原有 / 滴定 / 用量与顺序
+godot --path . -- --zp-shot=lab_chem             # 化学：碳酸钙与稀盐酸（试管气泡 + 酒精灯加热 + 温度计）
+godot --path . -- --zp-shot=lab_chem_reagents    # 化学：药品库页签 + 指示剂变色
+godot --path . -- --zp-shot=lab_chem_records     # 化学：记录页温度表 + 温度–时间曲线
+godot --path . -- --zp-shot=lab_chem_titration        # 中和滴定：滴加 19.5 mL · pH 11.10 · 酚酞变红（选中滴定管）
+godot --path . -- --zp-shot=lab_chem_titration_curve  # 中和滴定：滴加 21.0 mL 过量 · pH 2.61 · 酚酞褪色 + pH–体积曲线
+godot --path . -- --zp-shot=lab_chem_order       # 用量与滴加顺序（两杯都冒 CO₂ 气泡，属性面板最简方程式）
+godot --path . -- --zp-shot=lab_chem_hydrogen    # 锌与稀硫酸制氢气（加热中加速，读数「冒气泡 · H₂」）
+
+# 化学 · 自由沙盘（阶段 A）
+godot --path . -- --zp-shot=lab_sandbox_pour     # 两容器靠近 → 浮出「倾倒」操作条与方向
+godot --path . -- --zp-shot=lab_sandbox_heat     # 试管拖到酒精灯外焰上方 → 加热关联与升温
+godot --path . -- --zp-shot=lab_sandbox_tools    # 器材库「道具」分类 + 胶头滴管吸取稀盐酸
+godot --path . -- --zp-shot=lab_sandbox_bottle   # 自由摆放的碳酸钠试剂瓶靠近稀盐酸烧杯 → 出现倾倒选项
+
+# 化学 · 常见器材 / 通用过程（阶段 C1）
+godot --path . -- --zp-shot=lab_chem_glassware   # 常见容器几何：锥形瓶 / 圆底烧瓶 / 量筒读数 / 集气瓶 / 蒸发皿 / 漏斗 / 水槽 / 广口细口瓶 / 陶土网
+godot --path . -- --zp-shot=lab_chem_process     # 过滤（漏斗滤纸 + 承接烧杯）/ pH 试纸显色 / 蒸发皿析晶
+godot --path . -- --zp-shot=lab_chem_gas         # 气体收集：倒放集气瓶 H₂ / 向上排空气 CO₂ / 水槽排水法
+godot --path . -- --zp-shot=lab_chem_c1_aux      # 点滴板 6 孔显色 + 表面皿 + 试管架 + 胶头滴管
+
+# 化学 · 新实验（阶段 C3）与药匙镊子（v0.32.0）
+godot --path . -- --zp-shot=lab_chem_c3_metal     # 金属活动性顺序（四试管镁 / 锌 / 铁 / 铜 + 稀盐酸）
+godot --path . -- --zp-shot=lab_chem_c3_precip    # 复分解沉淀颜色（白 / 蓝 / 红褐）
+godot --path . -- --zp-shot=lab_chem_c3_indicator # 指示剂家族（石蕊 / 甲基橙 / 酚酞 + pH 试纸）
+godot --path . -- --zp-shot=lab_chem_c3_salt      # 粗盐提纯（溶解 → 过滤 → 蒸发结晶）
+godot --path . -- --zp-shot=lab_chem_c3_prepare   # 配制一定溶质质量分数的氯化钠溶液（天平 + 量筒 + 玻璃棒）
+godot --path . -- --zp-shot=lab_chem_c3_neutral   # 中和反应综合（滴加 + pH 试纸）
+godot --path . -- --zp-shot=lab_chem_c3_sandbox   # 化学自由沙盘（动态试剂瓶 + 道具）
+godot --path . -- --zp-shot=lab_chem_solid_tools  # 药匙取碳酸钙 / 镊子夹锌粒加入稀盐酸
+
+# 光学
+godot --path . -- --zp-shot=lab_optics           # 光学：凸透镜成像（三条特殊光线 + 清晰实像）
+godot --path . -- --zp-shot=lab_optics_virtual   # 光学：u < f 虚像虚线箭头
+godot --path . -- --zp-shot=lab_optics_records   # 光学：记录页 u–v 图像
+godot --path . -- --zp-shot=lab_optics_measure   # 光学：光屏偏离像距的模糊与提示
 godot --path . -- --zp-shot=lab_optics_concave   # 光学二期：凹透镜发散作图 + 正立缩小虚像
-godot --path . -- --zp-shot=lab_optics_mirror   # 光学二期：平面镜成像（镜后正立等大虚像）
-godot --path . -- --zp-shot=lab_optics_reflection  # 光学三期：i = 50° 反射定律（法线 + 入射 / 反射光线 + 角弧 + 属性面板）
-godot --path . -- --zp-shot=lab_optics_reverse     # 光学三期：光路可逆（沿反射光反向射入）+ 记录页 i–r 图像
-godot --path . -- --zp-shot=lab_thermal         # 热学：水沸腾（气泡 + 沸腾读数 + 温度平台）
-godot --path . -- --zp-shot=lab_thermal_melt    # 热学：海波熔化（48 ℃ 平台 + 熔化进度）
-godot --path . -- --zp-shot=lab_thermal_compare # 热学：水与煤油对比（双曲线 + 图例）
-godot --path . -- --zp-shot=lab_thermal_ice     # 热学二期：水浴法冰熔化中段（0 ℃ 平台 + 熔化进度）
-godot --path . -- --zp-shot=lab_thermal_bath    # 热学二期：酒精灯水浴加热冰（水 / 冰双曲线）
+godot --path . -- --zp-shot=lab_optics_mirror    # 光学二期：平面镜成像（镜后正立等大虚像）
+godot --path . -- --zp-shot=lab_optics_reflection  # 光学三期：i = 50° 反射定律（法线 + 光线 + 角弧）
+godot --path . -- --zp-shot=lab_optics_reverse     # 光学三期：光路可逆 + 记录页 i–r 图像
+
+# 热学
+godot --path . -- --zp-shot=lab_thermal          # 热学：水沸腾（气泡 + 沸腾读数 + 温度平台）
+godot --path . -- --zp-shot=lab_thermal_melt     # 热学：海波熔化（48 ℃ 平台 + 熔化进度）
+godot --path . -- --zp-shot=lab_thermal_compare  # 热学：水与煤油对比（双曲线 + 图例）
+godot --path . -- --zp-shot=lab_thermal_ice      # 热学二期：水浴法冰熔化中段（0 ℃ 平台 + 熔化进度）
+godot --path . -- --zp-shot=lab_thermal_bath     # 热学二期：酒精灯水浴加热冰（水 / 冰双曲线）
+
+# 声学
 godot --path . -- --zp-shot=lab_acoustics         # 声学：音叉发声 + 示波器正弦波形 + 属性面板
 godot --path . -- --zp-shot=lab_acoustics_vacuum  # 声学：真空罩抽成真空（听不到声音、波形为直线）
 godot --path . -- --zp-shot=lab_acoustics_records # 声学：记录页振幅–响度图像与数据表
 godot --path . -- --zp-shot=lab_acoustics_echo    # 声学二期：回声墙 80 m · 回声 0.47 s · 40 dB
-godot --path . -- --zp-shot=lab_acoustics_noise   # 声学二期：噪声源 90 dB → 隔音板靠近 → 65 dB · 一般 · 降 25 dB
+godot --path . -- --zp-shot=lab_acoustics_noise   # 声学二期：噪声源 90 dB → 隔音板衰减 → 65 dB
 ```
 
 截图输出到 `.godot/qa/*.png`（已忽略提交）。仅开发自测用，正常启动不触发。

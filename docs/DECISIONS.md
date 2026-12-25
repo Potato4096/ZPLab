@@ -707,3 +707,14 @@
   - **自由沙盘**：`free_sandbox` 布局追加 `scoop (-252, 40)`、`tweezers (-252, 172)`（底部与既有器材齐平、不改变 `fit_view` 取景），简介与第 3 步文案同步提及药匙 / 镊子；`_any_tool_action` 把「药匙 / 镊子 `used == true`」计为道具操作（开放任务第 3 条）。
   - **简化边界**：只做「一勺 / 一块」的定量加入（不设质量 / 块数累积）；药匙不能从容器里的固体堆再取药，只能从试剂瓶取；取药 / 放入不做时间延迟动画（与滴管一致）。
 - **影响与验证**：化学 28 件器材（14 个实验 / 35 种药品不变）；`smoke_chem` 新增 `_test_solid_tools()` 20 项（道具属性、空匙拒绝、取药、已有固体拒绝、取液拒绝、药匙不取金属、加入稀盐酸生成 `caco3_hcl` 并清空 + `used`、镊子取锌粒、镊子不夹碳酸钙、锌粒入稀盐酸 `hcl_zn` 产 H₂、加入空烧杯、集气瓶拒绝、`_any_tool_action` 两项、页面级取药 → 加入 → 两次撤销），总计 551 项 `CHEM ok` 全部通过（`CHEM_RESULT OK`，+20）；其余 8 个冒烟全部 OK；`python tools/check_text.py OK`；`python tools/sync_pack_presets.py` 无 diff；新增截图 `lab_chem_solid_tools` 并重拍 `lab_chem_c3_sandbox`（共 60 张）目检通过；`AppState.APP_VERSION = "0.32.0"`。
+
+
+## D-085 余力小项：Wiki 协议字段补全（`hint` / `tool_kind` / 容器能力）与截图目录 64 场景全量登记
+
+- **背景**：阶段 A/B/C 与 C1 批次 3、药匙镊子（v0.32.0）均已交付，处于 14:30 余力小项窗口（距 17:30 收尾线尚早）。审计发现两处文档缺口：① `docs/wiki/模块开发指南.md` 的器材定义字段表仍停留在 v0.26.0 之前——缺少 v0.32.0 新增的属性级 `hint` 字段、`tool_kind` 道具协议与 `heatable / can_pour / can_receive` 容器能力字段的说明，新开发者照表加道具会漏字段；② `docs/ARCHITECTURE.md` 附录「开发期截图」只列到 v0.15.0 时期的 31 个场景，而 `tools/qa_shot.gd` 实际已有 64 个场景分支（缺 `lab_sandbox_*`、电路元件 / B3 六实验、C1–C3 化学新截图等 33 个），无法作为截图回归清单使用。
+- **决定**：
+  - 仅改文档，不改代码、不升 `APP_VERSION`（保持 v0.32.0，无行为变化、无需重跑冒烟）。
+  - `docs/wiki/模块开发指南.md` §2 器材定义表：`props` 行补充属性项可选 `hint`（道具 `content` 为空时属性面板显示的提示语，`LabPage._build_prop_row` 读取，缺省沿用滴管文案）；新增 `tool_kind`、`filter`、`heatable / can_pour / can_receive` 三行，写明 `module.use_tool()` 返回 `{ok, message, changes}` 协议、通用层合成单条撤销并自动回位、`used` 布尔文本；文末追加 v0.32.0 条目说明 `_solid_tool_use()`（取药写 `tool.state` → 容器加入走 `ReactionEngine.mix()` → 清空并置 `used`，分工只由试剂对象 `kind / role` 推导）与新增同类道具的步骤。
+  - `docs/ARCHITECTURE.md` 附录：按「主页 / 实验库、通用实验台、电路、化学（原有 / 沙盘 / C1 / C3 + 药匙）、光学、热学、声学」分组重写为 64 个场景全量清单，每条 `--zp-shot=<name>` 附一行说明；用脚本与 `qa_shot.gd` 的 `match shot` 分支列表做集合比对确认 64 = 64、无遗漏无重复。
+  - 审计用的临时脚本 `tools/_tmp_patch.py` 用后即删，不入库；未新增截图、未改素材。
+- **影响与验证**：无代码改动；`python tools/check_text.py OK`；`git status` 仅包含上述两份 wiki/架构文档、本日 devlog 与 DECISIONS 追加；`tools/qa_shot.gd` 与 `docs/ARCHITECTURE.md` 附录场景集合一致（64/64）。
