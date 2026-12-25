@@ -95,6 +95,12 @@ func RunIt() -> void:
 			Router.navigate("lab", {"module": "chemistry", "experiment": "acid_base_indicator"})
 		"lab_chem_gas":
 			Router.navigate("lab", {"module": "chemistry", "experiment": "zn_h2so4_hydrogen"})
+		"lab_chem_c3_metal":
+			Router.navigate("lab", {"module": "chemistry", "experiment": "metal_activity_order"})
+		"lab_chem_c3_precip":
+			Router.navigate("lab", {"module": "chemistry", "experiment": "precipitate_colors"})
+		"lab_chem_c3_indicator":
+			Router.navigate("lab", {"module": "chemistry", "experiment": "indicator_family"})
 		"lab_optics":
 			Router.navigate("lab", {"module": "optics", "experiment": "convex_lens_imaging"})
 		"lab_optics_virtual":
@@ -575,6 +581,43 @@ func RunIt() -> void:
 			if gbar2 != null:
 				gbar2.visible = false
 			await _frames(30)
+
+	if shot.begins_with("lab_chem_c3_") and host != null and host.get_child_count() > 0:
+		# v0.29.0（C3 批次 1）：金属活动性四试管 / 复分解四种沉淀颜色 / 指示剂家族六试管 + pH 试纸
+		var c3p: Node = host.get_child(0)
+		var c3c: LabCanvas = c3p.get("canvas")
+		if c3c != null:
+			var c3_presets := {
+				"lab_chem_c3_metal": ["hcl_mg", "hcl_zn", "fe_hcl", "mix:cu+hcl"],
+				"lab_chem_c3_precip": ["agno3_nacl", "agno3_na2co3", "fecl3_naoh", "naoh_cuso4"],
+				"lab_chem_c3_indicator": ["hcl_litmus", "hcl_methylorange", "hcl_phen", "naoh_litmus", "methylorange_naoh", "naoh_phen"],
+			}
+			var c3_sts: Array = c3_presets.get(shot, [])
+			var c3_nodes: Array = []
+			for n in c3c.get_nodes():
+				if n is ApparatusNode and n.props.has("content"):
+					c3_nodes.append(n)
+			for i in mini(c3_sts.size(), c3_nodes.size()):
+				c3p.call("_apply_prop", c3_nodes[i], "content", str(c3_sts[i]))
+			if shot == "lab_chem_c3_indicator":
+				c3p.call("_add_apparatus", "ph_paper", Vector2(0, 180), false)
+				await get_tree().process_frame
+				var c3paper = c3c.get_selected()
+				if c3paper is ApparatusNode:
+					c3p.call("_apply_prop", c3paper, "ph", 1.0)
+					c3p.call("_apply_prop", c3paper, "dipped", true)
+			c3p.call("_ensure_running")
+			await get_tree().create_timer(1.1).timeout
+			c3c.call("_select", null)
+			c3c.fit_view()
+			await _frames(12)
+			c3p.set("_sandbox_tick", -60.0)
+			c3p.set("_sandbox_pair", {})
+			c3c.set_pour_hint({})
+			var c3bar: Control = c3p.get("_sandbox_bar")
+			if c3bar != null:
+				c3bar.visible = false
+			await _frames(25)
 
 	if (shot == "lab_chem" or shot == "lab_chem_reagents" or shot == "lab_chem_records") and host != null and host.get_child_count() > 0:
 		var chem_page: Node = host.get_child(0)

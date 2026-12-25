@@ -21,7 +21,7 @@ func _make_node(def_id: String, props: Dictionary = {}) -> ApparatusNode:
 
 
 func _ready() -> void:
-	get_tree().create_timer(150.0).timeout.connect(func() -> void:
+	get_tree().create_timer(400.0).timeout.connect(func() -> void:
 		print("CHEM_RESULT FAIL: timeout")
 		get_tree().quit(1)
 	)
@@ -29,6 +29,7 @@ func _ready() -> void:
 	_test_rules()
 	_test_oo()
 	_test_ions_c2()
+	_test_c3_batch1()
 	_test_solver()
 	_test_titration()
 	_test_hydrogen_gas()
@@ -42,13 +43,14 @@ func _ready() -> void:
 	await _test_bottles()
 	await _test_glassware()
 	await _test_processes()
+	await _test_c3_page()
 	_finish()
 
 
 func _test_rules() -> void:
 	_check(_mod.status == "available" and _mod.is_available(), "化学板块状态为 available")
 	_check(_mod.reagents.size() == 35, "药品库 35 种药品")
-	_check(_mod.apparatus.size() == 23 and _mod.experiments.size() == 6, "23 件器材 / 6 个可运行实验")
+	_check(_mod.apparatus.size() == 23 and _mod.experiments.size() == 10, "23 件器材 / 10 个可运行实验（C3 批次 1 新增 4 个）")
 	_check(_mod.categories == ["常用仪器", "测量与加热", "道具"], "分类：常用仪器 / 测量与加热 / 道具")
 	for e in _mod.experiments:
 		_check(not (e.get("layout", []) as Array).is_empty(), "实验「%s」带初始布局" % str(e.get("title", "")))
@@ -1759,6 +1761,228 @@ func _test_processes() -> void:
 	page.call("_do_undo")
 	await get_tree().process_frame
 	_check(not bool(paper.get_prop("dipped", true)), "撤销蘸取后 pH 试纸恢复未蘸取")
+
+
+func _c3_rig(exp: Dictionary) -> Array:
+	var nodes: Array = []
+	for item in exp.get("layout", []):
+		var n := _make_node(str(item.get("def", "")), (item.get("props", {}) as Dictionary).duplicate())
+		n.position = item.get("pos", Vector2.ZERO)
+		nodes.append(n)
+	return nodes
+
+
+## v0.29.0（C3 批次 1）：4 个新化学实验的判定逻辑自检（全部走 ChemRules 通用规则推导出的状态）。
+func _test_c3_batch1() -> void:
+	_check(_mod.experiments.size() == 10, "化学 10 个可运行实验（新增金属活动性 / 沉淀颜色 / Na₂CO₃·NaHCO₃ 对比 / 指示剂家族）")
+	for eid in ["metal_activity_order", "precipitate_colors", "na2co3_nahco3_compare", "indicator_family"]:
+		var e: Dictionary = _mod.find_experiment(eid)
+		var checks: Array = _mod.step_checks(e, {"nodes": [], "readings": [], "solver": null})
+		var layout_ok := true
+		for item in e.get("layout", []):
+			if _mod.find_apparatus(str(item.get("def", ""))).is_empty():
+				layout_ok = false
+		_check(not e.is_empty() and (e.get("steps", []) as Array).size() == 5 and checks.size() == 5 and _mod.demo_plan(e).size() >= 10 and layout_ok,
+			"实验「%s」5 步 + 5 项判定 + 演示脚本 + 初始器材齐备" % eid)
+
+	# ① 金属活动性顺序
+	var exp: Dictionary = _mod.find_experiment("metal_activity_order")
+	var nodes := _c3_rig(exp)
+	var s := ChemistrySolver.new()
+	s.setup(_mod, exp, nodes)
+	var ctx := {"nodes": nodes, "readings": [], "left_mode": "reagents", "solver": s}
+	_check(_count_done(_mod.step_checks(exp, ctx)) == 0, "金属活动性：初始 0 / 5 自动达成")
+	var metals := ["mg", "zn", "fe", "cu"]
+	for i in 4:
+		nodes[i].set_prop("content", metals[i])
+		s.overlay_for(nodes[i])
+	var m1 := _mod.step_checks(exp, ctx)
+	_check(_count_done(m1) == 1 and bool(m1[0].done), "四支试管分别加入镁条 / 锌粒 / 铁钉 / 铜片：第 1 步达成")
+	for i in 4:
+		var ns := str(_mod.mix_content(str(nodes[i].get_prop("content", "")), "hcl").get("state", ""))
+		nodes[i].set_prop("content", ns)
+		s.overlay_for(nodes[i])
+	_check(str(nodes[0].get_prop("content", "")) == "hcl_mg" and str(nodes[1].get_prop("content", "")) == "hcl_zn"
+		and str(nodes[2].get_prop("content", "")) == "fe_hcl" and str(nodes[3].get_prop("content", "")) == "mix:cu+hcl",
+		"四种金属加稀盐酸：活动性规则推导 Mg 剧烈 / Zn、Fe 冒气泡 / Cu 无现象")
+	var m2 := _mod.step_checks(exp, ctx)
+	_check(_count_done(m2) == 4 and bool(m2[1].done) and bool(m2[2].done) and bool(m2[3].done) and not bool(m2[4].done),
+		"现象观察后前 4 步达成，运行记录 H₂ 体积待完成")
+	ctx["readings"] = [{"item": "生成 H₂ 体积", "value": 2.5}, {"item": "温度", "value": 25.0}, {"item": "生成 H₂ 体积", "value": 1.4}, {"item": "温度", "value": 25.0}]
+	_check(_count_done(_mod.step_checks(exp, ctx)) == 5, "运行采样到生成 H₂ 体积记录后 5 / 5 达成")
+
+	# ② 复分解反应与沉淀颜色
+	exp = _mod.find_experiment("precipitate_colors")
+	nodes = _c3_rig(exp)
+	s = ChemistrySolver.new()
+	s.setup(_mod, exp, nodes)
+	ctx = {"nodes": nodes, "readings": [], "left_mode": "reagents", "solver": s}
+	var setups := ["agno3", "na2co3", "fecl3", "cuso4"]
+	for i in 4:
+		nodes[i].set_prop("content", setups[i])
+		s.overlay_for(nodes[i])
+	var p1 := _mod.step_checks(exp, ctx)
+	_check(_count_done(p1) == 1 and bool(p1[0].done), "沉淀颜色：四种溶液就位，第 1 步达成")
+	nodes[0].set_prop("content", str(_mod.mix_content(str(nodes[0].get_prop("content", "")), "nacl").get("state", "")))
+	nodes[1].set_prop("content", str(_mod.mix_content(str(nodes[1].get_prop("content", "")), "agno3").get("state", "")))
+	_check(str(nodes[0].get_prop("content", "")) == "agno3_nacl" and str(s.overlay_for(nodes[0]).get("readout", "")).contains("AgCl")
+		and str(nodes[1].get_prop("content", "")) == "agno3_na2co3" and str(s.overlay_for(nodes[1]).get("readout", "")).contains("淡黄色"),
+		"复分解推导：AgNO₃ + NaCl → 白色 AgCl；AgNO₃ + Na₂CO₃ → 淡黄色 Ag₂CO₃")
+	var p2 := _mod.step_checks(exp, ctx)
+	_check(_count_done(p2) == 3 and bool(p2[1].done) and bool(p2[2].done) and not bool(p2[3].done), "AgCl 与 Ag₂CO₃ 两步达成")
+	nodes[2].set_prop("content", str(_mod.mix_content(str(nodes[2].get_prop("content", "")), "naoh").get("state", "")))
+	nodes[3].set_prop("content", str(_mod.mix_content(str(nodes[3].get_prop("content", "")), "naoh").get("state", "")))
+	_check(str(nodes[2].get_prop("content", "")) == "fecl3_naoh" and str(nodes[3].get_prop("content", "")) == "naoh_cuso4"
+		and str(s.overlay_for(nodes[2]).get("readout", "")).contains("红褐色") and str(s.overlay_for(nodes[3]).get("readout", "")).contains("蓝色"),
+		"复分解推导：FeCl₃ + NaOH → 红褐色 Fe(OH)₃；CuSO₄ + NaOH → 蓝色 Cu(OH)₂")
+	_check(_count_done(_mod.step_checks(exp, ctx)) == 4, "四种沉淀全部观察后 4 / 5 达成，等待运行采样")
+	ctx["readings"] = [{"item": "温度"}, {"item": "温度"}, {"item": "温度"}, {"item": "温度"}]
+	_check(_count_done(_mod.step_checks(exp, ctx)) == 5, "运行采样 4 只烧杯后 5 / 5 达成")
+
+	# ③ 碳酸钠与碳酸氢钠性质对比
+	exp = _mod.find_experiment("na2co3_nahco3_compare")
+	nodes = _c3_rig(exp)
+	s = ChemistrySolver.new()
+	s.setup(_mod, exp, nodes)
+	ctx = {"nodes": nodes, "readings": [], "left_mode": "reagents", "solver": s}
+	nodes[0].set_prop("content", "na2co3")
+	s.overlay_for(nodes[0])
+	nodes[1].set_prop("content", "nahco3")
+	s.overlay_for(nodes[1])
+	_check(_count_done(_mod.step_checks(exp, ctx)) == 1, "碳酸钠 / 碳酸氢钠对比：两杯就位第 1 步达成")
+	nodes[0].set_prop("content", str(_mod.mix_content(str(nodes[0].get_prop("content", "")), "hcl").get("state", "")))
+	_check(str(nodes[0].get_prop("content", "")) == "hcl_na2co3_1" and bool((_mod.step_checks(exp, ctx) as Array)[1].done)
+		and not bool((_mod.step_checks(exp, ctx) as Array)[2].done), "碳酸钠先加少量盐酸 → NaHCO₃ 中间体（无明显现象），第 2 步达成")
+	s.overlay_for(nodes[0])
+	nodes[0].set_prop("content", str(_mod.mix_content(str(nodes[0].get_prop("content", "")), "hcl").get("state", "")))
+	_check(str(nodes[0].get_prop("content", "")) == "hcl_na2co3" and bool((_mod.step_checks(exp, ctx) as Array)[2].done),
+		"继续加盐酸至过量 → 冒气泡 CO₂，第 3 步达成")
+	s.overlay_for(nodes[0])
+	nodes[1].set_prop("content", str(_mod.mix_content(str(nodes[1].get_prop("content", "")), "hcl").get("state", "")))
+	s.overlay_for(nodes[1])
+	_check(str(nodes[1].get_prop("content", "")) == "hcl_nahco3" and bool((_mod.step_checks(exp, ctx) as Array)[3].done),
+		"碳酸氢钠遇盐酸立即产生 CO₂ 气泡，第 4 步达成")
+	ctx["readings"] = [{"item": "生成 CO₂ 体积"}, {"item": "温度"}, {"item": "生成 CO₂ 体积"}, {"item": "温度"}]
+	_check(_count_done(_mod.step_checks(exp, ctx)) == 5, "运行记录生成 CO₂ 体积后 5 / 5 达成")
+
+	# ④ 指示剂家族（六支试管两两对照 + pH 试纸）
+	exp = _mod.find_experiment("indicator_family")
+	nodes = _c3_rig(exp)
+	var paper: ApparatusNode = _make_node("ph_paper")
+	nodes.append(paper)
+	s = ChemistrySolver.new()
+	s.setup(_mod, exp, nodes)
+	ctx = {"nodes": nodes, "readings": [], "left_mode": "reagents", "solver": s}
+	var set_sol := ["hcl", "hcl", "hcl", "naoh", "naoh", "naoh"]
+	for i in 6:
+		nodes[i].set_prop("content", set_sol[i])
+		s.overlay_for(nodes[i])
+	_check(_count_done(_mod.step_checks(exp, ctx)) == 1, "指示剂家族：三支稀盐酸 + 三支氢氧化钠就位，第 1 步达成")
+	var litmus_colors: Array = []
+	for idx in [0, 3]:
+		nodes[idx].set_prop("content", str(_mod.mix_content(str(nodes[idx].get_prop("content", "")), "litmus").get("state", "")))
+		litmus_colors.append(s.overlay_for(nodes[idx]).get("chem", {}).get("color", Color.WHITE))
+	_check(str(nodes[0].get_prop("content", "")) == "hcl_litmus" and str(nodes[3].get_prop("content", "")) == "naoh_litmus"
+		and bool((_mod.step_checks(exp, ctx) as Array)[1].done), "石蕊：稀盐酸变红 / 氢氧化钠变蓝，第 2 步达成")
+	_check(litmus_colors.size() == 2 and litmus_colors[0].r > 0.8 and litmus_colors[0].b < 0.4 and litmus_colors[1].b > 0.8 and litmus_colors[1].r < 0.4,
+		"石蕊显色由 pH 区间表驱动：酸性红 / 碱性蓝")
+	for idx in [1, 4]:
+		nodes[idx].set_prop("content", str(_mod.mix_content(str(nodes[idx].get_prop("content", "")), "methylorange").get("state", "")))
+		s.overlay_for(nodes[idx])
+	_check(str(nodes[1].get_prop("content", "")) == "hcl_methylorange" and str(nodes[4].get_prop("content", "")) == "methylorange_naoh"
+		and bool((_mod.step_checks(exp, ctx) as Array)[2].done), "甲基橙：pH < 3.1 稀盐酸中变红 / 碱性变黄，第 3 步达成")
+	for idx in [2, 5]:
+		nodes[idx].set_prop("content", str(_mod.mix_content(str(nodes[idx].get_prop("content", "")), "phenolphthalein").get("state", "")))
+		s.overlay_for(nodes[idx])
+	_check(str(nodes[2].get_prop("content", "")) == "hcl_phen" and str(nodes[5].get_prop("content", "")) == "naoh_phen"
+		and bool((_mod.step_checks(exp, ctx) as Array)[3].done), "酚酞：稀盐酸中仍无色 / 氢氧化钠中变红，第 4 步达成")
+	var pr: Dictionary = _mod.use_tool("ph_paper", nodes[0], paper)
+	_check(bool(pr.get("ok", false)) and absf(float(pr.get("changes", [])[0].get("value", 0.0)) - 1.0) < 0.01, "pH 试纸蘸取稀盐酸：pH ≈ 1.0")
+	paper.set_prop("ph", float(pr.get("changes", [])[0].get("value", 7.0)))
+	paper.set_prop("dipped", true)
+	_check(_count_done(_mod.step_checks(exp, ctx)) == 5, "pH 试纸蘸取并读数后 5 / 5 达成")
+
+
+## v0.29.0（C3 批次 1）：页面级一键演示 —— 4 个新实验各自动播放完毕并 5 / 5 步自动达成。
+func _c3_run_demo(exp_id: String, limit: float) -> Dictionary:
+	var packed: PackedScene = load("res://app/main.tscn")
+	var app: Control = packed.instantiate()
+	add_child(app)
+	await get_tree().process_frame
+	await get_tree().process_frame
+	Router.navigate("lab", {"module": "chemistry", "experiment": exp_id})
+	await get_tree().process_frame
+	await get_tree().process_frame
+	var host: Control = app.get_node("PageHost")
+	var page: Node = host.get_child(0)
+	var canvas: LabCanvas = page.get("canvas")
+	if canvas == null or not page.has_method("_toggle_demo"):
+		app.queue_free()
+		return {}
+	page.set("_right_tab", "steps")
+	page.call("_refresh_panel")
+	await get_tree().process_frame
+	page.call("_toggle_demo")
+	var waited := 0.0
+	while bool(page.get("_demo_active")) and waited < limit:
+		await get_tree().create_timer(0.25).timeout
+		waited += 0.25
+	var still_active := bool(page.get("_demo_active"))
+	page.call("_eval_steps")
+	var auto: Array = (page.get("_auto_steps") as Array).duplicate(true)
+	var rows: Array = []
+	for n in canvas.get_nodes():
+		if n is ApparatusNode:
+			rows.append({"def": n.def_id, "content": str(n.get_prop("content", "")),
+				"tool": str(n.def.get("tool_kind", "")), "dipped": bool(n.get_prop("dipped", false)),
+				"ph": float(n.get_prop("ph", 0.0))})
+	var readings: Array = []
+	var s: LabSolver = page.get("solver")
+	if s != null:
+		readings = s.readings().duplicate()
+	app.queue_free()
+	await get_tree().process_frame
+	return {"active": still_active, "auto": auto, "rows": rows, "readings": readings, "waited": waited}
+
+
+func _test_c3_page() -> void:
+	var cases := [
+		{"id": "metal_activity_order", "states": ["hcl_mg", "hcl_zn", "fe_hcl", "mix:cu+hcl"], "reading": "生成 H₂ 体积"},
+		{"id": "precipitate_colors", "states": ["agno3_nacl", "agno3_na2co3", "fecl3_naoh", "naoh_cuso4"], "reading": ""},
+		{"id": "na2co3_nahco3_compare", "states": ["hcl_na2co3", "hcl_nahco3"], "reading": "生成 CO₂ 体积"},
+		{"id": "indicator_family", "states": ["hcl_litmus", "naoh_litmus", "hcl_methylorange", "methylorange_naoh", "hcl_phen", "naoh_phen"], "reading": ""},
+	]
+	for tc in cases:
+		var cid := str(tc.get("id", ""))
+		var r: Dictionary = await _c3_run_demo(cid, 50.0)
+		_check(not r.is_empty() and not bool(r.get("active", true)),
+			"「%s」一键演示自动播放完毕（%.1f s）" % [cid, float(r.get("waited", 0.0))])
+		if r.is_empty():
+			continue
+		var auto: Array = r.get("auto", [])
+		_check(auto.size() == 5 and _count_done(auto) == 5, "「%s」演示完成后 5 / 5 步自动判定达成" % cid)
+		var contents: Array = []
+		for row in r.get("rows", []):
+			contents.append(str(row.get("content", "")))
+		var all_states := true
+		for st in tc.get("states", []):
+			if not contents.has(str(st)):
+				all_states = false
+		_check(all_states, "「%s」演示后容器状态为通用规则推导结果" % cid)
+		if str(tc.get("reading", "")) != "":
+			var found := false
+			for rd in r.get("readings", []):
+				if str(rd.get("item", "")) == str(tc.get("reading", "")):
+					found = true
+			_check(found, "「%s」演示记录到「%s」" % [cid, str(tc.get("reading", ""))])
+		if cid == "indicator_family":
+			var dipped := false
+			var phv := -1.0
+			for row in r.get("rows", []):
+				if str(row.get("tool", "")) == "ph_paper" and bool(row.get("dipped", false)):
+					dipped = true
+					phv = float(row.get("ph", -1.0))
+			_check(dipped and phv >= 0.0 and phv < 3.0, "指示剂演示：pH 试纸蘸取稀盐酸读出 pH ≈ %.1f（酸性）" % phv)
 
 
 func _finish() -> void:

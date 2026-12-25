@@ -63,3 +63,4 @@
 - v0.15.0（2026-12-24）：声学二期自绘新增 4 件器材插画 `assets/apparatus/echo_wall.svg`、`assets/apparatus/sound_meter.svg`、`assets/apparatus/noise_source.svg`、`assets/apparatus/sound_barrier.svg`（共 29 件器材；图标仍为 46 个线性图标 + 2 个滑块手柄 = 48），均由 `tools/gen_svg_assets.py` 生成并 `--import`；回声读数、声级计条形读数、噪声等级与隔音提示均为 `AcousticsSolver` overlay 文本（既有读数胶囊），无新增位图、字体或运行时矢量图元。
 - v0.14.0（2026-12-24）：光学二期自绘新增 2 件器材插画 `assets/apparatus/concave_lens.svg`、`assets/apparatus/plane_mirror.svg`（共 25 件器材；图标仍为 46 个线性图标 + 2 个滑块手柄 = 48），均由 `tools/gen_svg_assets.py` 生成并 `--import`；凹透镜发散光线、平面镜入射 / 反射光线、反向延长虚线与虚像箭头均为 `OpticsSolver` 数据驱动的运行时矢量自绘（`ChemLayer` 的 `rays` / `optics_marks`），无新增位图或字体。
 - v0.28.0（2026-12-25）：C2 化学药品大扩充（11 → 35 种药品、新增离子与多区间指示剂）全部复用既有试剂瓶 / 通用容器绘制与色样，无新增 SVG、位图或字体素材。
+- v0.29.0（2026-12-25）：C3 批次 1 化学新实验（金属活动性顺序 / 复分解沉淀颜色 / Na₂CO₃ 与 NaHCO₃ 对比 / 指示剂家族）为纯数据与求解器展示改动，复用既有 `test_tube / beaker / ph_paper` 插画与 `ChemLayer` 运行时绘制（液面、气泡、沉淀、晶体堆、试纸色块），未新增或修改任何 SVG、位图与字体；器材插画仍为 56 件、图标 47 + 2 手柄 = 49。

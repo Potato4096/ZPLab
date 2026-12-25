@@ -1768,8 +1768,14 @@ func _run_next_demo_action() -> void:
 				_on_pour_pressed()
 		"use_tool":
 			# v0.27.0：一键演示通用道具操作（把道具拖到目标物品上松手的效果，自动回位）
+			# v0.29.0：演示脚本若台面尚无该道具，可 auto_add 从「道具」栏自动放到 add_pos 再使用
 			var ut := _demo_node(str(action.get("tool", "")), int(action.get("tool_index", 0)))
 			var utt := _demo_node(str(action.get("target", "")), int(action.get("target_index", 0)))
+			if ut == null and bool(action.get("auto_add", false)):
+				_add_apparatus(str(action.get("tool", "")), action.get("add_pos", Vector2(0, 180)), false)
+				var sel = canvas.get_selected()
+				if sel is ApparatusNode:
+					ut = sel
 			if ut != null and utt != null:
 				_use_tool_at(ut, str(ut.def.get("tool_kind", "")), utt.position, ut.position)
 		_:

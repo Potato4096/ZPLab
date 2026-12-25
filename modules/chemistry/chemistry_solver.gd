@@ -570,7 +570,49 @@ func overlay_for(node: Variant) -> Dictionary:
 				out["readout"] = "过滤中 · 滤液下滴"
 		else:
 			out["readout"] = "滤纸上：%s" % str(info.get("name", ""))
+	# v0.29.0（C3）：同一行内紧密并排的多个容器（如六支试管对照），读数胶囊交替上移，避免长药名标签互相遮挡
+	if out.has("readout") and not out.has("pill_dy"):
+		out["pill_dy"] = _pill_stagger(n)
 	return out
+
+
+## 通用读数胶囊防重叠：同一行（|Δy| ≤ 70）内相邻水平间距 < 135 px 的容器链成一簇，奇数位胶囊上移 32 px。
+func _pill_stagger(n: ApparatusNode) -> float:
+	var group: Array = []
+	for m in nodes:
+		if not (m is ApparatusNode):
+			continue
+		var o := m as ApparatusNode
+		if not _is_container(o) or o.props.has("gas_fill") or o.props.has("evaporated") or bool(o.def.get("filter", false)):
+			continue
+		if str(o.get_prop("content", "")).strip_edges() == "":
+			continue
+		if absf(o.position.y - n.position.y) > 70.0:
+			continue
+		group.append(o)
+	if group.is_empty():
+		return 0.0
+	group.append(n)
+	group.sort_custom(func(a: ApparatusNode, b: ApparatusNode) -> bool: return a.position.x < b.position.x)
+	var s := -1
+	for k in group.size():
+		if is_same(group[k], n):
+			s = k
+	if s < 0:
+		return 0.0
+	var left := 0
+	var i := s
+	while i > 0 and group[i].position.x - group[i - 1].position.x < 135.0:
+		i -= 1
+		left += 1
+	var right := 0
+	i = s
+	while i < group.size() - 1 and group[i + 1].position.x - group[i].position.x < 135.0:
+		i += 1
+		right += 1
+	if left + right < 1:
+		return 0.0
+	return -32.0 if left % 2 == 1 else 0.0
 
 
 # --------------------------------------------------------------------------

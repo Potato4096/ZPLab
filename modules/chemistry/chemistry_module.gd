@@ -593,6 +593,95 @@ func _build_experiments() -> void:
 				{"def": "thermometer", "pos": Vector2(130, -10), "props": {}},
 			],
 		},
+		# v0.29.0（C3 批次 1）：化学新实验 4 个 —— 全部由通用规则动态推导，不写死任何「A 与 B 才反应」。
+		{
+			"id": "metal_activity_order",
+			"title": "探究金属活动性顺序",
+			"chapter": "化学 · 金属与金属材料",
+			"difficulty": "进阶",
+			"minutes": 20,
+			"tags": ["化学", "金属活动性", "置换反应", "氢气", "实验探究"],
+			"summary": "把镁条、锌粒、铁钉、铜片分别放入四支盛有稀盐酸的试管，比较气泡产生的剧烈程度与快慢，并借助生成的 H₂ 体积归纳镁、锌、铁、铜的活动性顺序。",
+			"steps": [
+				"在四支试管中分别加入镁条、锌粒、铁钉、铜片。",
+				"向四支试管各加入稀盐酸：镁条表面剧烈反应，产生大量气泡。",
+				"锌粒、铁钉表面也产生气泡，但比镁条缓和；铜片放入稀盐酸无明显现象。",
+				"点击顶部「运行」，在记录页查看各试管「生成 H₂ 体积」与温度记录。",
+				"按气泡由剧烈到不反应的顺序，归纳活动性 Mg > Zn > Fe > (H) > Cu，达成后手动勾选。",
+			],
+			"layout": [
+				{"def": "test_tube", "pos": Vector2(-195, 10), "props": {"content": ""}},
+				{"def": "test_tube", "pos": Vector2(-65, 10), "props": {"content": ""}},
+				{"def": "test_tube", "pos": Vector2(65, 10), "props": {"content": ""}},
+				{"def": "test_tube", "pos": Vector2(195, 10), "props": {"content": ""}},
+			],
+		},
+		{
+			"id": "precipitate_colors",
+			"title": "复分解反应与沉淀颜色探究",
+			"chapter": "化学 · 酸碱盐",
+			"difficulty": "进阶",
+			"minutes": 20,
+			"tags": ["化学", "复分解反应", "沉淀", "溶解性表", "实验探究"],
+			"summary": "四种可溶盐 / 碱溶液两两混合：硝酸银遇氯化钠生成白色 AgCl、遇碳酸钠生成淡黄色 Ag₂CO₃，氯化铁遇氢氧化钠生成红褐色 Fe(OH)₃，硫酸铜遇氢氧化钠生成蓝色 Cu(OH)₂——沉淀与颜色全部由离子溶解性表自动推导。",
+			"steps": [
+				"在四只烧杯中分别准备硝酸银溶液、碳酸钠溶液、氯化铁溶液和硫酸铜溶液。",
+				"向硝酸银溶液中加入氯化钠溶液：生成白色沉淀（AgCl）。",
+				"向硝酸银溶液中加入碳酸钠溶液：生成淡黄色沉淀（Ag₂CO₃）。",
+				"向氯化铁、硫酸铜溶液中分别加入氢氧化钠溶液：生成红褐色沉淀（Fe(OH)₃）与蓝色沉淀（Cu(OH)₂）。",
+				"点击顶部「运行」观察并记录四种沉淀的颜色，归纳复分解反应发生的条件（生成沉淀、气体或水）。",
+			],
+			"layout": [
+				{"def": "beaker", "pos": Vector2(-225, 40), "props": {"content": ""}},
+				{"def": "beaker", "pos": Vector2(-75, 40), "props": {"content": ""}},
+				{"def": "beaker", "pos": Vector2(75, 40), "props": {"content": ""}},
+				{"def": "beaker", "pos": Vector2(225, 40), "props": {"content": ""}},
+			],
+		},
+		{
+			"id": "na2co3_nahco3_compare",
+			"title": "碳酸钠与碳酸氢钠的性质对比",
+			"chapter": "化学 · 酸碱盐",
+			"difficulty": "进阶",
+			"minutes": 20,
+			"tags": ["化学", "碳酸钠", "碳酸氢钠", "对比实验", "实验探究"],
+			"summary": "向碳酸钠溶液逐滴加入稀盐酸：先无明显现象（生成 NaHCO₃），继续加酸才放出 CO₂；而向碳酸氢钠溶液中加酸立即产生大量气泡——比较两者与酸反应的差异，并记录生成 CO₂ 体积。",
+			"steps": [
+				"在左、右两只烧杯中分别加入碳酸钠溶液和碳酸氢钠溶液。",
+				"向左侧碳酸钠溶液滴加少量稀盐酸：无明显现象（Na₂CO₃ + HCl → NaHCO₃ + NaCl）。",
+				"继续向左侧烧杯加入稀盐酸至过量：产生大量气泡（CO₂）。",
+				"向右侧碳酸氢钠溶液加入稀盐酸：立即产生大量气泡（CO₂）。",
+				"点击顶部「运行」，在记录页查看「生成 CO₂ 体积」，比较两者与酸反应的速率和历程。",
+			],
+			"layout": [
+				{"def": "beaker", "pos": Vector2(-140, 40), "props": {"content": ""}},
+				{"def": "beaker", "pos": Vector2(120, 40), "props": {"content": ""}},
+			],
+		},
+		{
+			"id": "indicator_family",
+			"title": "酸碱指示剂家族：石蕊 · 酚酞 · 甲基橙 · pH 试纸",
+			"chapter": "化学 · 常见的酸和碱",
+			"difficulty": "入门",
+			"minutes": 20,
+			"tags": ["化学", "指示剂", "甲基橙", "石蕊", "酚酞", "pH 试纸"],
+			"summary": "六支试管分成两组（稀盐酸 / 氢氧化钠溶液），分别加入紫色石蕊、甲基橙、无色酚酞，并用 pH 试纸测定 pH：同一溶液在不同指示剂下的颜色不同，指示剂的变色范围由 pH 模型统一推导。",
+			"steps": [
+				"三支试管各加入稀盐酸，另三支各加入氢氧化钠溶液。",
+				"向第 1、4 支试管加入紫色石蕊试液：稀盐酸中变红，氢氧化钠溶液中变蓝。",
+				"向第 2、5 支试管加入甲基橙试液：稀盐酸中变红，氢氧化钠溶液中变黄。",
+				"向第 3、6 支试管加入无色酚酞试液：氢氧化钠溶液中变红，稀盐酸中仍为无色。",
+				"用 pH 试纸蘸取溶液读出 pH（< 7 酸性、= 7 中性、> 7 碱性）：从左侧「道具」把 pH 试纸拖到试管上即可。",
+			],
+			"layout": [
+				{"def": "test_tube", "pos": Vector2(-250, 25), "props": {"content": ""}},
+				{"def": "test_tube", "pos": Vector2(-150, 25), "props": {"content": ""}},
+				{"def": "test_tube", "pos": Vector2(-50, 25), "props": {"content": ""}},
+				{"def": "test_tube", "pos": Vector2(50, 25), "props": {"content": ""}},
+				{"def": "test_tube", "pos": Vector2(150, 25), "props": {"content": ""}},
+				{"def": "test_tube", "pos": Vector2(250, 25), "props": {"content": ""}},
+			],
+		},
 	]
 
 
@@ -656,6 +745,46 @@ func step_checks(experiment: Dictionary, ctx: Dictionary) -> Array:
 			out.append(_chk(_lamp_heating(nodes), "点燃酒精灯并移到试管附近（约 240 像素内）加热"))
 			out.append(_chk(readings.size() >= 4 and _has_reading(readings, "生成 H₂ 体积"),
 				"点击「运行」，让反应持续一段时间，记录生成的 H₂ 体积与温度"))
+		"metal_activity_order":
+			# v0.29.0（C3 批次 1）：由通用金属活动性规则推导的产物状态判定，不写死任何成对反应。
+			out.append(_chk(_ever_parts(contents, seen, "mg") and _ever_parts(contents, seen, "zn")
+				and _ever_parts(contents, seen, "fe") and _ever_parts(contents, seen, "cu"),
+				"在四支试管中分别加入镁条、锌粒、铁钉、铜片"))
+			out.append(_chk(_saw(contents, seen, "hcl_mg"), "向镁条所在试管加入稀盐酸：剧烈反应，产生大量气泡"))
+			out.append(_chk(_saw(contents, seen, "hcl_zn") and _saw(contents, seen, "fe_hcl"),
+				"向锌粒、铁钉所在试管也加入稀盐酸：产生气泡但比镁缓和"))
+			out.append(_chk(_saw(contents, seen, "mix:cu+hcl"), "向铜片所在试管加入稀盐酸：无明显现象（铜不与稀盐酸反应）"))
+			out.append(_chk(readings.size() >= 4 and _has_reading(readings, "生成 H₂ 体积"),
+				"点击顶部「运行」，在记录页查看各试管生成 H₂ 体积，比较反应快慢"))
+		"precipitate_colors":
+			out.append(_chk(_ever_parts(contents, seen, "agno3") and _ever_parts(contents, seen, "na2co3")
+				and _ever_parts(contents, seen, "fecl3") and _ever_parts(contents, seen, "cuso4"),
+				"在四只烧杯中分别准备硝酸银溶液、碳酸钠溶液、氯化铁溶液和硫酸铜溶液"))
+			out.append(_chk(_saw(contents, seen, "agno3_nacl"), "向硝酸银溶液中加入氯化钠溶液：生成白色沉淀（AgCl）"))
+			out.append(_chk(_saw(contents, seen, "agno3_na2co3"), "向硝酸银溶液中加入碳酸钠溶液：生成淡黄色沉淀（Ag₂CO₃）"))
+			out.append(_chk(_saw(contents, seen, "fecl3_naoh") and _saw(contents, seen, "naoh_cuso4"),
+				"向氯化铁、硫酸铜溶液中分别加入氢氧化钠溶液：生成红褐色沉淀（Fe(OH)₃）与蓝色沉淀（Cu(OH)₂）"))
+			out.append(_chk(readings.size() >= 4, "点击顶部「运行」观察并记录四种沉淀颜色，归纳复分解反应的条件"))
+		"na2co3_nahco3_compare":
+			out.append(_chk(_ever_parts(contents, seen, "na2co3") and _ever_parts(contents, seen, "nahco3"),
+				"在左、右两只烧杯中分别加入碳酸钠溶液和碳酸氢钠溶液"))
+			out.append(_chk(_saw(contents, seen, "hcl_na2co3_1"), "向左侧烧杯（碳酸钠溶液）滴加少量稀盐酸：无明显现象（生成 NaHCO₃）"))
+			out.append(_chk(_saw(contents, seen, "hcl_na2co3"), "继续向左侧烧杯加入稀盐酸至过量：产生大量气泡（CO₂）"))
+			out.append(_chk(_saw(contents, seen, "hcl_nahco3"), "向右侧烧杯（碳酸氢钠溶液）加入稀盐酸：立即产生大量气泡（CO₂）"))
+			out.append(_chk(readings.size() >= 4 and _has_reading(readings, "生成 CO₂ 体积"),
+				"点击顶部「运行」，在记录页查看生成 CO₂ 体积，比较两者与酸反应的差异"))
+		"indicator_family":
+			var ph_info := _process_info(nodes, ctx)
+			out.append(_chk(_ever_parts(contents, seen, "hcl") and _ever_parts(contents, seen, "naoh"),
+				"三支试管各加入稀盐酸，另三支各加入氢氧化钠溶液"))
+			out.append(_chk(_saw(contents, seen, "hcl_litmus") and _saw(contents, seen, "naoh_litmus"),
+				"向第 1、4 支试管加入紫色石蕊试液：稀盐酸中变红，氢氧化钠溶液中变蓝"))
+			out.append(_chk(_saw(contents, seen, "hcl_methylorange") and _saw(contents, seen, "methylorange_naoh"),
+				"向第 2、5 支试管加入甲基橙试液：稀盐酸中变红，氢氧化钠溶液中变黄"))
+			out.append(_chk(_saw(contents, seen, "naoh_phen") and _saw(contents, seen, "hcl_phen"),
+				"向第 3、6 支试管加入无色酚酞试液：氢氧化钠溶液中变红，稀盐酸中仍为无色"))
+			out.append(_chk(float(ph_info.get("ph", -1.0)) >= 0.0,
+				"用 pH 试纸蘸取溶液读出 pH（< 7 酸性、= 7 中性、> 7 碱性）"))
 	return out
 
 
@@ -823,6 +952,172 @@ func demo_plan(experiment: Dictionary) -> Array:
 				{"action": "pause"},
 				{"action": "toast", "text": "演示完成：记录页可查看生成 H₂ 体积与温度记录"},
 			]
+		"metal_activity_order":
+			return [
+				{"action": "tab", "tab": "steps"},
+				{"action": "toast", "text": "演示：比较镁、锌、铁、铜与稀盐酸反应的现象"},
+				{"action": "wait", "seconds": 0.8},
+				{"action": "left_mode", "mode": "reagents"},
+				{"action": "select", "def": "test_tube", "index": 0},
+				{"action": "mix", "def": "test_tube", "index": 0, "reagent": "mg"},
+				{"action": "wait", "seconds": 0.3},
+				{"action": "select", "def": "test_tube", "index": 1},
+				{"action": "mix", "def": "test_tube", "index": 1, "reagent": "zn"},
+				{"action": "wait", "seconds": 0.3},
+				{"action": "select", "def": "test_tube", "index": 2},
+				{"action": "mix", "def": "test_tube", "index": 2, "reagent": "fe"},
+				{"action": "wait", "seconds": 0.3},
+				{"action": "select", "def": "test_tube", "index": 3},
+				{"action": "mix", "def": "test_tube", "index": 3, "reagent": "cu"},
+				{"action": "wait", "seconds": 0.5},
+				{"action": "toast", "text": "四支试管中分别放入镁条、锌粒、铁钉、铜片"},
+				{"action": "wait", "seconds": 0.6},
+				{"action": "mix", "def": "test_tube", "index": 0, "reagent": "hcl"},
+				{"action": "wait", "seconds": 0.8},
+				{"action": "toast", "text": "镁条与稀盐酸剧烈反应：表面产生大量气泡（H₂）"},
+				{"action": "wait", "seconds": 0.7},
+				{"action": "mix", "def": "test_tube", "index": 1, "reagent": "hcl"},
+				{"action": "mix", "def": "test_tube", "index": 2, "reagent": "hcl"},
+				{"action": "wait", "seconds": 0.8},
+				{"action": "toast", "text": "锌粒、铁钉表面也产生气泡，但比镁条缓和"},
+				{"action": "wait", "seconds": 0.7},
+				{"action": "mix", "def": "test_tube", "index": 3, "reagent": "hcl"},
+				{"action": "wait", "seconds": 0.8},
+				{"action": "toast", "text": "铜片放入稀盐酸中无明显现象：铜的活动性排在氢之后"},
+				{"action": "wait", "seconds": 0.8},
+				{"action": "run"},
+				{"action": "wait", "seconds": 2.2},
+				{"action": "tab", "tab": "records"},
+				{"action": "wait", "seconds": 1.2},
+				{"action": "pause"},
+				{"action": "toast", "text": "演示完成：记录页可比较生成 H₂ 体积，活动性 Mg > Zn > Fe > (H) > Cu"},
+			]
+		"precipitate_colors":
+			return [
+				{"action": "tab", "tab": "steps"},
+				{"action": "toast", "text": "演示：四种溶液两两混合，由溶解性表推导沉淀与颜色"},
+				{"action": "wait", "seconds": 0.8},
+				{"action": "left_mode", "mode": "reagents"},
+				{"action": "select", "def": "beaker", "index": 0},
+				{"action": "mix", "def": "beaker", "index": 0, "reagent": "agno3"},
+				{"action": "wait", "seconds": 0.35},
+				{"action": "select", "def": "beaker", "index": 1},
+				{"action": "mix", "def": "beaker", "index": 1, "reagent": "na2co3"},
+				{"action": "wait", "seconds": 0.35},
+				{"action": "select", "def": "beaker", "index": 2},
+				{"action": "mix", "def": "beaker", "index": 2, "reagent": "fecl3"},
+				{"action": "wait", "seconds": 0.35},
+				{"action": "select", "def": "beaker", "index": 3},
+				{"action": "mix", "def": "beaker", "index": 3, "reagent": "cuso4"},
+				{"action": "wait", "seconds": 0.5},
+				{"action": "toast", "text": "四只烧杯分别盛有硝酸银、碳酸钠、氯化铁、硫酸铜溶液"},
+				{"action": "wait", "seconds": 0.6},
+				{"action": "mix", "def": "beaker", "index": 0, "reagent": "nacl"},
+				{"action": "wait", "seconds": 0.8},
+				{"action": "toast", "text": "硝酸银 + 氯化钠：生成白色沉淀 AgCl"},
+				{"action": "wait", "seconds": 0.7},
+				{"action": "mix", "def": "beaker", "index": 1, "reagent": "agno3"},
+				{"action": "wait", "seconds": 0.8},
+				{"action": "toast", "text": "硝酸银 + 碳酸钠：生成淡黄色沉淀 Ag₂CO₃"},
+				{"action": "wait", "seconds": 0.7},
+				{"action": "mix", "def": "beaker", "index": 2, "reagent": "naoh"},
+				{"action": "mix", "def": "beaker", "index": 3, "reagent": "naoh"},
+				{"action": "wait", "seconds": 0.9},
+				{"action": "toast", "text": "氯化铁遇碱生成红褐色 Fe(OH)₃，硫酸铜遇碱生成蓝色 Cu(OH)₂"},
+				{"action": "wait", "seconds": 0.8},
+				{"action": "run"},
+				{"action": "wait", "seconds": 1.3},
+				{"action": "tab", "tab": "records"},
+				{"action": "wait", "seconds": 1.1},
+				{"action": "pause"},
+				{"action": "toast", "text": "演示完成：复分解反应发生条件——生成沉淀、气体或水"},
+			]
+		"na2co3_nahco3_compare":
+			return [
+				{"action": "tab", "tab": "steps"},
+				{"action": "toast", "text": "演示：碳酸钠与碳酸氢钠分别与稀盐酸反应"},
+				{"action": "wait", "seconds": 0.8},
+				{"action": "left_mode", "mode": "reagents"},
+				{"action": "select", "def": "beaker", "index": 0},
+				{"action": "mix", "def": "beaker", "index": 0, "reagent": "na2co3"},
+				{"action": "wait", "seconds": 0.4},
+				{"action": "select", "def": "beaker", "index": 1},
+				{"action": "mix", "def": "beaker", "index": 1, "reagent": "nahco3"},
+				{"action": "wait", "seconds": 0.5},
+				{"action": "toast", "text": "左杯碳酸钠溶液，右杯碳酸氢钠溶液"},
+				{"action": "wait", "seconds": 0.6},
+				{"action": "mix", "def": "beaker", "index": 0, "reagent": "hcl"},
+				{"action": "wait", "seconds": 0.9},
+				{"action": "toast", "text": "碳酸钠中先加少量盐酸：无明显现象，生成 NaHCO₃"},
+				{"action": "wait", "seconds": 0.8},
+				{"action": "mix", "def": "beaker", "index": 0, "reagent": "hcl"},
+				{"action": "wait", "seconds": 0.9},
+				{"action": "toast", "text": "继续加盐酸至过量：产生大量气泡（CO₂）"},
+				{"action": "wait", "seconds": 0.8},
+				{"action": "mix", "def": "beaker", "index": 1, "reagent": "hcl"},
+				{"action": "wait", "seconds": 0.9},
+				{"action": "toast", "text": "碳酸氢钠中加盐酸：立即产生大量气泡（CO₂）"},
+				{"action": "wait", "seconds": 0.8},
+				{"action": "run"},
+				{"action": "wait", "seconds": 2.1},
+				{"action": "tab", "tab": "records"},
+				{"action": "wait", "seconds": 1.1},
+				{"action": "pause"},
+				{"action": "toast", "text": "演示完成：记录页可查看生成 CO₂ 体积并导出报告"},
+			]
+		"indicator_family":
+			return [
+				{"action": "tab", "tab": "steps"},
+				{"action": "toast", "text": "演示：石蕊、甲基橙、酚酞与 pH 试纸遇酸、遇碱的颜色"},
+				{"action": "wait", "seconds": 0.8},
+				{"action": "left_mode", "mode": "reagents"},
+				{"action": "select", "def": "test_tube", "index": 0},
+				{"action": "mix", "def": "test_tube", "index": 0, "reagent": "hcl"},
+				{"action": "wait", "seconds": 0.25},
+				{"action": "select", "def": "test_tube", "index": 1},
+				{"action": "mix", "def": "test_tube", "index": 1, "reagent": "hcl"},
+				{"action": "wait", "seconds": 0.25},
+				{"action": "select", "def": "test_tube", "index": 2},
+				{"action": "mix", "def": "test_tube", "index": 2, "reagent": "hcl"},
+				{"action": "wait", "seconds": 0.25},
+				{"action": "select", "def": "test_tube", "index": 3},
+				{"action": "mix", "def": "test_tube", "index": 3, "reagent": "naoh"},
+				{"action": "wait", "seconds": 0.25},
+				{"action": "select", "def": "test_tube", "index": 4},
+				{"action": "mix", "def": "test_tube", "index": 4, "reagent": "naoh"},
+				{"action": "wait", "seconds": 0.25},
+				{"action": "select", "def": "test_tube", "index": 5},
+				{"action": "mix", "def": "test_tube", "index": 5, "reagent": "naoh"},
+				{"action": "wait", "seconds": 0.5},
+				{"action": "toast", "text": "前三支试管盛稀盐酸，后三支盛氢氧化钠溶液"},
+				{"action": "wait", "seconds": 0.6},
+				{"action": "mix", "def": "test_tube", "index": 0, "reagent": "litmus"},
+				{"action": "mix", "def": "test_tube", "index": 3, "reagent": "litmus"},
+				{"action": "wait", "seconds": 0.8},
+				{"action": "toast", "text": "紫色石蕊：稀盐酸中变红，氢氧化钠溶液中变蓝"},
+				{"action": "wait", "seconds": 0.7},
+				{"action": "mix", "def": "test_tube", "index": 1, "reagent": "methylorange"},
+				{"action": "mix", "def": "test_tube", "index": 4, "reagent": "methylorange"},
+				{"action": "wait", "seconds": 0.8},
+				{"action": "toast", "text": "甲基橙：稀盐酸中变红（pH < 3.1），氢氧化钠溶液中呈黄色"},
+				{"action": "wait", "seconds": 0.7},
+				{"action": "mix", "def": "test_tube", "index": 2, "reagent": "phenolphthalein"},
+				{"action": "mix", "def": "test_tube", "index": 5, "reagent": "phenolphthalein"},
+				{"action": "wait", "seconds": 0.8},
+				{"action": "toast", "text": "无色酚酞：氢氧化钠溶液中变红，稀盐酸中仍为无色"},
+				{"action": "wait", "seconds": 0.8},
+				{"action": "toast", "text": "从道具栏取出 pH 试纸，蘸取稀盐酸读出 pH"},
+				{"action": "wait", "seconds": 0.6},
+				{"action": "use_tool", "tool": "ph_paper", "target": "test_tube", "target_index": 0,
+					"auto_add": true, "add_pos": Vector2(0, 180)},
+				{"action": "wait", "seconds": 0.9},
+				{"action": "toast", "text": "pH 试纸蘸取稀盐酸显红色：pH ≈ 1（酸性）"},
+				{"action": "wait", "seconds": 0.8},
+				{"action": "tab", "tab": "records"},
+				{"action": "wait", "seconds": 0.9},
+				{"action": "pause"},
+				{"action": "toast", "text": "演示完成：不同指示剂变色范围不同，可用 pH 试纸读出 pH"},
+			]
 	return []
 
 
@@ -873,6 +1168,21 @@ func _parts_has(contents: Array, reagent: String) -> bool:
 	for c in contents:
 		var info := ReactionEngine.state_info(str(c))
 		if (info.get("parts", []) as Array).has(reagent):
+			return true
+	return false
+
+
+## v0.29.0（C3）：本次会话出现过的状态（当前容器状态或历史状态集合）。
+func _saw(contents: Array, seen: Dictionary, state_id: String) -> bool:
+	return seen.has(state_id) or contents.has(state_id)
+
+
+## v0.29.0（C3）：当前容器状态或历史状态中，是否曾有某药品参与（按 parts 判定，不关心最终产物）。
+func _ever_parts(contents: Array, seen: Dictionary, reagent: String) -> bool:
+	if _parts_has(contents, reagent):
+		return true
+	for k in seen.keys():
+		if (ReactionEngine.state_info(str(k)).get("parts", []) as Array).has(reagent):
 			return true
 	return false
 
