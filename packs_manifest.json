@@ -1,0 +1,50 @@
+{
+  "version": "914170ba3d94",
+  "packs": {
+    "home": {
+      "file": "packs/home-2e29dd66bd23.pck",
+      "sha256": "2e29dd66bd23732c108201638ab918057992621b1fad951c8c1d87a87f1a0271",
+      "size": 200860
+    },
+    "library": {
+      "file": "packs/library-6708587ba3f4.pck",
+      "sha256": "6708587ba3f4bd8413ba522c080f6f71fa2db91184dd80148805630cd0f8fb78",
+      "size": 103496
+    },
+    "lab": {
+      "file": "packs/lab-9a98a22379da.pck",
+      "sha256": "9a98a22379dae1b05ea2ad21e1e97a67f1dd289e38a9d7bae8de55df7078a7ab",
+      "size": 549252
+    },
+    "physics": {
+      "file": "packs/physics-264893ad12ba.pck",
+      "sha256": "264893ad12ba0a4d342763d3870cd9b07e9fc1acf174789da9a2946030345142",
+      "size": 78916
+    },
+    "circuits": {
+      "file": "packs/circuits-cfe8eaf7fa0f.pck",
+      "sha256": "cfe8eaf7fa0f3c98315eeb2c86feaae44675d2e17c0dcde6958cbeffced10117",
+      "size": 254100
+    },
+    "chemistry": {
+      "file": "packs/chemistry-e7ca03432b7e.pck",
+      "sha256": "e7ca03432b7ef0459322d245d97a2d075fc6e8a4a82fa2d746d43a9269681288",
+      "size": 558860
+    },
+    "optics": {
+      "file": "packs/optics-76e94cd2dfb5.pck",
+      "sha256": "76e94cd2dfb56a47d9818523564d2d99bb2cd359da3ae8f7de9a4ed06c619d4a",
+      "size": 172664
+    },
+    "thermal": {
+      "file": "packs/thermal-31c938b46f5e.pck",
+      "sha256": "31c938b46f5eeefa672637ecf1a830d505826e364833170bc32667ee79ae534e",
+      "size": 143136
+    },
+    "acoustics": {
+      "file": "packs/acoustics-1a0ea3a4b816.pck",
+      "sha256": "1a0ea3a4b816c9ca5cb5a2b6d91ed20cdabfb24ce49419a32d6aaf4a29346665",
+      "size": 147632
+    }
+  }
+}
