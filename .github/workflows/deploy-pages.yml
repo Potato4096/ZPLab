@@ -19,8 +19,8 @@ env:
   EM_VERSION: "6.0.12"
 
 jobs:
-  # 自定义 Web 引擎模板：裁剪 3D、2D 物理、音频解码、网络多人、未用编解码器等模块（D-088）。
-  # 编译结果按 build_web_template.sh 哈希缓存；首次约 15–35 分钟，命中缓存时秒级完成。
+  # 自定义 Web 引擎模板：裁剪 3D、2D 物理、音频解码、网络多人、未用编解码器等 55 个模块（D-088，保留 webp 解码供无损 .ctex 使用）。
+  # 编译结果按 build_web_template.sh 哈希缓存；首次实测约 11 分钟（wasm 19.7 MiB / 原 30.5 MiB），命中缓存时秒级完成。
   build-custom-template:
     name: Build custom slim Web engine template
     runs-on: ubuntu-latest

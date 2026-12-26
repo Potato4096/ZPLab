@@ -2,6 +2,8 @@
 # Build ZPLab custom Godot Web export template (non-threaded release, 2D UI + custom solvers only).
 # Strips 3D, 2D physics, audio decoders, multiplayer/net, video, unused image/texture codecs,
 # mesh/VR/IK/XR and ZIP modules. Uses Emscripten (>= 6.0.1, official CI uses 6.0.12).
+# NOTE: keep the `webp` module — Godot 4.8 stores lossless .ctex textures as WebP (RIFF....WEBP);
+# disabling it makes every texture fail to load on the web (observed in CI build v0.34.0).
 #
 # Usage (with emcc, python3, scons installed and in PATH):
 #   bash tools/build_web_template.sh
@@ -36,14 +38,15 @@ fi
 # - 2D physics / navigation / tilemap
 # - Audio decoders (ogg/vorbis/mp3/interactive_music) — project synthesizes visuals without AudioStream playback
 # - Networking multiplayer (enet/webrtc/websocket/upnp/multiplayer/jsonrpc)
-# - Video & unused image/texture compression codecs (keep built-in PNG loader, svg, freetype, text_server_adv)
+# - Video & unused image/texture compression codecs (keep built-in PNG loader + webp for lossless .ctex,
+#   svg, freetype, text_server_adv)
 # - zip (ProjectSettings.load_resource_pack is core PCK reader, not ZIPReader)
 DISABLE_MODULES=(
   astcenc basis_universal bcdec betsy bmp camera csg cvtt dds enet etcpak fbx
   glslang gltf godot_physics_2d godot_physics_3d gridmap hdr interactive_music jolt_physics jpg jsonrpc ktx
   lightmapper_rd meshoptimizer mobile_vr mp3 msdfgen multiplayer navigation_2d navigation_3d noise
   objectdb_profiler ogg openxr raycast texture_streaming tga theora tilemap tinyexr upnp vhacd visionos_xr
-  visual_shader vorbis webp webrtc websocket webxr xatlas_unwrap zip
+  visual_shader vorbis webrtc websocket webxr xatlas_unwrap zip
 )
 
 FLAGS=(
