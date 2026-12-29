@@ -14,7 +14,11 @@ import {
   getPourBadgeLayout,
   isInPourBadge,
   pourAmountForDrag,
+  pourDirectionFor,
+  pourPullForDrag,
+  pourTiltForDrag,
   type PourControl,
+  type PourDirection,
 } from './pour-badge';
 import { findPourTarget, type PourEntity } from './pour-target';
 
@@ -37,8 +41,10 @@ type Gesture =
       sourceId: string;
       targetId: string;
       maxMl: number;
+      direction: PourDirection;
       startScreen: ScreenPoint;
       amountMl: number;
+      tiltRad: number;
     }
   | {
       kind: 'pinch';
@@ -164,11 +170,15 @@ export class LabController {
       this.setPourControl(null);
       return;
     }
+    const targetItem = this.scene.getItem(target.targetId);
     this.setPourControl({
       sourceId: source.id,
       targetId: target.targetId,
       maxMl: target.amountMl,
       amountMl: null,
+      direction: pourDirectionFor(targetItem?.x ?? source.x + 1, source.x),
+      tiltRad: 0,
+      pullPx: 0,
     });
   }
 
@@ -332,10 +342,12 @@ export class LabController {
         sourceId: control.sourceId,
         targetId: control.targetId,
         maxMl: control.maxMl,
+        direction: control.direction,
         startScreen: pt,
         amountMl: 0,
+        tiltRad: 0,
       };
-      this.setPourControl({ ...control, amountMl: 0 });
+      this.setPourControl({ ...control, amountMl: 0, tiltRad: 0, pullPx: 0 });
       this.setCursor('grabbing');
       event.preventDefault();
       return;
@@ -434,11 +446,16 @@ export class LabController {
     }
     if (this.gesture.kind === 'pour' && this.gesture.pointerId === event.pointerId) {
       const g = this.gesture;
-      const amount = pourAmountForDrag(distance(pt, g.startScreen), g.maxMl);
-      if (amount !== g.amountMl) {
+      // 只取向上的位移：拉得越高，倾角越大、倒出量越多
+      const upwardPx = g.startScreen.y - pt.y;
+      const amount = pourAmountForDrag(upwardPx, g.maxMl);
+      const tiltRad = pourTiltForDrag(upwardPx, g.direction);
+      const pullPx = pourPullForDrag(upwardPx);
+      if (amount !== g.amountMl || tiltRad !== g.tiltRad) {
         g.amountMl = amount;
+        g.tiltRad = tiltRad;
         const current = this.pourControlState;
-        if (current) this.setPourControl({ ...current, amountMl: amount });
+        if (current) this.setPourControl({ ...current, amountMl: amount, tiltRad, pullPx });
       }
       return;
     }

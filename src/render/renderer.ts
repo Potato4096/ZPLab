@@ -1,9 +1,10 @@
 /** Canvas 2D 场景渲染器：绘制背景、实验台、物品与选中反馈。 */
 
 import type { Vec2 } from '../core/math';
-import type { Item, Scene } from '../core/scene';
+import type { ContainerState, Item, ItemState, Scene } from '../core/scene';
 import type { Theme } from '../core/theme';
 import { formatMl } from '../chem/container';
+import { cloneContainerState, pourLiquid } from '../chem/pour';
 import { ITEM_DEFS, type ItemDef } from '../data/items';
 import { getPourBadgeLayout, type PourControl } from '../interaction/pour-badge';
 import { Camera, type ViewportSize } from './camera';
@@ -33,6 +34,7 @@ export class SceneRenderer {
   private cssHeight = 0;
   private dpr = 1;
   private readonly pourEffects: PourEffect[] = [];
+  private pourPreview: { control: PourControl; source: ContainerState; target: ContainerState } | null = null;
   private theme: Theme = 'dark';
 
   constructor(
@@ -170,12 +172,16 @@ export class SceneRenderer {
     const { camera, viewport } = this;
     const p = camera.worldToScreen(item.x, item.y, viewport);
     const dragging = this.draggingId === item.id;
-    const pourTarget = this.pourControl?.targetId === item.id;
+    const control = this.pourControl;
+    const pourTarget = control?.targetId === item.id;
     const palette = this.palette;
-    const cos = Math.cos(item.rotation);
-    const sin = Math.sin(item.rotation);
+    // 拖动倾倒图标时，源容器朝目标一侧实时倾斜
+    const tiltRad = control && control.sourceId === item.id && control.amountMl !== null ? control.tiltRad : 0;
+    const rotation = item.rotation + tiltRad;
     const halfW = def.widthCm / 2;
     const halfH = def.heightCm / 2;
+    const cos = Math.cos(rotation);
+    const sin = Math.sin(rotation);
     const extentY = Math.abs(sin) * halfW + Math.abs(cos) * halfH;
     const extentX = Math.abs(cos) * halfW + Math.abs(sin) * halfH;
 
@@ -218,14 +224,37 @@ export class SceneRenderer {
       ctx.restore();
     }
 
-    // 物品本体
+    // 物品本体（拖动倾倒图标时，源与目标的液量按当前选定体积实时预览）
+    const preview = this.getPourPreview();
+    let state: ItemState = item.state;
+    if (preview && control) {
+      if (item.id === control.sourceId) state = { kind: 'container', container: preview.source };
+      else if (item.id === control.targetId) state = { kind: 'container', container: preview.target };
+    }
     ctx.save();
     ctx.translate(p.x, p.y);
-    ctx.rotate(item.rotation);
+    ctx.rotate(rotation);
     const lift = dragging ? 1.025 : 1;
     ctx.scale(camera.zoom * lift, camera.zoom * lift);
-    drawItemShape(ctx, def, item.state, this.theme);
+    drawItemShape(ctx, def, state, this.theme, rotation);
     ctx.restore();
+  }
+
+  /** 倾倒预览结果：按当前选定的倒出量克隆出源与目标容器的新状态，不修改场景。 */
+  private getPourPreview(): { source: ContainerState; target: ContainerState } | null {
+    const control = this.pourControl;
+    if (!control || control.amountMl === null || control.amountMl <= 0.05) return null;
+    if (this.pourPreview?.control === control) return this.pourPreview;
+    const source = this.scene.getItem(control.sourceId);
+    const target = this.scene.getItem(control.targetId);
+    if (!source || !target || source.state.kind !== 'container' || target.state.kind !== 'container') {
+      return null;
+    }
+    const sourceAfter = cloneContainerState(source.state.container);
+    const targetAfter = cloneContainerState(target.state.container);
+    pourLiquid(sourceAfter, targetAfter, control.amountMl);
+    this.pourPreview = { control, source: sourceAfter, target: targetAfter };
+    return this.pourPreview;
   }
 
   /** 拖动图标选量时，从源容器口部指向目标容器的虚线箭头。 */
@@ -239,7 +268,13 @@ export class SceneRenderer {
     const targetDef = this.defs[target.defId];
     if (!sourceDef || !targetDef) return;
 
-    const from = this.camera.worldToScreen(source.x, source.y - sourceDef.heightCm / 2, this.viewport);
+    const halfH = sourceDef.heightCm / 2;
+    const rotation = source.rotation + control.tiltRad;
+    const from = this.camera.worldToScreen(
+      source.x + Math.sin(rotation) * halfH,
+      source.y - Math.cos(rotation) * halfH,
+      this.viewport,
+    );
     const to = this.camera.worldToScreen(target.x, target.y - targetDef.heightCm / 2, this.viewport);
     const bend = { x: (from.x + to.x) / 2, y: Math.min(from.y, to.y) - 42 };
 
@@ -282,12 +317,14 @@ export class SceneRenderer {
     if (!sourceDef) return;
     const palette = this.palette;
     const top = this.camera.worldToScreen(source.x, source.y - sourceDef.heightCm / 2, this.viewport);
-    const layout = getPourBadgeLayout(top);
+    const layout = getPourBadgeLayout(top, control.pullPx);
     const dragging = control.amountMl !== null;
     const amount = control.amountMl ?? 0;
     const fraction = control.maxMl > 0 ? Math.min(1, Math.max(0, amount / control.maxMl)) : 0;
     const active = dragging || this.hoveredPourBadge;
     const radius = layout.radius;
+    // 图标随上拉而升高，但不要被拖出画布顶部
+    layout.y = Math.max(radius + 6, layout.y);
 
     // 进度环（仅拖动时显示）
     if (dragging) {

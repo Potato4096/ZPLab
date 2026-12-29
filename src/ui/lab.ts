@@ -79,12 +79,12 @@ export function mountLab(host: HTMLElement, config: LabConfig): LabHandle {
           <div class="lab-props__body" aria-live="polite"></div>
         </aside>
         <main class="lab-stage">
-          <canvas class="lab-canvas" tabindex="0" aria-label="实验台画布：拖动摆放物品，空白处拖动平移，滚轮或双指缩放，选中容器靠近另一容器后拖动上方图标控制倒出量"></canvas>
+          <canvas class="lab-canvas" tabindex="0" aria-label="实验台画布：拖动摆放物品，空白处拖动平移，滚轮或双指缩放，选中容器靠近另一容器后向上拖动上方图标控制倾斜角度与倒出量"></canvas>
           <div class="lab-hint" aria-hidden="true">
             <span><kbd>拖动</kbd> 移动物品</span>
             <span><kbd>空白拖动</kbd> 平移</span>
             <span><kbd>滚轮 / 双指</kbd> 缩放</span>
-            <span><kbd>拖动水滴图标</kbd> 控制倒出量</span>
+            <span><kbd>向上拖动水滴图标</kbd> 控制倾斜与倒出量</span>
           </div>
           <div class="lab-pour-hint" hidden role="status" aria-live="polite"></div>
         </main>
@@ -247,7 +247,11 @@ export function mountLab(host: HTMLElement, config: LabConfig): LabHandle {
   const updateChrome = (): void => {
     const pour = controller.pourControl;
     const pourKey = pour
-      ? `${pour.sourceId}:${pour.targetId}:${pour.maxMl.toFixed(3)}:${pour.amountMl === null ? 'idle' : pour.amountMl.toFixed(2)}`
+      ? `${pour.sourceId}:${pour.targetId}:${pour.maxMl.toFixed(3)}:${
+          pour.amountMl === null
+            ? 'idle'
+            : `${pour.amountMl.toFixed(2)}:${Math.round((Math.abs(pour.tiltRad) * 180) / Math.PI)}`
+        }`
       : '';
     if (pourHintEl && pourKey !== lastPourKey) {
       lastPourKey = pourKey;
@@ -259,9 +263,10 @@ export function mountLab(host: HTMLElement, config: LabConfig): LabHandle {
         const targetDef = target ? getItemDef(target.defId) : undefined;
         const targetName = escapeHtml(targetDef?.name ?? '容器');
         if (pour.amountMl === null) {
-          pourHintEl.innerHTML = `按住上方图标拖动，向 <strong>${targetName}</strong> 倾倒（最多 ${escapeHtml(formatMl(pour.maxMl))} mL）`;
+          pourHintEl.innerHTML = `按住上方图标向上拖动，向 <strong>${targetName}</strong> 倾倒（最多 ${escapeHtml(formatMl(pour.maxMl))} mL；拉得越高，倾斜越大、倒得越多）`;
         } else {
-          pourHintEl.innerHTML = `向 <strong>${targetName}</strong> 倒入 <strong>${escapeHtml(formatMl(pour.amountMl))}</strong> / ${escapeHtml(formatMl(pour.maxMl))} mL`;
+          const tiltDeg = Math.round((Math.abs(pour.tiltRad) * 180) / Math.PI);
+          pourHintEl.innerHTML = `向 <strong>${targetName}</strong> 倒入 <strong>${escapeHtml(formatMl(pour.amountMl))}</strong> / ${escapeHtml(formatMl(pour.maxMl))} mL · 倾斜 ${tiltDeg}°`;
         }
         pourHintEl.hidden = false;
       }

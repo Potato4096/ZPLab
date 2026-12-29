@@ -8,7 +8,7 @@ import { createContainerState, type ContainerState, type ItemState } from '../co
 import { fillFraction, liquidEntries } from '../chem/container';
 import type { ItemDef, ItemShape } from '../data/items';
 import { getSubstanceVisual } from '../data/substances';
-import { fillToLevel } from './liquid-level';
+import { fillToLevel, tiltedLiquidLevel } from './liquid-level';
 import { getShapeArt, type ShapeCavity } from './shape-assets';
 
 interface Rgb {
@@ -112,12 +112,48 @@ function paintLiquid(
   ctx.restore();
 }
 
+/** 倾斜状态下绘制液体：调用前已按内腔裁剪并旋转回世界水平坐标系，液面保持水平。 */
+function paintTiltedLiquid(
+  ctx: CanvasRenderingContext2D,
+  cavity: ShapeCavity,
+  fill: number,
+  color: Rgb,
+  shape: ItemShape,
+  rotationRad: number,
+): void {
+  const level = tiltedLiquidLevel(shape, fill, rotationRad, cavity);
+  if (!level) return;
+  const { surfaceY, bottomY } = level;
+  const span = Math.max(0.2, bottomY - surfaceY);
+  const reach = Math.hypot(cavity.xR - cavity.xL, cavity.bottom - cavity.top) + 2;
+
+  const gradient = ctx.createLinearGradient(0, surfaceY, 0, bottomY);
+  gradient.addColorStop(0, rgba(shade(color, 1.12), 0.8));
+  gradient.addColorStop(0.55, rgba(color, 0.86));
+  gradient.addColorStop(1, rgba(shade(color, 0.76), 0.94));
+  ctx.fillStyle = gradient;
+  ctx.fillRect(-reach, surfaceY, reach * 2, span + reach);
+
+  // 水平液面高光
+  ctx.fillStyle = 'rgba(255, 255, 255, 0.38)';
+  ctx.fillRect(-reach, surfaceY - 0.045, reach * 2, 0.09);
+
+  // 液面下方的柔和明暗
+  if (span > 0.35) {
+    ctx.fillStyle = 'rgba(255, 255, 255, 0.08)';
+    ctx.fillRect(-reach * 0.42, surfaceY, Math.max(0.22, reach * 0.05), span);
+    ctx.fillStyle = 'rgba(0, 0, 0, 0.06)';
+    ctx.fillRect(reach * 0.32, surfaceY, Math.max(0.22, reach * 0.06), span);
+  }
+}
+
 /** 在已变换到物品本地坐标（原点居中、单位 cm）的画布上绘制物品。 */
 export function drawItemShape(
   ctx: CanvasRenderingContext2D,
   def: ItemDef,
   state: ItemState,
   theme: Theme,
+  rotationRad = 0,
 ): void {
   const art = getShapeArt(def.shape, theme);
   if (!art) return;
@@ -129,7 +165,16 @@ export function drawItemShape(
   const container = state.kind === 'container' ? state.container : null;
   const liquid = container ? getLiquidDisplay(container) : null;
   if (liquid && art.cavity) {
-    paintLiquid(ctx, art.cavity, liquid.fill, liquid.color, def.shape);
+    if (Math.abs(rotationRad) < 1e-4) {
+      paintLiquid(ctx, art.cavity, liquid.fill, liquid.color, def.shape);
+    } else {
+      ctx.save();
+      ctx.clip(art.cavity.path);
+      // 裁剪区域已固定在倾斜后的器皿内腔，转回世界水平方向后液面按重力保持水平
+      ctx.rotate(-rotationRad);
+      paintTiltedLiquid(ctx, art.cavity, liquid.fill, liquid.color, def.shape, rotationRad);
+      ctx.restore();
+    }
   }
 
   ctx.drawImage(art.overlay, -halfW, -halfH, def.widthCm, def.heightCm);
