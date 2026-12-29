@@ -1,5 +1,6 @@
 /** Canvas 2D 场景渲染器：绘制背景、实验台、物品与选中反馈。 */
 
+import type { Vec2 } from '../core/math';
 import type { Item, Scene } from '../core/scene';
 import { BENCH } from '../data/bench';
 import { ITEM_DEFS, type ItemDef } from '../data/items';
@@ -8,14 +9,25 @@ import { drawItemShape } from './shapes';
 
 const FONT_STACK = 'ui-sans-serif, system-ui, -apple-system, "Segoe UI", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif';
 
+interface PourEffect {
+  from: Vec2;
+  to: Vec2;
+  color: string;
+  start: number;
+  duration: number;
+}
+
 export class SceneRenderer {
   hoveredId: string | null = null;
   draggingId: string | null = null;
+  /** 拖拽中源容器靠近可倾倒目标时的提示。 */
+  pourHint: { sourceId: string; targetId: string } | null = null;
 
   private readonly ctx: CanvasRenderingContext2D | null;
   private cssWidth = 0;
   private cssHeight = 0;
   private dpr = 1;
+  private readonly pourEffects: PourEffect[] = [];
 
   constructor(
     private readonly canvas: HTMLCanvasElement,
@@ -28,6 +40,18 @@ export class SceneRenderer {
 
   get viewport(): ViewportSize {
     return { width: this.cssWidth, height: this.cssHeight };
+  }
+
+  /** 播放一次倾倒液流动效（起止点为世界坐标中的容器口部）。 */
+  addPourEffect(from: Vec2, to: Vec2, color: string, durationMs = 700): void {
+    this.pourEffects.push({
+      from: { ...from },
+      to: { ...to },
+      color,
+      start: performance.now(),
+      duration: durationMs,
+    });
+    if (this.pourEffects.length > 8) this.pourEffects.shift();
   }
 
   private syncSize(): void {
@@ -73,6 +97,10 @@ export class SceneRenderer {
     for (const item of this.scene.listItems()) {
       this.drawItem(ctx, item);
     }
+
+    const now = performance.now();
+    this.drawPourArrow(ctx);
+    this.drawPourEffects(ctx, now);
   }
 
   private drawBench(ctx: CanvasRenderingContext2D): void {
@@ -159,6 +187,7 @@ export class SceneRenderer {
     const selected = this.scene.isSelected(item.id);
     const hovered = this.hoveredId === item.id;
     const dragging = this.draggingId === item.id;
+    const pourTarget = this.pourHint?.targetId === item.id;
     const cos = Math.cos(item.rotation);
     const sin = Math.sin(item.rotation);
     const halfW = def.widthCm / 2;
@@ -184,8 +213,8 @@ export class SceneRenderer {
     ctx.fill();
     ctx.restore();
 
-    // 选中 / 悬停外框
-    if (selected || hovered) {
+    // 选中 / 悬停 / 倾倒目标外框
+    if (selected || hovered || pourTarget) {
       const pad = 0.8;
       ctx.save();
       ctx.translate(p.x, p.y);
@@ -193,7 +222,17 @@ export class SceneRenderer {
       ctx.scale(camera.zoom, camera.zoom);
       ctx.beginPath();
       ctx.roundRect(-halfW - pad, -halfH - pad, def.widthCm + pad * 2, def.heightCm + pad * 2, 1.1);
-      if (selected) {
+      if (pourTarget) {
+        ctx.fillStyle = 'rgba(242, 169, 59, 0.12)';
+        ctx.fill();
+        ctx.strokeStyle = 'rgba(255, 208, 130, 0.98)';
+        ctx.lineWidth = 2.4 / camera.zoom;
+        ctx.setLineDash([7 / camera.zoom, 5 / camera.zoom]);
+        ctx.shadowColor = 'rgba(242, 169, 59, 0.65)';
+        ctx.shadowBlur = 16;
+        ctx.stroke();
+        ctx.setLineDash([]);
+      } else if (selected) {
         ctx.fillStyle = 'rgba(242, 169, 59, 0.07)';
         ctx.fill();
         ctx.strokeStyle = 'rgba(255, 196, 107, 0.95)';
@@ -226,8 +265,91 @@ export class SceneRenderer {
     ctx.textBaseline = 'middle';
     ctx.shadowColor = 'rgba(0, 0, 0, 0.8)';
     ctx.shadowBlur = 6;
-    ctx.fillStyle = selected ? '#ffc46b' : hovered ? '#eef4fb' : 'rgba(196, 211, 227, 0.7)';
+    ctx.fillStyle = selected ? '#ffc46b' : pourTarget ? '#ffd48c' : hovered ? '#eef4fb' : 'rgba(196, 211, 227, 0.7)';
     ctx.fillText(def.name, p.x, labelY);
     ctx.restore();
+  }
+
+  /** 拖拽时从源容器口部指向目标容器的虚线箭头。 */
+  private drawPourArrow(ctx: CanvasRenderingContext2D): void {
+    const hint = this.pourHint;
+    if (!hint) return;
+    const source = this.scene.getItem(hint.sourceId);
+    const target = this.scene.getItem(hint.targetId);
+    if (!source || !target) return;
+    const sourceDef = this.defs[source.defId];
+    const targetDef = this.defs[target.defId];
+    if (!sourceDef || !targetDef) return;
+
+    const from = this.camera.worldToScreen(source.x, source.y - sourceDef.heightCm / 2, this.viewport);
+    const to = this.camera.worldToScreen(target.x, target.y - targetDef.heightCm / 2, this.viewport);
+    const control = { x: (from.x + to.x) / 2, y: Math.min(from.y, to.y) - 42 };
+
+    ctx.save();
+    ctx.strokeStyle = 'rgba(255, 201, 120, 0.92)';
+    ctx.fillStyle = 'rgba(255, 201, 120, 0.95)';
+    ctx.lineWidth = 2;
+    ctx.lineCap = 'round';
+    ctx.setLineDash([6, 5]);
+    ctx.beginPath();
+    ctx.moveTo(from.x, from.y);
+    ctx.quadraticCurveTo(control.x, control.y, to.x, to.y);
+    ctx.stroke();
+    ctx.setLineDash([]);
+
+    // 箭头
+    const angle = Math.atan2(to.y - control.y, to.x - control.x);
+    const size = 8;
+    ctx.beginPath();
+    ctx.moveTo(to.x, to.y);
+    ctx.lineTo(to.x - size * Math.cos(angle - 0.45), to.y - size * Math.sin(angle - 0.45));
+    ctx.lineTo(to.x - size * Math.cos(angle + 0.45), to.y - size * Math.sin(angle + 0.45));
+    ctx.closePath();
+    ctx.fill();
+
+    // 起点小圆
+    ctx.beginPath();
+    ctx.arc(from.x, from.y, 3, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+  }
+
+  /** 倾倒完成后的短暂液流动效。 */
+  private drawPourEffects(ctx: CanvasRenderingContext2D, now: number): void {
+    for (let i = this.pourEffects.length - 1; i >= 0; i -= 1) {
+      const effect = this.pourEffects[i];
+      if (!effect) continue;
+      const t = (now - effect.start) / effect.duration;
+      if (t >= 1) {
+        this.pourEffects.splice(i, 1);
+        continue;
+      }
+      const from = this.camera.worldToScreen(effect.from.x, effect.from.y, this.viewport);
+      const to = this.camera.worldToScreen(effect.to.x, effect.to.y, this.viewport);
+      const control = { x: (from.x + to.x) / 2, y: Math.min(from.y, to.y) - 34 };
+      const fade = Math.min(1, t * 8) * (1 - t);
+
+      ctx.save();
+      ctx.globalAlpha = Math.max(0, fade) * 0.8;
+      ctx.strokeStyle = effect.color;
+      ctx.lineWidth = 2.6;
+      ctx.lineCap = 'round';
+      ctx.beginPath();
+      ctx.moveTo(from.x, from.y);
+      ctx.quadraticCurveTo(control.x, control.y, to.x, to.y);
+      ctx.stroke();
+
+      ctx.fillStyle = effect.color;
+      for (let k = 0; k < 3; k += 1) {
+        const p = (t * 1.5 + k * 0.28) % 1;
+        const inv = 1 - p;
+        const x = inv * inv * from.x + 2 * inv * p * control.x + p * p * to.x;
+        const y = inv * inv * from.y + 2 * inv * p * control.y + p * p * to.y;
+        ctx.beginPath();
+        ctx.arc(x, y, 2.8 - p * 1.1, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.restore();
+    }
   }
 }

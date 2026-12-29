@@ -4,7 +4,7 @@ import { CommandStack } from '../core/command';
 import { FixedStepLoop } from '../core/loop';
 import { Scene } from '../core/scene';
 import { kelvinToCelsius } from '../core/units';
-import { describeLiquids, fillFraction } from '../chem/container';
+import { describeLiquids, fillFraction, formatMl } from '../chem/container';
 import { getItemDef, ITEM_DEFS, type ItemDef } from '../data/items';
 import { LabController } from '../interaction/lab-controller';
 import { Camera, fitBenchView } from '../render/camera';
@@ -78,6 +78,7 @@ export function mountLab(host: HTMLElement, config: LabConfig): LabHandle {
           <span><kbd>滚轮 / 双指</kbd> 缩放</span>
         </div>
         <aside class="lab-info" hidden aria-live="polite"></aside>
+        <div class="lab-pour-hint" hidden role="status" aria-live="polite"></div>
         <div class="lab-palette-wrap">
           <div class="lab-palette" role="toolbar" aria-label="添加物品">
             <span class="lab-palette__label">物品</span>
@@ -213,10 +214,26 @@ export function mountLab(host: HTMLElement, config: LabConfig): LabHandle {
   const undoButton = host.querySelector<HTMLButtonElement>('[data-action="undo"]');
   const redoButton = host.querySelector<HTMLButtonElement>('[data-action="redo"]');
   const zoomButton = host.querySelector<HTMLButtonElement>('[data-action="zoom-reset"]');
+  const pourHintEl = host.querySelector<HTMLElement>('.lab-pour-hint');
   let lastUndoDisabled = false;
   let lastRedoDisabled = false;
   let lastZoomText = '';
+  let lastPourKey = '';
   const updateChrome = (): void => {
+    const pour = controller.pourTarget;
+    const pourKey = pour ? `${pour.targetId}:${pour.amountMl.toFixed(3)}` : '';
+    if (pourHintEl && pourKey !== lastPourKey) {
+      lastPourKey = pourKey;
+      if (!pour) {
+        pourHintEl.hidden = true;
+        pourHintEl.innerHTML = '';
+      } else {
+        const target = scene.getItem(pour.targetId);
+        const targetDef = target ? getItemDef(target.defId) : undefined;
+        pourHintEl.innerHTML = `松手倒入 <strong>${escapeHtml(targetDef?.name ?? '容器')}</strong> · ${escapeHtml(formatMl(pour.amountMl))} mL`;
+        pourHintEl.hidden = false;
+      }
+    }
     const undoDisabled = !commandStack.canUndo;
     if (undoButton && undoDisabled !== lastUndoDisabled) {
       undoButton.disabled = undoDisabled;

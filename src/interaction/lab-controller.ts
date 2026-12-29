@@ -1,15 +1,16 @@
 /** 实验台交互控制器：指针拾取、拖拽、平移、滚轮与双指缩放、键盘快捷键。 */
 
 import type { CommandStack } from '../core/command';
-import { distance, snap } from '../core/math';
-import { clamp } from '../core/math';
+import { clamp, distance, snap } from '../core/math';
 import { createContainerState, type ItemInit, type Scene } from '../core/scene';
+import { liquidColorHex } from '../chem/pour';
 import { BENCH, GRID_SNAP_CM } from '../data/bench';
 import type { ItemDef } from '../data/items';
 import type { Camera, ScreenPoint, ViewportSize } from '../render/camera';
 import { fitBenchView, MAX_PX_PER_CM, MIN_PX_PER_CM } from '../render/camera';
 import type { SceneRenderer } from '../render/renderer';
-import { AddItemCommand, MoveItemCommand, RemoveItemCommand } from './commands';
+import { AddItemCommand, MoveItemCommand, PourCommand, RemoveItemCommand } from './commands';
+import { findPourTarget, type PourEntity, type PourTarget } from './pour-target';
 
 type Gesture =
   | { kind: 'none' }
@@ -53,6 +54,7 @@ export class LabController {
   private readonly defs: Readonly<Record<string, ItemDef>>;
   private readonly pointers = new Map<number, ScreenPoint>();
   private gesture: Gesture = { kind: 'none' };
+  private pourTargetState: PourTarget | null = null;
 
   constructor(options: LabControllerOptions) {
     this.canvas = options.canvas;
@@ -83,12 +85,50 @@ export class LabController {
     window.removeEventListener('keydown', this.onKeyDown);
     this.renderer.hoveredId = null;
     this.renderer.draggingId = null;
+    this.renderer.pourHint = null;
     this.pointers.clear();
     this.gesture = { kind: 'none' };
+    this.pourTargetState = null;
   }
 
   get viewport(): ViewportSize {
     return this.renderer.viewport;
+  }
+
+  /** 当前拖拽中若松手将倾倒到的目标容器。 */
+  get pourTarget(): PourTarget | null {
+    return this.pourTargetState;
+  }
+
+  private clearPourTarget(): void {
+    if (this.pourTargetState !== null || this.renderer.pourHint !== null) {
+      this.pourTargetState = null;
+      this.renderer.pourHint = null;
+    }
+  }
+
+  private updatePourTarget(): void {
+    const g = this.gesture;
+    if (g.kind !== 'item' || !g.moved) {
+      this.clearPourTarget();
+      return;
+    }
+    const source = this.scene.getItem(g.itemId);
+    const sourceDef = source ? this.defs[source.defId] : undefined;
+    if (!source || !sourceDef) {
+      this.clearPourTarget();
+      return;
+    }
+    const candidates: PourEntity[] = [];
+    for (const item of this.scene.listItems()) {
+      if (item.id === source.id) continue;
+      const def = this.defs[item.defId];
+      if (def) candidates.push({ item, def });
+    }
+    const next = findPourTarget({ item: source, def: sourceDef }, candidates);
+    if (samePourTarget(next, this.pourTargetState)) return;
+    this.pourTargetState = next;
+    this.renderer.pourHint = next ? { sourceId: g.itemId, targetId: next.targetId } : null;
   }
 
   undo(): void {
@@ -218,6 +258,7 @@ export class LabController {
 
   private readonly onPointerDown = (event: PointerEvent): void => {
     if (event.pointerType === 'mouse' && event.button !== 0 && event.button !== 1) return;
+    this.clearPourTarget();
     const pt = this.localPoint(event);
     this.pointers.set(event.pointerId, pt);
     try {
@@ -266,6 +307,7 @@ export class LabController {
   };
 
   private beginPinch(): void {
+    this.clearPourTarget();
     // 若正在拖动物品，先恢复到起点，避免双指手势把物品留在半路。
     if (this.gesture.kind === 'item') {
       const g = this.gesture;
@@ -337,6 +379,7 @@ export class LabController {
           this.scene.moveItem(g.itemId, x, y);
           g.lastValid = { x, y };
         }
+        this.updatePourTarget();
       }
       return;
     }
@@ -350,8 +393,10 @@ export class LabController {
   };
 
   private readonly onPointerUp = (event: PointerEvent): void => {
-    this.pointers.delete(event.pointerId);
     const gesture = this.gesture;
+    const pourChoice = gesture.kind === 'item' && gesture.moved ? this.pourTargetState : null;
+    this.clearPourTarget();
+    this.pointers.delete(event.pointerId);
 
     if (gesture.kind === 'pinch') {
       if (this.pointers.size > 0) {
@@ -369,7 +414,7 @@ export class LabController {
 
     if (gesture.kind === 'item' && gesture.pointerId === event.pointerId) {
       if (gesture.moved) {
-        this.stack.execute(new MoveItemCommand(this.scene, gesture.itemId, gesture.itemStart, gesture.lastValid));
+        this.commitDragGesture(gesture, pourChoice);
       }
       this.renderer.draggingId = null;
       this.scene.setSelection([gesture.itemId]);
@@ -395,6 +440,32 @@ export class LabController {
       this.setCursor('default');
     }
   };
+
+  private commitDragGesture(
+    gesture: Extract<Gesture, { kind: 'item' }>,
+    pourChoice: PourTarget | null,
+  ): void {
+    const source = this.scene.getItem(gesture.itemId);
+    const sourceDef = source ? this.defs[source.defId] : undefined;
+    if (pourChoice && source && sourceDef) {
+      const target = this.scene.getItem(pourChoice.targetId);
+      const targetDef = target ? this.defs[target.defId] : undefined;
+      if (target && targetDef && target.state.kind === 'container') {
+        const color = source.state.kind === 'container' ? liquidColorHex(source.state.container) : null;
+        const targetMouth = { x: target.x, y: target.y - targetDef.heightCm / 2 };
+        const command = new PourCommand(this.scene, gesture.itemId, pourChoice.targetId, gesture.itemStart);
+        this.stack.execute(command);
+        // 源容器已放回起点，液流从起点上方流向目标容器口部
+        this.renderer.addPourEffect(
+          { x: gesture.itemStart.x, y: gesture.itemStart.y - sourceDef.heightCm / 2 },
+          targetMouth,
+          color ?? '#4fa3e0',
+        );
+        return;
+      }
+    }
+    this.stack.execute(new MoveItemCommand(this.scene, gesture.itemId, gesture.itemStart, gesture.lastValid));
+  }
 
   private readonly onPointerLeave = (event: PointerEvent): void => {
     if (event.pointerType === 'mouse' && this.gesture.kind === 'none') {
@@ -448,4 +519,10 @@ export class LabController {
       this.fitView();
     }
   };
+}
+
+function samePourTarget(a: PourTarget | null, b: PourTarget | null): boolean {
+  if (a === b) return true;
+  if (!a || !b) return false;
+  return a.targetId === b.targetId && Math.abs(a.amountMl - b.amountMl) < 1e-9;
 }

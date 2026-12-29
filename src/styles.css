@@ -790,6 +790,35 @@ dt {
   font-size: 10.5px;
 }
 
+.lab-pour-hint {
+  position: absolute;
+  bottom: 100px;
+  left: 50%;
+  z-index: 12;
+  padding: 7px 15px;
+  border: 1px solid rgba(255, 222, 160, 0.5);
+  border-radius: 999px;
+  background: linear-gradient(180deg, #ffcf85, #f0a63a);
+  color: #201405;
+  font-size: 12.5px;
+  font-weight: 600;
+  white-space: nowrap;
+  box-shadow:
+    0 10px 28px -8px rgba(242, 169, 59, 0.55),
+    inset 0 1px 0 rgba(255, 255, 255, 0.45);
+  pointer-events: none;
+  transform: translateX(-50%);
+  animation: hintPop 0.18s cubic-bezier(0.2, 0.7, 0.2, 1) both;
+}
+
+.lab-pour-hint[hidden] {
+  display: none;
+}
+
+.lab-pour-hint strong {
+  font-weight: 800;
+}
+
 .lab-palette-wrap {
   position: absolute;
   bottom: 16px;
@@ -999,6 +1028,12 @@ dt {
     max-width: calc(100% - 16px);
   }
 
+  .lab-pour-hint {
+    bottom: 82px;
+    padding: 6px 12px;
+    font-size: 12px;
+  }
+
   .lab-palette {
     gap: 4px;
     padding: 6px 8px;
@@ -1037,6 +1072,18 @@ dt {
 
   50% {
     box-shadow: 0 0 0 7px rgba(242, 169, 59, 0.05);
+  }
+}
+
+@keyframes hintPop {
+  from {
+    opacity: 0;
+    transform: translate(-50%, 6px) scale(0.96);
+  }
+
+  to {
+    opacity: 1;
+    transform: translate(-50%, 0) scale(1);
   }
 }
 
