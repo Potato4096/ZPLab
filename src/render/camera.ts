@@ -1,7 +1,7 @@
 /** 2D 相机：世界坐标（cm）与屏幕坐标（CSS px）互转，支持以指针为中心缩放。 */
 
 import { clamp } from '../core/math';
-import { BENCH, type Bounds } from '../data/bench';
+import { INITIAL_VIEW, type Bounds } from '../data/bench';
 
 export interface ViewportSize {
   width: number;
@@ -71,7 +71,7 @@ export class Camera {
   }
 }
 
-/** 让整个实验台适应视口并居中。 */
+/** 让初始视野框适应视口并居中（实验台本身无边界，此后可自由平移）。 */
 export function fitBenchView(camera: Camera, viewport: ViewportSize): void {
-  camera.fit(BENCH, viewport, 36);
+  camera.fit(INITIAL_VIEW, viewport, 36);
 }

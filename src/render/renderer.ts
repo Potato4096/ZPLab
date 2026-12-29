@@ -3,13 +3,10 @@
 import type { Vec2 } from '../core/math';
 import type { Item, Scene } from '../core/scene';
 import type { Theme } from '../core/theme';
-import { BENCH } from '../data/bench';
 import { ITEM_DEFS, type ItemDef } from '../data/items';
 import { Camera, type ViewportSize } from './camera';
 import { getScenePalette, type ScenePalette } from './palette';
 import { drawItemShape } from './shapes';
-
-const FONT_STACK = 'ui-sans-serif, system-ui, -apple-system, "Segoe UI", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif';
 
 interface PourEffect {
   from: Vec2;
@@ -96,15 +93,6 @@ export class SceneRenderer {
     ctx.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
     ctx.clearRect(0, 0, w, h);
 
-    // 桌面背景
-    const palette = this.palette;
-    const backdrop = ctx.createRadialGradient(w * 0.5, h * 0.2, 0, w * 0.5, h * 0.5, Math.max(w, h) * 0.85);
-    backdrop.addColorStop(0, palette.backdrop[0]);
-    backdrop.addColorStop(0.55, palette.backdrop[1]);
-    backdrop.addColorStop(1, palette.backdrop[2]);
-    ctx.fillStyle = backdrop;
-    ctx.fillRect(0, 0, w, h);
-
     this.drawBench(ctx);
 
     for (const item of this.scene.listItems()) {
@@ -116,80 +104,56 @@ export class SceneRenderer {
     this.drawPourEffects(ctx, now);
   }
 
+  /** 无限台面：铺满视口的渐变底色与按当前视野动态生成的网格。 */
   private drawBench(ctx: CanvasRenderingContext2D): void {
     const { camera, viewport } = this;
     const palette = this.palette;
-    const width = BENCH.maxX - BENCH.minX;
-    const height = BENCH.maxY - BENCH.minY;
+    const w = viewport.width;
+    const h = viewport.height;
 
-    ctx.save();
-    ctx.translate(viewport.width / 2, viewport.height / 2);
-    ctx.scale(camera.zoom, camera.zoom);
-    ctx.translate(-camera.centerX, -camera.centerY);
-
-    // 台面底衬
-    ctx.fillStyle = palette.benchUnderlay;
-    ctx.beginPath();
-    ctx.roundRect(BENCH.minX - 1.4, BENCH.minY - 1.2, width + 2.8, height + 3.2, 3.4);
-    ctx.fill();
-
-    // 台面
-    const surface = ctx.createLinearGradient(0, BENCH.minY, 0, BENCH.maxY);
+    // 台面色：随屏幕纵向渐变，随视野无限延伸
+    const surface = ctx.createLinearGradient(0, 0, 0, h);
     surface.addColorStop(0, palette.benchSurface[0]);
     surface.addColorStop(0.55, palette.benchSurface[1]);
     surface.addColorStop(1, palette.benchSurface[2]);
     ctx.fillStyle = surface;
-    ctx.beginPath();
-    ctx.roundRect(BENCH.minX, BENCH.minY, width, height, 2.6);
-    ctx.fill();
+    ctx.fillRect(0, 0, w, h);
 
-    // 台面内发光边缘
-    ctx.strokeStyle = palette.benchEdge;
-    ctx.lineWidth = 1 / camera.zoom;
-    ctx.stroke();
+    // 当前视野覆盖的世界范围（略放宽，保证平移时网格不会出现缝隙）
+    const halfW = w / 2 / camera.zoom;
+    const halfH = h / 2 / camera.zoom;
+    const left = camera.centerX - halfW;
+    const right = camera.centerX + halfW;
+    const top = camera.centerY - halfH;
+    const bottom = camera.centerY + halfH;
 
-    // 网格
+    // 网格间距自适应：网格线在屏幕上过密时逐级放大间隔
+    let step = 5;
+    while (step * camera.zoom < 9) step *= 2;
+    const majorStep = step * 2;
+
     ctx.save();
-    ctx.clip();
-    for (let x = Math.ceil(BENCH.minX / 5) * 5; x <= BENCH.maxX; x += 5) {
-      const major = x % 10 === 0;
-      ctx.strokeStyle = major ? palette.gridMajor : palette.gridMinor;
-      ctx.lineWidth = (major ? 1 : 0.8) / camera.zoom;
-      ctx.beginPath();
-      ctx.moveTo(x, BENCH.minY);
-      ctx.lineTo(x, BENCH.maxY);
-      ctx.stroke();
-    }
-    for (let y = Math.ceil(BENCH.minY / 5) * 5; y <= BENCH.maxY; y += 5) {
-      const major = y % 10 === 0;
-      ctx.strokeStyle = major ? palette.gridMajor : palette.gridMinor;
-      ctx.lineWidth = (major ? 1 : 0.8) / camera.zoom;
-      ctx.beginPath();
-      ctx.moveTo(BENCH.minX, y);
-      ctx.lineTo(BENCH.maxX, y);
-      ctx.stroke();
-    }
-    ctx.restore();
+    ctx.translate(w / 2, h / 2);
+    ctx.scale(camera.zoom, camera.zoom);
+    ctx.translate(-camera.centerX, -camera.centerY);
 
-    // 台面角标
-    const corner = 2.6;
-    ctx.strokeStyle = palette.benchCorner;
-    ctx.lineWidth = 2 / camera.zoom;
-    ctx.lineCap = 'round';
-    const corners: Array<[number, number, number, number]> = [
-      [BENCH.minX + 1.3, BENCH.minY + 1.3, 1, 1],
-      [BENCH.maxX - 1.3, BENCH.minY + 1.3, -1, 1],
-      [BENCH.minX + 1.3, BENCH.maxY - 1.3, 1, -1],
-      [BENCH.maxX - 1.3, BENCH.maxY - 1.3, -1, -1],
-    ];
-    for (const [x, y, sx, sy] of corners) {
+    ctx.lineWidth = 1 / camera.zoom;
+    for (let x = Math.ceil(left / step) * step; x <= right; x += step) {
+      const major = Math.abs(Math.round(x / majorStep) * majorStep - x) < 1e-6;
+      ctx.strokeStyle = major ? palette.gridMajor : palette.gridMinor;
       ctx.beginPath();
-      ctx.moveTo(x + corner * sx, y);
-      ctx.lineTo(x, y);
-      ctx.lineTo(x, y + corner * sy);
+      ctx.moveTo(x, top);
+      ctx.lineTo(x, bottom);
       ctx.stroke();
     }
-
+    for (let y = Math.ceil(top / step) * step; y <= bottom; y += step) {
+      const major = Math.abs(Math.round(y / majorStep) * majorStep - y) < 1e-6;
+      ctx.strokeStyle = major ? palette.gridMajor : palette.gridMinor;
+      ctx.beginPath();
+      ctx.moveTo(left, y);
+      ctx.lineTo(right, y);
+      ctx.stroke();
+    }
     ctx.restore();
   }
 
@@ -270,24 +234,6 @@ export class SceneRenderer {
     const lift = dragging ? 1.025 : 1;
     ctx.scale(camera.zoom * lift, camera.zoom * lift);
     drawItemShape(ctx, def, item.state, palette);
-    ctx.restore();
-
-    // 名称标签
-    const labelY = p.y + extentY * camera.zoom + 18;
-    ctx.save();
-    ctx.font = `600 12px ${FONT_STACK}`;
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'middle';
-    ctx.shadowColor = palette.labelShadow;
-    ctx.shadowBlur = 6;
-    ctx.fillStyle = selected
-      ? palette.labelSelected
-      : pourTarget
-        ? palette.labelTarget
-        : hovered
-          ? palette.labelHover
-          : palette.labelNormal;
-    ctx.fillText(def.name, p.x, labelY);
     ctx.restore();
   }
 

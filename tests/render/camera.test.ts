@@ -1,5 +1,5 @@
 import { Camera, MAX_PX_PER_CM, MIN_PX_PER_CM, fitBenchView } from '../../src/render/camera';
-import { BENCH } from '../../src/data/bench';
+import { INITIAL_VIEW } from '../../src/data/bench';
 
 const viewport = { width: 1200, height: 700 };
 
@@ -62,9 +62,9 @@ describe('Camera', () => {
 
   it('fit 将区域居中并完整显示在视口内', () => {
     const camera = new Camera();
-    camera.fit(BENCH, viewport, 40);
-    const topLeft = camera.worldToScreen(BENCH.minX, BENCH.minY, viewport);
-    const bottomRight = camera.worldToScreen(BENCH.maxX, BENCH.maxY, viewport);
+    camera.fit(INITIAL_VIEW, viewport, 40);
+    const topLeft = camera.worldToScreen(INITIAL_VIEW.minX, INITIAL_VIEW.minY, viewport);
+    const bottomRight = camera.worldToScreen(INITIAL_VIEW.maxX, INITIAL_VIEW.maxY, viewport);
     expect(topLeft.x).toBeGreaterThanOrEqual(39.99);
     expect(topLeft.y).toBeGreaterThanOrEqual(39.99);
     expect(bottomRight.x).toBeLessThanOrEqual(viewport.width - 39.99);
@@ -80,8 +80,8 @@ describe('Camera', () => {
     const center = camera.worldToScreen(0, 0, viewport);
     expect(center.x).toBeCloseTo(600, 6);
     expect(center.y).toBeCloseTo(350, 6);
-    const topLeft = camera.worldToScreen(BENCH.minX, BENCH.minY, viewport);
-    const bottomRight = camera.worldToScreen(BENCH.maxX, BENCH.maxY, viewport);
+    const topLeft = camera.worldToScreen(INITIAL_VIEW.minX, INITIAL_VIEW.minY, viewport);
+    const bottomRight = camera.worldToScreen(INITIAL_VIEW.maxX, INITIAL_VIEW.maxY, viewport);
     expect(topLeft.x).toBeGreaterThanOrEqual(36 - 0.01);
     expect(topLeft.y).toBeGreaterThanOrEqual(36 - 0.01);
     expect(bottomRight.x).toBeLessThanOrEqual(viewport.width - 36 + 0.01);

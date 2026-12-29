@@ -4,7 +4,7 @@ import type { CommandStack } from '../core/command';
 import { clamp, distance, snap } from '../core/math';
 import { createContainerState, type ItemInit, type Scene } from '../core/scene';
 import { liquidColorHex } from '../chem/pour';
-import { BENCH, GRID_SNAP_CM } from '../data/bench';
+import { GRID_SNAP_CM } from '../data/bench';
 import type { ItemDef } from '../data/items';
 import type { Camera, ScreenPoint, ViewportSize } from '../render/camera';
 import { fitBenchView, MAX_PX_PER_CM, MIN_PX_PER_CM } from '../render/camera';
@@ -34,7 +34,6 @@ type Gesture =
     };
 
 const DRAG_THRESHOLD_PX = 4;
-const ITEM_MARGIN_CM = 5.5;
 
 export interface LabControllerOptions {
   canvas: HTMLCanvasElement;
@@ -189,8 +188,8 @@ export class LabController {
   }
 
   private findFreeSpot(center: { x: number; y: number }): { x: number; y: number } {
-    const baseX = clamp(center.x, BENCH.minX + ITEM_MARGIN_CM, BENCH.maxX - ITEM_MARGIN_CM);
-    const baseY = clamp(center.y, BENCH.minY + ITEM_MARGIN_CM, BENCH.maxY - ITEM_MARGIN_CM);
+    const baseX = snap(center.x, GRID_SNAP_CM);
+    const baseY = snap(center.y, GRID_SNAP_CM);
     const existing = this.scene.listItems();
     const offsets: Array<[number, number]> = [
       [0, 0],
@@ -209,13 +208,13 @@ export class LabController {
     ];
     for (let ring = 0; ring < 3; ring += 1) {
       for (const [dx, dy] of offsets) {
-        const x = clamp(baseX + dx * (ring + 1), BENCH.minX + ITEM_MARGIN_CM, BENCH.maxX - ITEM_MARGIN_CM);
-        const y = clamp(baseY + dy * (ring + 1), BENCH.minY + ITEM_MARGIN_CM, BENCH.maxY - ITEM_MARGIN_CM);
+        const x = snap(baseX + dx * (ring + 1), GRID_SNAP_CM);
+        const y = snap(baseY + dy * (ring + 1), GRID_SNAP_CM);
         const occupied = existing.some((item) => Math.hypot(item.x - x, item.y - y) < 5.5);
-        if (!occupied) return { x: snap(x, GRID_SNAP_CM), y: snap(y, GRID_SNAP_CM) };
+        if (!occupied) return { x, y };
       }
     }
-    return { x: snap(baseX, GRID_SNAP_CM), y: snap(baseY, GRID_SNAP_CM) };
+    return { x: baseX, y: baseY };
   }
 
   private localPoint(event: { clientX: number; clientY: number }): ScreenPoint {
@@ -367,14 +366,8 @@ export class LabController {
       }
       if (g.moved) {
         const world = this.camera.screenToWorld(pt.x, pt.y, this.viewport);
-        const x = snap(
-          clamp(world.x + g.grabOffset.x, BENCH.minX + 2.5, BENCH.maxX - 2.5),
-          GRID_SNAP_CM,
-        );
-        const y = snap(
-          clamp(world.y + g.grabOffset.y, BENCH.minY + 2.5, BENCH.maxY - 2.5),
-          GRID_SNAP_CM,
-        );
+        const x = snap(world.x + g.grabOffset.x, GRID_SNAP_CM);
+        const y = snap(world.y + g.grabOffset.y, GRID_SNAP_CM);
         if (x !== g.lastValid.x || y !== g.lastValid.y) {
           this.scene.moveItem(g.itemId, x, y);
           g.lastValid = { x, y };

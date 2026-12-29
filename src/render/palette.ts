@@ -11,13 +11,9 @@ export interface ShapePalette {
 }
 
 export interface ScenePalette extends ShapePalette {
-  backdrop: readonly [string, string, string];
-  benchUnderlay: string;
   benchSurface: readonly [string, string, string];
-  benchEdge: string;
   gridMajor: string;
   gridMinor: string;
-  benchCorner: string;
   shadowCore: string;
   shadowCoreDragging: string;
   shadowMid: string;
@@ -29,22 +25,13 @@ export interface ScenePalette extends ShapePalette {
   pourFrame: string;
   pourFill: string;
   pourGlow: string;
-  labelNormal: string;
-  labelHover: string;
-  labelSelected: string;
-  labelTarget: string;
-  labelShadow: string;
   arrow: string;
 }
 
 const DARK: ScenePalette = {
-  backdrop: ['#131b25', '#0c1117', '#070a0e'],
-  benchUnderlay: 'rgba(0, 0, 0, 0.45)',
   benchSurface: ['#1b2430', '#151d27', '#101720'],
-  benchEdge: 'rgba(140, 170, 200, 0.16)',
   gridMajor: 'rgba(255, 255, 255, 0.055)',
   gridMinor: 'rgba(255, 255, 255, 0.028)',
-  benchCorner: 'rgba(242, 169, 59, 0.5)',
   shadowCore: 'rgba(0, 0, 0, 0.4)',
   shadowCoreDragging: 'rgba(0, 0, 0, 0.5)',
   shadowMid: 'rgba(0, 0, 0, 0.16)',
@@ -56,11 +43,6 @@ const DARK: ScenePalette = {
   pourFrame: 'rgba(255, 208, 130, 0.98)',
   pourFill: 'rgba(242, 169, 59, 0.12)',
   pourGlow: 'rgba(242, 169, 59, 0.65)',
-  labelNormal: 'rgba(196, 211, 227, 0.7)',
-  labelHover: '#eef4fb',
-  labelSelected: '#ffc46b',
-  labelTarget: '#ffd48c',
-  labelShadow: 'rgba(0, 0, 0, 0.8)',
   arrow: 'rgba(255, 201, 120, 0.92)',
   glassStroke: 'rgba(205, 224, 242, 0.82)',
   glassFill: 'rgba(158, 196, 228, 0.07)',
@@ -70,13 +52,9 @@ const DARK: ScenePalette = {
 };
 
 const LIGHT: ScenePalette = {
-  backdrop: ['#f8f6f1', '#eef0f3', '#e3e8ee'],
-  benchUnderlay: 'rgba(40, 62, 88, 0.12)',
   benchSurface: ['#fdfcf9', '#f3f4f6', '#e9edf1'],
-  benchEdge: 'rgba(40, 65, 95, 0.2)',
   gridMajor: 'rgba(30, 55, 85, 0.09)',
   gridMinor: 'rgba(30, 55, 85, 0.045)',
-  benchCorner: 'rgba(180, 112, 18, 0.65)',
   shadowCore: 'rgba(32, 52, 78, 0.2)',
   shadowCoreDragging: 'rgba(32, 52, 78, 0.28)',
   shadowMid: 'rgba(32, 52, 78, 0.08)',
@@ -88,11 +66,6 @@ const LIGHT: ScenePalette = {
   pourFrame: 'rgba(176, 104, 10, 0.98)',
   pourFill: 'rgba(201, 124, 18, 0.12)',
   pourGlow: 'rgba(201, 124, 18, 0.38)',
-  labelNormal: 'rgba(44, 64, 88, 0.85)',
-  labelHover: '#14202d',
-  labelSelected: '#a05c08',
-  labelTarget: '#8f5006',
-  labelShadow: 'rgba(255, 255, 255, 0.85)',
   arrow: '#b46a12',
   glassStroke: 'rgba(52, 82, 112, 0.78)',
   glassFill: 'rgba(120, 160, 200, 0.12)',
