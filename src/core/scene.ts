@@ -1,0 +1,199 @@
+/** 场景数据模型：实验台上所有物品的集合与选中状态，不依赖 DOM。 */
+
+import { EventBus } from './events';
+import type { Vec2 } from './math';
+
+export type Phase = 'solid' | 'liquid' | 'gas';
+
+export interface ContentEntry {
+  substanceId: string;
+  moles: number;
+  phase: Phase;
+}
+
+export interface ContainerState {
+  /** 最大容量（mL）。 */
+  capacityMl: number;
+  /** 容器内容积（m³ 的千分之一，即 mL），用于气体压强计算。 */
+  volumeMl: number;
+  contents: ContentEntry[];
+  tempK: number;
+  sealed: boolean;
+}
+
+export type ItemState = { kind: 'plain' } | { kind: 'container'; container: ContainerState };
+
+export interface Item {
+  id: string;
+  defId: string;
+  /** 世界坐标（cm），(0, 0) 为实验台中心。 */
+  x: number;
+  y: number;
+  /** 旋转弧度。 */
+  rotation: number;
+  /** 绘制层级，越大越靠上。 */
+  z: number;
+  state: ItemState;
+}
+
+export interface ItemInit {
+  id?: string;
+  defId: string;
+  x: number;
+  y: number;
+  rotation?: number;
+  z?: number;
+  state?: ItemState;
+}
+
+export type SceneEvents = {
+  'item:add': { item: Item };
+  'item:remove': { item: Item };
+  'item:move': { item: Item; from: Vec2; to: Vec2 };
+  'item:change': { item: Item; reason: string };
+  'selection:change': { selectedIds: string[] };
+  'scene:clear': undefined;
+};
+
+export const DEFAULT_CONTAINER_TEMP_K = 298.15;
+
+export function createContainerState(init: Partial<ContainerState> = {}): ContainerState {
+  return {
+    capacityMl: init.capacityMl ?? 250,
+    volumeMl: init.volumeMl ?? init.capacityMl ?? 250,
+    contents: init.contents ? init.contents.map((entry) => ({ ...entry })) : [],
+    tempK: init.tempK ?? DEFAULT_CONTAINER_TEMP_K,
+    sealed: init.sealed ?? false,
+  };
+}
+
+export class Scene {
+  readonly events = new EventBus<SceneEvents>();
+
+  private readonly items = new Map<string, Item>();
+  private readonly selected = new Set<string>();
+  private idCounter = 0;
+
+  /** 生成场景内唯一的物品 id。 */
+  nextId(prefix = 'item'): string {
+    let id: string;
+    do {
+      this.idCounter += 1;
+      id = `${prefix}-${this.idCounter}`;
+    } while (this.items.has(id));
+    return id;
+  }
+
+  addItem(init: ItemInit): Item {
+    const id = init.id ?? this.nextId();
+    if (this.items.has(id)) throw new Error(`物品 id 重复：${id}`);
+    const item: Item = {
+      id,
+      defId: init.defId,
+      x: init.x,
+      y: init.y,
+      rotation: init.rotation ?? 0,
+      z: init.z ?? 0,
+      state: init.state ? cloneState(init.state) : { kind: 'plain' },
+    };
+    this.items.set(id, item);
+    this.events.emit('item:add', { item });
+    return item;
+  }
+
+  removeItem(id: string): boolean {
+    const item = this.items.get(id);
+    if (!item) return false;
+    this.items.delete(id);
+    if (this.selected.delete(id)) {
+      this.events.emit('selection:change', { selectedIds: this.getSelectedIds() });
+    }
+    this.events.emit('item:remove', { item });
+    return true;
+  }
+
+  getItem(id: string): Item | undefined {
+    return this.items.get(id);
+  }
+
+  hasItem(id: string): boolean {
+    return this.items.has(id);
+  }
+
+  /** 按绘制层级升序返回全部物品。 */
+  listItems(): Item[] {
+    return [...this.items.values()].sort((a, b) => a.z - b.z);
+  }
+
+  get size(): number {
+    return this.items.size;
+  }
+
+  /** 移动物品到世界坐标，位置未变化时返回 false 且不发事件。 */
+  moveItem(id: string, x: number, y: number): boolean {
+    const item = this.items.get(id);
+    if (!item) return false;
+    if (!Number.isFinite(x) || !Number.isFinite(y)) return false;
+    if (item.x === x && item.y === y) return false;
+    const from: Vec2 = { x: item.x, y: item.y };
+    item.x = x;
+    item.y = y;
+    this.events.emit('item:move', { item, from, to: { x, y } });
+    return true;
+  }
+
+  /** 物品内部状态被直接修改后调用，通知订阅者刷新。 */
+  notifyItemChanged(id: string, reason = 'state'): void {
+    const item = this.items.get(id);
+    if (!item) return;
+    this.events.emit('item:change', { item, reason });
+  }
+
+  setSelection(ids: readonly string[]): void {
+    const next = new Set(ids.filter((id) => this.items.has(id)));
+    if (sameSet(this.selected, next)) return;
+    this.selected.clear();
+    for (const id of next) this.selected.add(id);
+    this.events.emit('selection:change', { selectedIds: this.getSelectedIds() });
+  }
+
+  getSelectedIds(): string[] {
+    return [...this.selected];
+  }
+
+  getSelectedItems(): Item[] {
+    return [...this.selected]
+      .map((id) => this.items.get(id))
+      .filter((item): item is Item => item !== undefined);
+  }
+
+  isSelected(id: string): boolean {
+    return this.selected.has(id);
+  }
+
+  clear(): void {
+    this.items.clear();
+    this.selected.clear();
+    this.events.emit('selection:change', { selectedIds: [] });
+    this.events.emit('scene:clear', undefined);
+  }
+}
+
+function cloneState(state: ItemState): ItemState {
+  if (state.kind === 'container') {
+    return {
+      kind: 'container',
+      container: {
+        ...state.container,
+        contents: state.container.contents.map((entry) => ({ ...entry })),
+      },
+    };
+  }
+  return { kind: 'plain' };
+}
+
+function sameSet(a: ReadonlySet<string>, b: ReadonlySet<string>): boolean {
+  if (a.size !== b.size) return false;
+  for (const value of a) if (!b.has(value)) return false;
+  return true;
+}

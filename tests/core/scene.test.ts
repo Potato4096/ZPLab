@@ -1,0 +1,98 @@
+import { Scene, createContainerState, type ItemState } from '../../src/core/scene';
+
+const containerState: ItemState = {
+  kind: 'container',
+  container: createContainerState({
+    capacityMl: 500,
+    contents: [{ substanceId: 'water', moles: 1, phase: 'liquid' }],
+  }),
+};
+
+describe('Scene', () => {
+  it('添加物品并生成唯一 id', () => {
+    const scene = new Scene();
+    const a = scene.addItem({ defId: 'beaker', x: 1, y: 2 });
+    const b = scene.addItem({ defId: 'beaker', x: 3, y: 4 });
+    expect(a.id).not.toBe(b.id);
+    expect(scene.size).toBe(2);
+    expect(scene.getItem(a.id)).toBe(a);
+    expect(() => scene.addItem({ id: a.id, defId: 'beaker', x: 0, y: 0 })).toThrow();
+  });
+
+  it('复制容器状态，避免外部修改绕过通知', () => {
+    const scene = new Scene();
+    const item = scene.addItem({ defId: 'beaker', x: 0, y: 0, state: containerState });
+    containerState.kind === 'container' && containerState.container.contents.push({ substanceId: 'x', moles: 1, phase: 'solid' });
+    expect(item.state.kind).toBe('container');
+    if (item.state.kind === 'container') {
+      expect(item.state.container.contents).toHaveLength(1);
+    }
+  });
+
+  it('移动物品会发出事件，位置未变或参数非法时不发', () => {
+    const scene = new Scene();
+    const item = scene.addItem({ defId: 'beaker', x: 0, y: 0 });
+    const moves = vi.fn();
+    scene.events.on('item:move', moves);
+
+    expect(scene.moveItem(item.id, 5, 6)).toBe(true);
+    expect(moves).toHaveBeenCalledTimes(1);
+    expect(moves.mock.calls[0]?.[0]).toMatchObject({ from: { x: 0, y: 0 }, to: { x: 5, y: 6 } });
+
+    expect(scene.moveItem(item.id, 5, 6)).toBe(false);
+    expect(scene.moveItem(item.id, Number.NaN, 1)).toBe(false);
+    expect(moves).toHaveBeenCalledTimes(1);
+  });
+
+  it('按层级排序返回物品', () => {
+    const scene = new Scene();
+    scene.addItem({ defId: 'a', x: 0, y: 0, z: 5 });
+    scene.addItem({ defId: 'b', x: 0, y: 0, z: 1 });
+    scene.addItem({ defId: 'c', x: 0, y: 0, z: 3 });
+    expect(scene.listItems().map((item) => item.defId)).toEqual(['b', 'c', 'a']);
+  });
+
+  it('选择只接受存在的物品并去重', () => {
+    const scene = new Scene();
+    const a = scene.addItem({ defId: 'a', x: 0, y: 0 });
+    const b = scene.addItem({ defId: 'b', x: 0, y: 0 });
+    const changes = vi.fn();
+    scene.events.on('selection:change', changes);
+
+    scene.setSelection([a.id, 'missing', a.id]);
+    expect(scene.getSelectedIds()).toEqual([a.id]);
+    expect(changes).toHaveBeenCalledTimes(1);
+
+    // 相同集合不重复触发
+    scene.setSelection([a.id]);
+    expect(changes).toHaveBeenCalledTimes(1);
+
+    scene.setSelection([a.id, b.id]);
+    scene.removeItem(a.id);
+    expect(scene.getSelectedIds()).toEqual([b.id]);
+    expect(changes).toHaveBeenCalledTimes(3);
+  });
+
+  it('clear 清空物品并重置选择', () => {
+    const scene = new Scene();
+    const item = scene.addItem({ defId: 'a', x: 0, y: 0 });
+    scene.setSelection([item.id]);
+    const cleared = vi.fn();
+    scene.events.on('scene:clear', cleared);
+    scene.clear();
+    expect(scene.size).toBe(0);
+    expect(scene.getSelectedIds()).toEqual([]);
+    expect(cleared).toHaveBeenCalledTimes(1);
+  });
+
+  it('notifyItemChanged 转发状态更新通知', () => {
+    const scene = new Scene();
+    const item = scene.addItem({ defId: 'a', x: 0, y: 0 });
+    const changed = vi.fn();
+    scene.events.on('item:change', changed);
+    scene.notifyItemChanged(item.id, 'pour');
+    expect(changed).toHaveBeenCalledWith({ item, reason: 'pour' });
+    scene.notifyItemChanged('missing');
+    expect(changed).toHaveBeenCalledTimes(1);
+  });
+});
