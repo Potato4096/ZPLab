@@ -11,6 +11,8 @@
 
 项目处于起步阶段，脚手架与文档已就绪，核心引擎与实验台正在按 [路线图](docs/ROADMAP.md) 推进。功能完成情况以路线图和 [CHANGELOG](docs/CHANGELOG.md) 为准。
 
+在线体验：<https://potato4096.github.io/ZPLab/>（每次推送到 `main` 后由 GitHub Actions 自动检查、测试、构建并部署）。
+
 ## 快速开始
 
 需要 Node.js 20 或更高版本。
