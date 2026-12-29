@@ -26,6 +26,7 @@
 
 ### 变更
 
+- 提交规范：任务拆分为多个可独立验收的小任务时，每个小任务单独提交，并同步更新 CHANGELOG 与任务文档。
 - Vitest 配置独立为 `vitest.config.ts` 并启用全局 API；开发依赖锁定为 Vite 8、Vitest 4、TypeScript 7 兼容组合。
 
 ### 说明
