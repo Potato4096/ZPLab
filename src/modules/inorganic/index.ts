@@ -20,7 +20,7 @@ function createInitialScene(scene: Scene): void {
   scene.addItem({
     defId: 'beaker',
     x: -26,
-    y: -7,
+    y: -8,
     state: { kind: 'container', container: waterContainer(500, 300) },
   });
   scene.addItem({
@@ -35,8 +35,32 @@ function createInitialScene(scene: Scene): void {
     y: -9,
     state: { kind: 'container', container: waterContainer(30, 10) },
   });
-  scene.addItem({ defId: 'alcohol-lamp', x: 18, y: 7 });
-  scene.addItem({ defId: 'glass-rod', x: 31, y: -6, rotation: -0.6 });
+  scene.addItem({
+    defId: 'graduated-cylinder',
+    x: 15,
+    y: -9,
+    state: { kind: 'container', container: waterContainer(100, 60) },
+  });
+  scene.addItem({
+    defId: 'round-flask',
+    x: 31,
+    y: -10,
+    state: { kind: 'container', container: waterContainer(250, 140) },
+  });
+  scene.addItem({
+    defId: 'wide-mouth-bottle',
+    x: -13,
+    y: 12,
+    state: { kind: 'container', container: waterContainer(250, 0) },
+  });
+  scene.addItem({
+    defId: 'evaporating-dish',
+    x: 1,
+    y: 14,
+    state: { kind: 'container', container: waterContainer(60, 0) },
+  });
+  scene.addItem({ defId: 'alcohol-lamp', x: 20, y: 10 });
+  scene.addItem({ defId: 'glass-rod', x: 34, y: 8, rotation: -0.6 });
 }
 
 export function create(host: HTMLElement, context: LabModuleContext): LabModuleHandle {

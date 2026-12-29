@@ -2,8 +2,9 @@
 
 import { createContainerState, type ContainerState, type ItemState } from '../core/scene';
 import { fillFraction, liquidEntries } from '../chem/container';
-import type { ItemDef } from '../data/items';
+import type { ItemDef, ItemShape } from '../data/items';
 import { getSubstanceVisual } from '../data/substances';
+import { fillToLevel } from './liquid-level';
 import { DEFAULT_SHAPE_PALETTE, type ShapePalette } from './palette';
 
 interface Rgb {
@@ -85,28 +86,40 @@ function paintLiquid(
   innerBottom: number,
   fill: number,
   color: Rgb,
+  shape: ItemShape,
 ): void {
   const clamped = Math.min(1, Math.max(0, fill));
-  if (clamped <= 0) return;
-  const levelY = innerBottom - clamped * (innerBottom - innerTop);
+  if (clamped <= 0 || innerBottom <= innerTop) return;
+  const level = fillToLevel(shape, clamped);
+  if (level <= 0) return;
+  const levelY = innerBottom - level * (innerBottom - innerTop);
+
   ctx.save();
   ctx.clip(clip);
 
+  // 液体主体
   const gradient = ctx.createLinearGradient(0, levelY, 0, innerBottom);
-  gradient.addColorStop(0, rgba(shade(color, 1.15), 0.82));
-  gradient.addColorStop(1, rgba(shade(color, 0.78), 0.92));
+  gradient.addColorStop(0, rgba(shade(color, 1.12), 0.8));
+  gradient.addColorStop(0.55, rgba(color, 0.86));
+  gradient.addColorStop(1, rgba(shade(color, 0.76), 0.94));
   ctx.fillStyle = gradient;
-  ctx.fillRect(xL - 0.2, levelY, xR - xL + 0.4, innerBottom - levelY + 0.2);
+  ctx.fillRect(xL - 0.6, levelY, xR - xL + 1.2, innerBottom - levelY + 0.6);
 
-  // 液面高光
-  ctx.fillStyle = 'rgba(255, 255, 255, 0.34)';
-  ctx.fillRect(xL - 0.2, levelY - 0.045, xR - xL + 0.4, 0.09);
-  // 竖向光泽
+  // 液面与高光
   const width = xR - xL;
+  ctx.beginPath();
+  ctx.ellipse((xL + xR) / 2, levelY, width / 2, Math.min(0.22, width * 0.06), 0, 0, Math.PI * 2);
+  ctx.fillStyle = 'rgba(255, 255, 255, 0.16)';
+  ctx.fill();
+  ctx.fillStyle = 'rgba(255, 255, 255, 0.4)';
+  ctx.fillRect(xL - 0.2, levelY - 0.04, width + 0.4, 0.08);
+
   const height = Math.max(0, innerBottom - levelY - 0.35);
   if (height > 0.4) {
-    ctx.fillStyle = 'rgba(255, 255, 255, 0.10)';
-    ctx.fillRect(xL + width * 0.16, levelY + 0.2, Math.max(0.18, width * 0.08), height);
+    ctx.fillStyle = 'rgba(255, 255, 255, 0.1)';
+    ctx.fillRect(xL + width * 0.16, levelY + 0.24, Math.max(0.18, width * 0.08), height);
+    ctx.fillStyle = 'rgba(0, 0, 0, 0.06)';
+    ctx.fillRect(xR - width * 0.24, levelY + 0.24, Math.max(0.18, width * 0.1), height);
   }
   ctx.restore();
 }
@@ -148,7 +161,6 @@ function drawBeaker(
   const yBottom = h / 2 - 0.12;
   const r = Math.min(0.9, w * 0.12);
 
-  // 杯身外轮廓（带左侧倾倒口）
   const body = new Path2D();
   body.moveTo(xL + 0.55, yTop);
   body.lineTo(xL, yTop + 0.12);
@@ -165,7 +177,7 @@ function drawBeaker(
   const inner = roundedBottomPath(xL + 0.26, xR - 0.26, yTop + 0.12, yBottom - 0.3, r - 0.2);
   const liquid = container ? getLiquidDisplay(container) : null;
   if (liquid) {
-    paintLiquid(ctx, inner, xL + 0.26, xR - 0.26, yTop + 0.3, yBottom - 0.3, liquid.fill, liquid.color);
+    paintLiquid(ctx, inner, xL + 0.26, xR - 0.26, yTop + 0.3, yBottom - 0.3, liquid.fill, liquid.color, 'beaker');
   }
 
   ctx.save();
@@ -214,20 +226,18 @@ function drawFlask(
   const xR = w / 2 - 0.08;
   const yTop = -h / 2 + 0.28;
   const yBottom = h / 2 - 0.12;
-  const neckHalf = w * 0.15;
-  const neckBottom = yTop + h * 0.34;
-  const shoulderY = yTop + h * 0.46;
+  const neckHalf = w * 0.16;
+  const neckBottom = yTop + h * 0.26;
   const r = 1.05;
 
+  // 锥形瓶身：瓶颈下方线性外扩至瓶底
   const body = new Path2D();
   body.moveTo(-neckHalf, yTop);
   body.lineTo(-neckHalf, neckBottom);
-  body.lineTo(xL, shoulderY);
   body.lineTo(xL, yBottom - r);
-  body.quadraticCurveTo(xL, yBottom, xL + r, yBottom);
+  body.quadraticCurveTo(xL + 0.04, yBottom, xL + r, yBottom);
   body.lineTo(xR - r, yBottom);
-  body.quadraticCurveTo(xR, yBottom, xR, yBottom - r);
-  body.lineTo(xR, shoulderY);
+  body.quadraticCurveTo(xR - 0.04, yBottom, xR, yBottom - r);
   body.lineTo(neckHalf, neckBottom);
   body.lineTo(neckHalf, yTop);
   body.closePath();
@@ -235,23 +245,28 @@ function drawFlask(
   ctx.fillStyle = palette.glassFill;
   ctx.fill(body);
 
+  // 内腔
   const inset = 0.26;
+  const iNeck = neckHalf - inset * 0.72;
+  const ixL = xL + inset + 0.04;
+  const ixR = xR - inset - 0.04;
+  const iBottom = yBottom - inset;
+  const ir = Math.max(0.4, r - inset * 0.7);
   const inner = new Path2D();
-  inner.moveTo(-neckHalf + inset, yTop + 0.2);
-  inner.lineTo(-neckHalf + inset, neckBottom);
-  inner.lineTo(xL + inset + 0.05, shoulderY);
-  inner.lineTo(xL + inset, yBottom - r + 0.05);
-  inner.quadraticCurveTo(xL + inset, yBottom - inset, xL + inset + (r - 0.15), yBottom - inset);
-  inner.lineTo(xR - inset - (r - 0.15), yBottom - inset);
-  inner.quadraticCurveTo(xR - inset, yBottom - inset, xR - inset, yBottom - r + 0.05);
-  inner.lineTo(xR - inset - 0.05, shoulderY);
-  inner.lineTo(neckHalf - inset, neckBottom);
-  inner.lineTo(neckHalf - inset, yTop + 0.2);
+  inner.moveTo(-iNeck, yTop + 0.22);
+  inner.lineTo(-iNeck, neckBottom - 0.08);
+  inner.lineTo(ixL, iBottom - ir);
+  inner.quadraticCurveTo(ixL + 0.02, iBottom, ixL + ir, iBottom);
+  inner.lineTo(ixR - ir, iBottom);
+  inner.quadraticCurveTo(ixR - 0.02, iBottom, ixR, iBottom - ir);
+  inner.lineTo(iNeck, neckBottom - 0.08);
+  inner.lineTo(iNeck, yTop + 0.22);
   inner.closePath();
 
+  const innerTop = neckBottom + 0.18;
   const liquid = container ? getLiquidDisplay(container) : null;
   if (liquid) {
-    paintLiquid(ctx, inner, xL + inset, xR - inset, shoulderY - 0.35, yBottom - inset, liquid.fill, liquid.color);
+    paintLiquid(ctx, inner, ixL, ixR, innerTop, iBottom, liquid.fill, liquid.color, 'flask');
   }
 
   ctx.save();
@@ -273,21 +288,182 @@ function drawFlask(
   ctx.strokeStyle = palette.glassHighlight;
   ctx.lineWidth = 0.09;
   ctx.beginPath();
-  ctx.moveTo(xL + 0.6, shoulderY + 0.7);
-  ctx.lineTo(xL + 0.6, yBottom - r - 0.2);
+  ctx.moveTo(xL + 0.75, yBottom - r - 1.15);
+  ctx.lineTo(xL + 1.0, yBottom - r + 0.65);
   ctx.stroke();
 
-  // 刻度
+  // 刻度沿锥壁由下向上变短
   ctx.strokeStyle = palette.tickStroke;
   ctx.lineWidth = 0.055;
   ctx.lineCap = 'round';
-  for (const fraction of [0.25, 0.5, 0.75]) {
-    const y = yBottom - inset - fraction * (yBottom - inset - (shoulderY - 0.35));
+  for (const fraction of [0.25, 0.5, 0.75, 1]) {
+    const level = fillToLevel('flask', fraction);
+    const y = iBottom - level * (iBottom - innerTop);
+    const t = Math.min(1, Math.max(0, (y - (neckBottom - 0.08)) / (iBottom - ir - (neckBottom - 0.08))));
+    const edgeX = iNeck + (ixR - iNeck) * t;
     ctx.beginPath();
-    ctx.moveTo(xR - inset - 0.75, y);
-    ctx.lineTo(xR - inset - 0.14, y);
+    ctx.moveTo(edgeX - 0.85, y);
+    ctx.lineTo(edgeX - 0.12, y);
     ctx.stroke();
   }
+  ctx.restore();
+}
+
+function drawGraduatedCylinder(
+  ctx: CanvasRenderingContext2D,
+  def: ItemDef,
+  container: ContainerState | null,
+  palette: ShapePalette,
+): void {
+  const w = def.widthCm;
+  const h = def.heightCm;
+  const tubeHalf = 1.12;
+  const baseHalf = w / 2 - 0.08;
+  const yTop = -h / 2 + 0.42;
+  const yBottom = h / 2 - 0.12;
+  const baseTop = yBottom - 0.85;
+
+  const body = new Path2D();
+  body.moveTo(-tubeHalf - 0.32, yTop);
+  body.lineTo(-tubeHalf, yTop + 0.1);
+  body.lineTo(-tubeHalf, baseTop);
+  body.lineTo(-baseHalf, yBottom - 0.25);
+  body.quadraticCurveTo(-baseHalf, yBottom, -baseHalf + 0.28, yBottom);
+  body.lineTo(baseHalf - 0.28, yBottom);
+  body.quadraticCurveTo(baseHalf, yBottom, baseHalf, yBottom - 0.25);
+  body.lineTo(tubeHalf, baseTop);
+  body.lineTo(tubeHalf, yTop + 0.1);
+  body.lineTo(tubeHalf + 0.32, yTop);
+  body.closePath();
+
+  ctx.fillStyle = palette.glassFill;
+  ctx.fill(body);
+
+  const innerTop = yTop + 0.28;
+  const innerBottom = baseTop - 0.12;
+  const ixL = -tubeHalf + 0.22;
+  const ixR = tubeHalf - 0.22;
+  const inner = roundedBottomPath(ixL, ixR, yTop + 0.16, innerBottom, 0.3);
+  const liquid = container ? getLiquidDisplay(container) : null;
+  if (liquid) {
+    paintLiquid(ctx, inner, ixL, ixR, innerTop, innerBottom, liquid.fill, liquid.color, 'graduated-cylinder');
+  }
+
+  ctx.save();
+  ctx.strokeStyle = palette.glassStroke;
+  ctx.lineWidth = 0.16;
+  ctx.lineJoin = 'round';
+  ctx.lineCap = 'round';
+  ctx.stroke(body);
+
+  // 筒口与底座
+  ctx.strokeStyle = palette.glassRim;
+  ctx.lineWidth = 0.14;
+  ctx.beginPath();
+  ctx.moveTo(-tubeHalf - 0.32, yTop);
+  ctx.lineTo(tubeHalf + 0.32, yTop);
+  ctx.stroke();
+
+  // 高光
+  ctx.strokeStyle = palette.glassHighlight;
+  ctx.lineWidth = 0.085;
+  ctx.beginPath();
+  ctx.moveTo(-tubeHalf + 0.42, yTop + 1.3);
+  ctx.lineTo(-tubeHalf + 0.42, baseTop - 0.6);
+  ctx.stroke();
+
+  // 刻度：每 10% 一小格，每 25% 加长
+  ctx.strokeStyle = palette.tickStroke;
+  ctx.lineWidth = 0.05;
+  ctx.lineCap = 'round';
+  for (let i = 1; i <= 10; i += 1) {
+    const fraction = i / 10;
+    const y = innerBottom - fraction * (innerBottom - innerTop);
+    const long = i % 5 === 0 || i === 1 || i === 3 || i === 7 || i === 9;
+    const length = long ? 0.72 : 0.42;
+    ctx.beginPath();
+    ctx.moveTo(tubeHalf - 0.14 - length, y);
+    ctx.lineTo(tubeHalf - 0.14, y);
+    ctx.stroke();
+  }
+  ctx.restore();
+}
+
+function drawRoundFlask(
+  ctx: CanvasRenderingContext2D,
+  def: ItemDef,
+  container: ContainerState | null,
+  palette: ShapePalette,
+): void {
+  const w = def.widthCm;
+  const h = def.heightCm;
+  const neckHalf = 1.18;
+  const yTop = -h / 2 + 0.34;
+  const yBottom = h / 2 - 0.16;
+  const radius = w / 2 - 0.34;
+  const centerY = yBottom - radius;
+  const phi = Math.asin(Math.min(1, neckHalf / radius));
+  const joinY = centerY - Math.sqrt(radius * radius - neckHalf * neckHalf);
+  const neckBottom = joinY + 0.55;
+
+  const body = new Path2D();
+  body.moveTo(-neckHalf, yTop);
+  body.lineTo(-neckHalf, neckBottom);
+  body.lineTo(-Math.sqrt(Math.max(0, radius * radius - (neckBottom - centerY) ** 2)), neckBottom);
+  body.arc(0, centerY, radius, -Math.PI + phi, -2 * Math.PI - phi, true);
+  body.lineTo(Math.sqrt(Math.max(0, radius * radius - (neckBottom - centerY) ** 2)), neckBottom);
+  body.lineTo(neckHalf, neckBottom);
+  body.lineTo(neckHalf, yTop);
+  body.closePath();
+
+  ctx.fillStyle = palette.glassFill;
+  ctx.fill(body);
+
+  // 球形内腔
+  const inset = 0.28;
+  const innerR = radius - inset;
+  const clip = new Path2D();
+  clip.arc(0, centerY, innerR, 0, Math.PI * 2);
+  const liquid = container ? getLiquidDisplay(container) : null;
+  if (liquid) {
+    paintLiquid(
+      ctx,
+      clip,
+      -innerR,
+      innerR,
+      centerY - innerR,
+      centerY + innerR,
+      liquid.fill,
+      liquid.color,
+      'round-flask',
+    );
+  }
+
+  ctx.save();
+  ctx.strokeStyle = palette.glassStroke;
+  ctx.lineWidth = 0.17;
+  ctx.lineJoin = 'round';
+  ctx.stroke(body);
+
+  // 瓶口卷边
+  ctx.strokeStyle = palette.glassRim;
+  ctx.lineWidth = 0.22;
+  ctx.lineCap = 'round';
+  ctx.beginPath();
+  ctx.moveTo(-neckHalf - 0.22, yTop + 0.02);
+  ctx.lineTo(neckHalf + 0.22, yTop + 0.02);
+  ctx.stroke();
+
+  // 瓶颈与球身高光
+  ctx.strokeStyle = palette.glassHighlight;
+  ctx.lineWidth = 0.095;
+  ctx.beginPath();
+  ctx.moveTo(-neckHalf + 0.42, yTop + 0.9);
+  ctx.lineTo(-neckHalf + 0.42, neckBottom - 0.1);
+  ctx.stroke();
+  ctx.beginPath();
+  ctx.arc(0, centerY, radius - 0.62, 2.42, 3.02);
+  ctx.stroke();
   ctx.restore();
 }
 
@@ -329,7 +505,7 @@ function drawTestTube(
 
   const liquid = container ? getLiquidDisplay(container) : null;
   if (liquid) {
-    paintLiquid(ctx, inner, ixL, ixR, yTop + 0.4, iBottom, liquid.fill, liquid.color);
+    paintLiquid(ctx, inner, ixL, ixR, yTop + 0.4, iBottom, liquid.fill, liquid.color, 'test-tube');
   }
 
   ctx.save();
@@ -365,6 +541,213 @@ function drawTestTube(
     ctx.lineTo(ixR - 0.05, y);
     ctx.stroke();
   }
+  ctx.restore();
+}
+
+function drawGasJar(
+  ctx: CanvasRenderingContext2D,
+  def: ItemDef,
+  container: ContainerState | null,
+  palette: ShapePalette,
+): void {
+  const w = def.widthCm;
+  const h = def.heightCm;
+  const xL = -w / 2 + 0.16;
+  const xR = w / 2 - 0.16;
+  const yTop = -h / 2 + 0.42;
+  const yBottom = h / 2 - 0.12;
+  const r = 0.85;
+
+  const body = roundedBottomPath(xL, xR, yTop, yBottom, r);
+  ctx.fillStyle = palette.glassFill;
+  ctx.fill(body);
+
+  const inner = roundedBottomPath(xL + 0.28, xR - 0.28, yTop + 0.14, yBottom - 0.3, r - 0.18);
+  const liquid = container ? getLiquidDisplay(container) : null;
+  if (liquid) {
+    paintLiquid(ctx, inner, xL + 0.28, xR - 0.28, yTop + 0.34, yBottom - 0.3, liquid.fill, liquid.color, 'gas-jar');
+  }
+
+  ctx.save();
+  ctx.strokeStyle = palette.glassStroke;
+  ctx.lineWidth = 0.21;
+  ctx.lineJoin = 'round';
+  ctx.stroke(body);
+
+  // 加厚瓶口
+  ctx.strokeStyle = palette.glassRim;
+  ctx.lineWidth = 0.34;
+  ctx.lineCap = 'round';
+  ctx.beginPath();
+  ctx.moveTo(xL - 0.14, yTop + 0.02);
+  ctx.lineTo(xR + 0.14, yTop + 0.02);
+  ctx.stroke();
+
+  // 高光与瓶壁反光
+  ctx.strokeStyle = palette.glassHighlight;
+  ctx.lineWidth = 0.1;
+  ctx.beginPath();
+  ctx.moveTo(xL + 0.55, yTop + 1.2);
+  ctx.lineTo(xL + 0.55, yBottom - 2.4);
+  ctx.stroke();
+  ctx.strokeStyle = palette.tickStroke;
+  ctx.lineWidth = 0.07;
+  ctx.beginPath();
+  ctx.moveTo(xR - 0.6, yTop + 1.6);
+  ctx.lineTo(xR - 0.6, yBottom - 1.8);
+  ctx.stroke();
+  ctx.restore();
+}
+
+function drawWideMouthBottle(
+  ctx: CanvasRenderingContext2D,
+  def: ItemDef,
+  container: ContainerState | null,
+  palette: ShapePalette,
+): void {
+  const w = def.widthCm;
+  const h = def.heightCm;
+  const xL = -w / 2 + 0.08;
+  const xR = w / 2 - 0.08;
+  const yTop = -h / 2 + 0.3;
+  const yBottom = h / 2 - 0.12;
+  const mouthHalf = w * 0.28;
+  const neckBottom = yTop + h * 0.18;
+  const shoulderY = yTop + h * 0.34;
+  const r = 0.9;
+
+  const body = new Path2D();
+  body.moveTo(-mouthHalf, yTop);
+  body.lineTo(-mouthHalf, neckBottom);
+  body.quadraticCurveTo(-mouthHalf, shoulderY - 0.35, xL, shoulderY);
+  body.lineTo(xL, yBottom - r);
+  body.quadraticCurveTo(xL, yBottom, xL + r, yBottom);
+  body.lineTo(xR - r, yBottom);
+  body.quadraticCurveTo(xR, yBottom, xR, yBottom - r);
+  body.lineTo(xR, shoulderY);
+  body.quadraticCurveTo(mouthHalf, shoulderY - 0.35, mouthHalf, neckBottom);
+  body.lineTo(mouthHalf, yTop);
+  body.closePath();
+
+  ctx.fillStyle = palette.glassFill;
+  ctx.fill(body);
+
+  const inset = 0.26;
+  const iMouth = mouthHalf - inset;
+  const ixL = xL + inset;
+  const ixR = xR - inset;
+  const iBottom = yBottom - inset * 1.1;
+  const inner = new Path2D();
+  inner.moveTo(-iMouth, yTop + 0.2);
+  inner.lineTo(-iMouth, neckBottom);
+  inner.quadraticCurveTo(-iMouth, shoulderY - 0.2, ixL, shoulderY + 0.05);
+  inner.lineTo(ixL, iBottom - r);
+  inner.quadraticCurveTo(ixL, iBottom, ixL + r, iBottom);
+  inner.lineTo(ixR - r, iBottom);
+  inner.quadraticCurveTo(ixR, iBottom, ixR, iBottom - r);
+  inner.lineTo(ixR, shoulderY + 0.05);
+  inner.quadraticCurveTo(iMouth, shoulderY - 0.2, iMouth, neckBottom);
+  inner.lineTo(iMouth, yTop + 0.2);
+  inner.closePath();
+
+  const innerTop = yTop + 0.38;
+  const liquid = container ? getLiquidDisplay(container) : null;
+  if (liquid) {
+    paintLiquid(ctx, inner, ixL, ixR, innerTop, iBottom, liquid.fill, liquid.color, 'wide-mouth-bottle');
+  }
+
+  ctx.save();
+  ctx.strokeStyle = palette.glassStroke;
+  ctx.lineWidth = 0.17;
+  ctx.lineJoin = 'round';
+  ctx.lineCap = 'round';
+  ctx.stroke(body);
+
+  // 加宽瓶口
+  ctx.strokeStyle = palette.glassRim;
+  ctx.lineWidth = 0.24;
+  ctx.beginPath();
+  ctx.moveTo(-mouthHalf - 0.24, yTop + 0.02);
+  ctx.lineTo(mouthHalf + 0.24, yTop + 0.02);
+  ctx.stroke();
+
+  // 高光
+  ctx.strokeStyle = palette.glassHighlight;
+  ctx.lineWidth = 0.095;
+  ctx.beginPath();
+  ctx.moveTo(xL + 0.62, shoulderY + 0.9);
+  ctx.lineTo(xL + 0.62, yBottom - 2.4);
+  ctx.stroke();
+
+  // 刻度
+  strokeTicks(ctx, ixR - 0.22, shoulderY + 0.4, iBottom - 0.1, [0.25, 0.5, 0.75], 0.95, palette.tickStroke);
+  ctx.restore();
+}
+
+function drawEvaporatingDish(
+  ctx: CanvasRenderingContext2D,
+  def: ItemDef,
+  container: ContainerState | null,
+  palette: ShapePalette,
+): void {
+  const w = def.widthCm;
+  const h = def.heightCm;
+  const xL = -w / 2 + 0.16;
+  const xR = w / 2 - 0.16;
+  const yTop = -h / 2 + 0.55;
+  const yBottom = h / 2 - 0.18;
+  const rimRy = 0.62;
+
+  const bowl = new Path2D();
+  bowl.moveTo(xL, yTop);
+  bowl.bezierCurveTo(xL + 0.35, yTop + (yBottom - yTop) * 0.55, -w * 0.25, yBottom, 0, yBottom);
+  bowl.bezierCurveTo(w * 0.25, yBottom, xR - 0.35, yTop + (yBottom - yTop) * 0.55, xR, yTop);
+  bowl.closePath();
+
+  const gradient = ctx.createLinearGradient(xL, yTop, xR, yBottom);
+  gradient.addColorStop(0, palette.porcelainLight);
+  gradient.addColorStop(0.6, palette.porcelainLight);
+  gradient.addColorStop(1, palette.porcelainDark);
+  ctx.fillStyle = gradient;
+  ctx.fill(bowl);
+
+  // 内腔
+  const inset = 0.34;
+  const ixL = xL + inset;
+  const ixR = xR - inset;
+  const iTop = yTop + 0.12;
+  const iBottom = yBottom - inset;
+  const inner = new Path2D();
+  inner.moveTo(ixL, iTop);
+  inner.bezierCurveTo(ixL + 0.3, iTop + (iBottom - iTop) * 0.55, -w * 0.22, iBottom, 0, iBottom);
+  inner.bezierCurveTo(w * 0.22, iBottom, ixR - 0.3, iTop + (iBottom - iTop) * 0.55, ixR, iTop);
+  inner.closePath();
+  ctx.fillStyle = palette.porcelainDark;
+  ctx.globalAlpha = 0.35;
+  ctx.fill(inner);
+  ctx.globalAlpha = 1;
+
+  const liquid = container ? getLiquidDisplay(container) : null;
+  if (liquid) {
+    paintLiquid(ctx, inner, ixL, ixR, iTop + 0.1, iBottom, liquid.fill, liquid.color, 'evaporating-dish');
+  }
+
+  ctx.save();
+  // 碗沿
+  ctx.strokeStyle = palette.porcelainStroke;
+  ctx.lineWidth = 0.16;
+  ctx.lineJoin = 'round';
+  ctx.stroke(bowl);
+  ctx.beginPath();
+  ctx.ellipse(0, yTop, (xR - xL) / 2, rimRy, 0, 0, Math.PI * 2);
+  ctx.strokeStyle = palette.porcelainStroke;
+  ctx.lineWidth = 0.14;
+  ctx.stroke();
+  ctx.beginPath();
+  ctx.ellipse(0, yTop, (xR - xL) / 2 - 0.3, rimRy - 0.16, 0, 0, Math.PI * 2);
+  ctx.strokeStyle = palette.porcelainDark;
+  ctx.lineWidth = 0.1;
+  ctx.stroke();
   ctx.restore();
 }
 
@@ -499,8 +882,23 @@ export function drawItemShape(
     case 'flask':
       drawFlask(ctx, def, container, palette);
       break;
+    case 'graduated-cylinder':
+      drawGraduatedCylinder(ctx, def, container, palette);
+      break;
+    case 'round-flask':
+      drawRoundFlask(ctx, def, container, palette);
+      break;
     case 'test-tube':
       drawTestTube(ctx, def, container, palette);
+      break;
+    case 'gas-jar':
+      drawGasJar(ctx, def, container, palette);
+      break;
+    case 'wide-mouth-bottle':
+      drawWideMouthBottle(ctx, def, container, palette);
+      break;
+    case 'evaporating-dish':
+      drawEvaporatingDish(ctx, def, container, palette);
       break;
     case 'alcohol-lamp':
       drawAlcoholLamp(ctx, def, palette);

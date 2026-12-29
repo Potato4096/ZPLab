@@ -1,7 +1,17 @@
 /** 物品定义目录。物品的外观尺寸以厘米为单位，与真实实验器皿大致一致。 */
 
-export type ItemShape = 'beaker' | 'flask' | 'test-tube' | 'alcohol-lamp' | 'glass-rod';
-export type ItemCategory = 'glassware' | 'heating' | 'tool';
+export type ItemShape =
+  | 'beaker'
+  | 'flask'
+  | 'graduated-cylinder'
+  | 'round-flask'
+  | 'test-tube'
+  | 'gas-jar'
+  | 'wide-mouth-bottle'
+  | 'evaporating-dish'
+  | 'alcohol-lamp'
+  | 'glass-rod';
+export type ItemCategory = 'glassware' | 'porcelain' | 'heating' | 'tool';
 
 export interface ItemDef {
   id: string;
@@ -52,6 +62,61 @@ export const ITEM_DEFS: Readonly<Record<string, ItemDef>> = {
     heightCm: 13,
     capacityMl: 30,
   },
+  'graduated-cylinder': {
+    id: 'graduated-cylinder',
+    name: '量筒',
+    category: 'glassware',
+    categoryLabel: '玻璃器皿',
+    description: '100 mL 量筒，细长筒身带精细刻度，用于量取一定体积的液体。',
+    shape: 'graduated-cylinder',
+    widthCm: 4.8,
+    heightCm: 15.2,
+    capacityMl: 100,
+  },
+  'round-flask': {
+    id: 'round-flask',
+    name: '圆底烧瓶',
+    category: 'glassware',
+    categoryLabel: '玻璃器皿',
+    description: '250 mL 圆底烧瓶，球形瓶身受热均匀，适合加热与煮沸液体。',
+    shape: 'round-flask',
+    widthCm: 10.4,
+    heightCm: 14.4,
+    capacityMl: 250,
+  },
+  'gas-jar': {
+    id: 'gas-jar',
+    name: '集气瓶',
+    category: 'glassware',
+    categoryLabel: '玻璃器皿',
+    description: '250 mL 集气瓶，瓶口宽大、瓶壁较厚，用于收集与储存气体。',
+    shape: 'gas-jar',
+    widthCm: 8.4,
+    heightCm: 11.6,
+    capacityMl: 250,
+  },
+  'wide-mouth-bottle': {
+    id: 'wide-mouth-bottle',
+    name: '广口瓶',
+    category: 'glassware',
+    categoryLabel: '玻璃器皿',
+    description: '250 mL 广口瓶，瓶颈短而瓶口宽，便于取放固体试剂。',
+    shape: 'wide-mouth-bottle',
+    widthCm: 8.2,
+    heightCm: 11.8,
+    capacityMl: 250,
+  },
+  'evaporating-dish': {
+    id: 'evaporating-dish',
+    name: '蒸发皿',
+    category: 'porcelain',
+    categoryLabel: '瓷质器皿',
+    description: '60 mL 瓷质蒸发皿，浅碗形，用于蒸发浓缩溶液或灼烧固体。',
+    shape: 'evaporating-dish',
+    widthCm: 10,
+    heightCm: 4.6,
+    capacityMl: 60,
+  },
   'alcohol-lamp': {
     id: 'alcohol-lamp',
     name: '酒精灯',
@@ -75,7 +140,18 @@ export const ITEM_DEFS: Readonly<Record<string, ItemDef>> = {
 };
 
 /** 实验道具栏的展示顺序。 */
-export const PALETTE_ORDER: readonly string[] = ['beaker', 'flask', 'test-tube', 'alcohol-lamp', 'glass-rod'];
+export const PALETTE_ORDER: readonly string[] = [
+  'beaker',
+  'flask',
+  'graduated-cylinder',
+  'round-flask',
+  'test-tube',
+  'gas-jar',
+  'wide-mouth-bottle',
+  'evaporating-dish',
+  'alcohol-lamp',
+  'glass-rod',
+];
 
 export function getItemDef(defId: string): ItemDef | undefined {
   return ITEM_DEFS[defId];
