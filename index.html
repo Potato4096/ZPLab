@@ -6,6 +6,23 @@
     <meta name="theme-color" content="#0e1116" />
     <meta name="description" content="ZPLab 扎啤实验室 —— 浏览器里的 2D 模拟实验平台" />
     <link rel="icon" type="image/svg+xml" href="./favicon.svg" />
+    <script>
+      // 首屏渲染前先套用主题，避免刷新时闪一下默认配色。
+      (function () {
+        var theme = null;
+        try {
+          var settings = JSON.parse(localStorage.getItem('zplab:settings') || 'null');
+          if (settings && settings.schemaVersion === 1 && (settings.theme === 'light' || settings.theme === 'dark')) {
+            theme = settings.theme;
+          }
+        } catch (error) {}
+        if (!theme) {
+          theme = window.matchMedia && window.matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark';
+        }
+        document.documentElement.dataset.theme = theme;
+        document.documentElement.style.colorScheme = theme;
+      })();
+    </script>
     <title>ZPLab 扎啤实验室</title>
   </head>
   <body>

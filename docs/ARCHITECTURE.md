@@ -103,6 +103,8 @@ interface ContainerState {
 | 核心内核（时间步、事件、撤销、场景） | 已完成（`src/core/`） |
 | 渲染与实验台交互（缩放、拖拽、命令、信息卡） | 已完成（`src/render/`、`src/interaction/`、`src/ui/lab.ts`） |
 | 容器倾倒与液体转移（提示、容量限制、撤销重做） | 已完成（`src/chem/pour.ts`、`src/interaction/pour-target.ts`） |
+| 左右侧栏布局（左侧属性、右侧道具） | 已完成（`src/ui/lab.ts`） |
+| 亮暗主题与 Canvas 调色板 | 已完成（`src/ui/theme.ts`、`src/render/palette.ts`） |
 | 化学引擎（物质库、自动配平、热力学与动力学） | 计划中 |
 | 化学引擎与教学面板 | 计划中 |
 | 力学、电学模块 | 计划中 |

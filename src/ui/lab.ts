@@ -8,9 +8,11 @@ import { describeLiquids, fillFraction, formatMl } from '../chem/container';
 import { getItemDef, ITEM_DEFS, type ItemDef } from '../data/items';
 import { LabController } from '../interaction/lab-controller';
 import { Camera, fitBenchView } from '../render/camera';
+import { getShapePalette } from '../render/palette';
 import { SceneRenderer } from '../render/renderer';
 import { drawDefPreview } from '../render/shapes';
 import { ICON } from './icons';
+import { getTheme, onThemeChange } from './theme';
 
 export interface LabConfig {
   title: string;
@@ -68,6 +70,8 @@ export function mountLab(host: HTMLElement, config: LabConfig): LabHandle {
           <button class="tool-btn" type="button" data-action="fit" title="适应屏幕 (0)" aria-label="适应屏幕">
             ${ICON.fit}<span class="tool-label">适应</span>
           </button>
+          <span class="tool-divider" aria-hidden="true"></span>
+          <button class="tool-btn tool-btn--icon" type="button" data-action="theme-toggle" title="切换亮暗主题" aria-label="切换亮暗主题">${ICON.sun}</button>
         </div>
       </header>
       <div class="lab-body">
@@ -119,15 +123,24 @@ export function mountLab(host: HTMLElement, config: LabConfig): LabHandle {
 
   const camera = new Camera();
   const renderer = new SceneRenderer(canvas, scene, camera, ITEM_DEFS);
+  renderer.setTheme(getTheme());
   const commandStack = new CommandStack(120);
   const controller = new LabController({ canvas, renderer, scene, camera, commandStack, defs: ITEM_DEFS });
 
-  // 物品栏预览图
-  for (const button of host.querySelectorAll<HTMLButtonElement>('.palette-item')) {
-    const def = getItemDef(button.dataset.def ?? '');
-    const preview = button.querySelector<HTMLCanvasElement>('canvas');
-    if (def && preview) drawDefPreview(preview, def, 36);
-  }
+  // 道具栏预览图（随主题重新绘制描边与填充）
+  const drawPalettePreviews = (): void => {
+    const shapePalette = getShapePalette(getTheme());
+    for (const button of host.querySelectorAll<HTMLButtonElement>('.palette-item')) {
+      const def = getItemDef(button.dataset.def ?? '');
+      const preview = button.querySelector<HTMLCanvasElement>('canvas');
+      if (def && preview) drawDefPreview(preview, def, 36, shapePalette);
+    }
+  };
+  drawPalettePreviews();
+  const offTheme = onThemeChange(() => {
+    renderer.setTheme(getTheme());
+    drawPalettePreviews();
+  });
 
   // 初次布局后让实验台适应视口
   renderer.render();
@@ -282,6 +295,7 @@ export function mountLab(host: HTMLElement, config: LabConfig): LabHandle {
     destroy(): void {
       if (destroyed) return;
       destroyed = true;
+      offTheme();
       loop.stop();
       controller.destroy();
       root.removeEventListener('click', onClick);

@@ -65,7 +65,10 @@ export function renderHome(host: HTMLElement, options: HomeOptions): void {
             <span class="brand__name">ZPLab</span>
             <span class="brand__cn">扎啤实验室</span>
           </div>
-          <span class="home-header__badge">开源 · MIT</span>
+          <div class="home-header__right">
+            <button class="theme-toggle" type="button" data-action="theme-toggle" aria-label="切换亮暗主题">${ICON.sun}</button>
+            <span class="home-header__badge">开源 · MIT</span>
+          </div>
         </header>
 
         <section class="hero">

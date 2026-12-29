@@ -4,11 +4,7 @@ import { createContainerState, type ContainerState, type ItemState } from '../co
 import { fillFraction, liquidEntries } from '../chem/container';
 import type { ItemDef } from '../data/items';
 import { getSubstanceVisual } from '../data/substances';
-
-const GLASS_STROKE = 'rgba(205, 224, 242, 0.82)';
-const GLASS_FILL = 'rgba(158, 196, 228, 0.07)';
-const GLASS_HIGHLIGHT = 'rgba(255, 255, 255, 0.42)';
-const TICK_STROKE = 'rgba(214, 232, 248, 0.5)';
+import { DEFAULT_SHAPE_PALETTE, type ShapePalette } from './palette';
 
 interface Rgb {
   r: number;
@@ -122,9 +118,10 @@ function strokeTicks(
   innerBottom: number,
   fractions: readonly number[],
   length: number,
+  color: string,
 ): void {
   ctx.save();
-  ctx.strokeStyle = TICK_STROKE;
+  ctx.strokeStyle = color;
   ctx.lineWidth = 0.055;
   ctx.lineCap = 'round';
   for (const fraction of fractions) {
@@ -137,7 +134,12 @@ function strokeTicks(
   ctx.restore();
 }
 
-function drawBeaker(ctx: CanvasRenderingContext2D, def: ItemDef, container: ContainerState | null): void {
+function drawBeaker(
+  ctx: CanvasRenderingContext2D,
+  def: ItemDef,
+  container: ContainerState | null,
+  palette: ShapePalette,
+): void {
   const w = def.widthCm;
   const h = def.heightCm;
   const xL = -w / 2 + 0.08;
@@ -157,7 +159,7 @@ function drawBeaker(ctx: CanvasRenderingContext2D, def: ItemDef, container: Cont
   body.lineTo(xR - 0.02, yTop);
   body.closePath();
 
-  ctx.fillStyle = GLASS_FILL;
+  ctx.fillStyle = palette.glassFill;
   ctx.fill(body);
 
   const inner = roundedBottomPath(xL + 0.26, xR - 0.26, yTop + 0.12, yBottom - 0.3, r - 0.2);
@@ -167,7 +169,7 @@ function drawBeaker(ctx: CanvasRenderingContext2D, def: ItemDef, container: Cont
   }
 
   ctx.save();
-  ctx.strokeStyle = GLASS_STROKE;
+  ctx.strokeStyle = palette.glassStroke;
   ctx.lineWidth = 0.17;
   ctx.lineJoin = 'round';
   ctx.lineCap = 'round';
@@ -181,7 +183,7 @@ function drawBeaker(ctx: CanvasRenderingContext2D, def: ItemDef, container: Cont
   ctx.stroke();
 
   // 杯口
-  ctx.strokeStyle = 'rgba(235, 244, 252, 0.72)';
+  ctx.strokeStyle = palette.glassRim;
   ctx.lineWidth = 0.13;
   ctx.beginPath();
   ctx.moveTo(xL + 0.55, yTop);
@@ -189,18 +191,23 @@ function drawBeaker(ctx: CanvasRenderingContext2D, def: ItemDef, container: Cont
   ctx.stroke();
 
   // 高光
-  ctx.strokeStyle = GLASS_HIGHLIGHT;
+  ctx.strokeStyle = palette.glassHighlight;
   ctx.lineWidth = 0.09;
   ctx.beginPath();
   ctx.moveTo(xL + 0.5, yTop + 1.1);
   ctx.lineTo(xL + 0.52, yBottom - 2.2);
   ctx.stroke();
 
-  strokeTicks(ctx, xR - 0.26, yTop + 0.4, yBottom - 0.3, [0.25, 0.5, 0.75, 1], 0.95);
+  strokeTicks(ctx, xR - 0.26, yTop + 0.4, yBottom - 0.3, [0.25, 0.5, 0.75, 1], 0.95, palette.tickStroke);
   ctx.restore();
 }
 
-function drawFlask(ctx: CanvasRenderingContext2D, def: ItemDef, container: ContainerState | null): void {
+function drawFlask(
+  ctx: CanvasRenderingContext2D,
+  def: ItemDef,
+  container: ContainerState | null,
+  palette: ShapePalette,
+): void {
   const w = def.widthCm;
   const h = def.heightCm;
   const xL = -w / 2 + 0.08;
@@ -225,7 +232,7 @@ function drawFlask(ctx: CanvasRenderingContext2D, def: ItemDef, container: Conta
   body.lineTo(neckHalf, yTop);
   body.closePath();
 
-  ctx.fillStyle = GLASS_FILL;
+  ctx.fillStyle = palette.glassFill;
   ctx.fill(body);
 
   const inset = 0.26;
@@ -248,14 +255,14 @@ function drawFlask(ctx: CanvasRenderingContext2D, def: ItemDef, container: Conta
   }
 
   ctx.save();
-  ctx.strokeStyle = GLASS_STROKE;
+  ctx.strokeStyle = palette.glassStroke;
   ctx.lineWidth = 0.17;
   ctx.lineJoin = 'round';
   ctx.lineCap = 'round';
   ctx.stroke(body);
 
   // 瓶口卷边
-  ctx.strokeStyle = 'rgba(235, 244, 252, 0.8)';
+  ctx.strokeStyle = palette.glassRim;
   ctx.lineWidth = 0.22;
   ctx.beginPath();
   ctx.moveTo(-neckHalf - 0.22, yTop + 0.02);
@@ -263,7 +270,7 @@ function drawFlask(ctx: CanvasRenderingContext2D, def: ItemDef, container: Conta
   ctx.stroke();
 
   // 高光
-  ctx.strokeStyle = GLASS_HIGHLIGHT;
+  ctx.strokeStyle = palette.glassHighlight;
   ctx.lineWidth = 0.09;
   ctx.beginPath();
   ctx.moveTo(xL + 0.6, shoulderY + 0.7);
@@ -271,7 +278,7 @@ function drawFlask(ctx: CanvasRenderingContext2D, def: ItemDef, container: Conta
   ctx.stroke();
 
   // 刻度
-  ctx.strokeStyle = TICK_STROKE;
+  ctx.strokeStyle = palette.tickStroke;
   ctx.lineWidth = 0.055;
   ctx.lineCap = 'round';
   for (const fraction of [0.25, 0.5, 0.75]) {
@@ -284,7 +291,12 @@ function drawFlask(ctx: CanvasRenderingContext2D, def: ItemDef, container: Conta
   ctx.restore();
 }
 
-function drawTestTube(ctx: CanvasRenderingContext2D, def: ItemDef, container: ContainerState | null): void {
+function drawTestTube(
+  ctx: CanvasRenderingContext2D,
+  def: ItemDef,
+  container: ContainerState | null,
+  palette: ShapePalette,
+): void {
   const w = def.widthCm;
   const h = def.heightCm;
   const xL = -w / 2 + 0.06;
@@ -300,7 +312,7 @@ function drawTestTube(ctx: CanvasRenderingContext2D, def: ItemDef, container: Co
   body.lineTo(xR, yTop);
   body.closePath();
 
-  ctx.fillStyle = GLASS_FILL;
+  ctx.fillStyle = palette.glassFill;
   ctx.fill(body);
 
   const inner = new Path2D();
@@ -321,14 +333,14 @@ function drawTestTube(ctx: CanvasRenderingContext2D, def: ItemDef, container: Co
   }
 
   ctx.save();
-  ctx.strokeStyle = GLASS_STROKE;
+  ctx.strokeStyle = palette.glassStroke;
   ctx.lineWidth = 0.16;
   ctx.lineJoin = 'round';
   ctx.lineCap = 'round';
   ctx.stroke(body);
 
   // 管口卷边
-  ctx.strokeStyle = 'rgba(235, 244, 252, 0.8)';
+  ctx.strokeStyle = palette.glassRim;
   ctx.lineWidth = 0.19;
   ctx.beginPath();
   ctx.moveTo(xL - 0.16, yTop + 0.04);
@@ -336,7 +348,7 @@ function drawTestTube(ctx: CanvasRenderingContext2D, def: ItemDef, container: Co
   ctx.stroke();
 
   // 高光
-  ctx.strokeStyle = GLASS_HIGHLIGHT;
+  ctx.strokeStyle = palette.glassHighlight;
   ctx.lineWidth = 0.08;
   ctx.beginPath();
   ctx.moveTo(xL + 0.33, yTop + 1.2);
@@ -344,7 +356,7 @@ function drawTestTube(ctx: CanvasRenderingContext2D, def: ItemDef, container: Co
   ctx.stroke();
 
   // 刻度
-  ctx.strokeStyle = TICK_STROKE;
+  ctx.strokeStyle = palette.tickStroke;
   ctx.lineWidth = 0.055;
   for (const fraction of [1 / 3, 2 / 3]) {
     const y = yBottom - inset - fraction * (yBottom - inset - (yTop + 0.4));
@@ -356,7 +368,7 @@ function drawTestTube(ctx: CanvasRenderingContext2D, def: ItemDef, container: Co
   ctx.restore();
 }
 
-function drawAlcoholLamp(ctx: CanvasRenderingContext2D, def: ItemDef): void {
+function drawAlcoholLamp(ctx: CanvasRenderingContext2D, def: ItemDef, palette: ShapePalette): void {
   const w = def.widthCm;
   const h = def.heightCm;
   const yTop = -h / 2;
@@ -393,7 +405,7 @@ function drawAlcoholLamp(ctx: CanvasRenderingContext2D, def: ItemDef): void {
   body.lineTo(neckHalf, collarBottom + 0.05);
   body.closePath();
 
-  ctx.fillStyle = 'rgba(190, 214, 232, 0.08)';
+  ctx.fillStyle = palette.glassFill;
   ctx.fill(body);
 
   // 灯内酒精（展示用，燃料消耗后续由热学引擎接管）
@@ -413,13 +425,13 @@ function drawAlcoholLamp(ctx: CanvasRenderingContext2D, def: ItemDef): void {
 
   // 灯体轮廓
   ctx.save();
-  ctx.strokeStyle = GLASS_STROKE;
+  ctx.strokeStyle = palette.glassStroke;
   ctx.lineWidth = 0.17;
   ctx.lineJoin = 'round';
   ctx.stroke(body);
 
   // 高光
-  ctx.strokeStyle = GLASS_HIGHLIGHT;
+  ctx.strokeStyle = palette.glassHighlight;
   ctx.lineWidth = 0.1;
   ctx.lineCap = 'round';
   ctx.beginPath();
@@ -443,7 +455,7 @@ function drawAlcoholLamp(ctx: CanvasRenderingContext2D, def: ItemDef): void {
   ctx.restore();
 }
 
-function drawGlassRod(ctx: CanvasRenderingContext2D, def: ItemDef): void {
+function drawGlassRod(ctx: CanvasRenderingContext2D, def: ItemDef, palette: ShapePalette): void {
   const halfW = 0.6;
   const top = -def.heightCm / 2 + 0.1;
   const bottom = def.heightCm / 2 - 0.1;
@@ -455,14 +467,14 @@ function drawGlassRod(ctx: CanvasRenderingContext2D, def: ItemDef): void {
   path.closePath();
 
   ctx.save();
-  ctx.fillStyle = 'rgba(178, 212, 238, 0.12)';
+  ctx.fillStyle = palette.glassFill;
   ctx.fill(path);
-  ctx.strokeStyle = GLASS_STROKE;
+  ctx.strokeStyle = palette.glassStroke;
   ctx.lineWidth = 0.14;
   ctx.lineJoin = 'round';
   ctx.stroke(path);
 
-  ctx.strokeStyle = GLASS_HIGHLIGHT;
+  ctx.strokeStyle = palette.glassHighlight;
   ctx.lineWidth = 0.1;
   ctx.lineCap = 'round';
   ctx.beginPath();
@@ -473,29 +485,39 @@ function drawGlassRod(ctx: CanvasRenderingContext2D, def: ItemDef): void {
 }
 
 /** 在已变换到物品本地坐标（原点居中、单位 cm）的画布上绘制物品。 */
-export function drawItemShape(ctx: CanvasRenderingContext2D, def: ItemDef, state: ItemState): void {
+export function drawItemShape(
+  ctx: CanvasRenderingContext2D,
+  def: ItemDef,
+  state: ItemState,
+  palette: ShapePalette = DEFAULT_SHAPE_PALETTE,
+): void {
   const container = state.kind === 'container' ? state.container : null;
   switch (def.shape) {
     case 'beaker':
-      drawBeaker(ctx, def, container);
+      drawBeaker(ctx, def, container, palette);
       break;
     case 'flask':
-      drawFlask(ctx, def, container);
+      drawFlask(ctx, def, container, palette);
       break;
     case 'test-tube':
-      drawTestTube(ctx, def, container);
+      drawTestTube(ctx, def, container, palette);
       break;
     case 'alcohol-lamp':
-      drawAlcoholLamp(ctx, def);
+      drawAlcoholLamp(ctx, def, palette);
       break;
     case 'glass-rod':
-      drawGlassRod(ctx, def);
+      drawGlassRod(ctx, def, palette);
       break;
   }
 }
 
-/** 在物品栏的小画布上绘制物品预览图。 */
-export function drawDefPreview(canvas: HTMLCanvasElement, def: ItemDef, sizeCss = 44): void {
+/** 在道具栏的小画布上绘制物品预览图。 */
+export function drawDefPreview(
+  canvas: HTMLCanvasElement,
+  def: ItemDef,
+  sizeCss = 44,
+  palette: ShapePalette = DEFAULT_SHAPE_PALETTE,
+): void {
   const dpr = Math.min(window.devicePixelRatio || 1, 2);
   const pixels = Math.round(sizeCss * dpr);
   canvas.width = pixels;
@@ -514,5 +536,5 @@ export function drawDefPreview(canvas: HTMLCanvasElement, def: ItemDef, sizeCss 
   const state: ItemState = def.capacityMl
     ? { kind: 'container', container: createContainerState({ capacityMl: def.capacityMl }) }
     : { kind: 'plain' };
-  drawItemShape(ctx, def, state);
+  drawItemShape(ctx, def, state, palette);
 }
