@@ -162,8 +162,6 @@ export class SceneRenderer {
     if (!def) return;
     const { camera, viewport } = this;
     const p = camera.worldToScreen(item.x, item.y, viewport);
-    const selected = this.scene.isSelected(item.id);
-    const hovered = this.hoveredId === item.id;
     const dragging = this.draggingId === item.id;
     const pourTarget = this.pourHint?.targetId === item.id;
     const palette = this.palette;
@@ -192,8 +190,8 @@ export class SceneRenderer {
     ctx.fill();
     ctx.restore();
 
-    // 选中 / 悬停 / 倾倒目标外框
-    if (selected || hovered || pourTarget) {
+    // 倾倒目标外框（选中与悬停不再绘制外框）
+    if (pourTarget) {
       const pad = 0.8;
       ctx.save();
       ctx.translate(p.x, p.y);
@@ -201,29 +199,15 @@ export class SceneRenderer {
       ctx.scale(camera.zoom, camera.zoom);
       ctx.beginPath();
       ctx.roundRect(-halfW - pad, -halfH - pad, def.widthCm + pad * 2, def.heightCm + pad * 2, 1.1);
-      if (pourTarget) {
-        ctx.fillStyle = palette.pourFill;
-        ctx.fill();
-        ctx.strokeStyle = palette.pourFrame;
-        ctx.lineWidth = 2.4 / camera.zoom;
-        ctx.setLineDash([7 / camera.zoom, 5 / camera.zoom]);
-        ctx.shadowColor = palette.pourGlow;
-        ctx.shadowBlur = 16;
-        ctx.stroke();
-        ctx.setLineDash([]);
-      } else if (selected) {
-        ctx.fillStyle = palette.selectFill;
-        ctx.fill();
-        ctx.strokeStyle = palette.selectFrame;
-        ctx.lineWidth = 2 / camera.zoom;
-        ctx.shadowColor = palette.selectGlow;
-        ctx.shadowBlur = 12;
-        ctx.stroke();
-      } else {
-        ctx.strokeStyle = palette.hoverFrame;
-        ctx.lineWidth = 1.5 / camera.zoom;
-        ctx.stroke();
-      }
+      ctx.fillStyle = palette.pourFill;
+      ctx.fill();
+      ctx.strokeStyle = palette.pourFrame;
+      ctx.lineWidth = 2.4 / camera.zoom;
+      ctx.setLineDash([7 / camera.zoom, 5 / camera.zoom]);
+      ctx.shadowColor = palette.pourGlow;
+      ctx.shadowBlur = 16;
+      ctx.stroke();
+      ctx.setLineDash([]);
       ctx.restore();
     }
 

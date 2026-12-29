@@ -18,10 +18,6 @@ export interface ScenePalette extends ShapePalette {
   shadowCoreDragging: string;
   shadowMid: string;
   shadowFade: string;
-  hoverFrame: string;
-  selectFrame: string;
-  selectFill: string;
-  selectGlow: string;
   pourFrame: string;
   pourFill: string;
   pourGlow: string;
@@ -36,10 +32,6 @@ const DARK: ScenePalette = {
   shadowCoreDragging: 'rgba(0, 0, 0, 0.5)',
   shadowMid: 'rgba(0, 0, 0, 0.16)',
   shadowFade: 'rgba(0, 0, 0, 0)',
-  hoverFrame: 'rgba(214, 230, 246, 0.3)',
-  selectFrame: 'rgba(255, 196, 107, 0.95)',
-  selectFill: 'rgba(242, 169, 59, 0.07)',
-  selectGlow: 'rgba(242, 169, 59, 0.55)',
   pourFrame: 'rgba(255, 208, 130, 0.98)',
   pourFill: 'rgba(242, 169, 59, 0.12)',
   pourGlow: 'rgba(242, 169, 59, 0.65)',
@@ -59,10 +51,6 @@ const LIGHT: ScenePalette = {
   shadowCoreDragging: 'rgba(32, 52, 78, 0.28)',
   shadowMid: 'rgba(32, 52, 78, 0.08)',
   shadowFade: 'rgba(32, 52, 78, 0)',
-  hoverFrame: 'rgba(40, 70, 100, 0.32)',
-  selectFrame: 'rgba(190, 118, 18, 0.95)',
-  selectFill: 'rgba(201, 124, 18, 0.08)',
-  selectGlow: 'rgba(201, 124, 18, 0.32)',
   pourFrame: 'rgba(176, 104, 10, 0.98)',
   pourFill: 'rgba(201, 124, 18, 0.12)',
   pourGlow: 'rgba(201, 124, 18, 0.38)',
