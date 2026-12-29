@@ -81,7 +81,7 @@ export class MoveItemCommand implements Command {
 }
 
 /**
- * 倾倒液体命令：把源容器中的液体转移给目标容器，并把源容器放回倾倒前的位置。
+ * 倾倒液体命令：把源容器中指定体积的液体转移给目标容器。
  * 命令内部保存前后状态快照，撤销/重做不依赖即时重算，结果完全确定。
  */
 export class PourCommand implements Command {
@@ -92,13 +92,11 @@ export class PourCommand implements Command {
   private readonly targetBefore: ContainerState;
   private readonly sourceAfter: ContainerState;
   private readonly targetAfter: ContainerState;
-  private readonly sourcePosition: { x: number; y: number };
 
   constructor(
     private readonly scene: Scene,
     private readonly sourceId: string,
     private readonly targetId: string,
-    sourcePosition: { x: number; y: number },
     maxVolumeMl = Number.POSITIVE_INFINITY,
   ) {
     const source = scene.getItem(sourceId);
@@ -110,7 +108,6 @@ export class PourCommand implements Command {
     this.targetBefore = cloneContainerState(target.state.container);
     this.sourceAfter = cloneContainerState(this.sourceBefore);
     this.targetAfter = cloneContainerState(this.targetBefore);
-    this.sourcePosition = { ...sourcePosition };
     this.movedMl = pourLiquid(this.sourceAfter, this.targetAfter, maxVolumeMl).movedMl;
   }
 
@@ -118,7 +115,7 @@ export class PourCommand implements Command {
     const source = this.scene.getItem(this.sourceId);
     const target = this.scene.getItem(this.targetId);
     if (!source || !target) return;
-    this.scene.moveItem(this.sourceId, this.sourcePosition.x, this.sourcePosition.y);
+    if (source.state.kind !== 'container' || target.state.kind !== 'container') return;
     source.state = { kind: 'container', container: cloneContainerState(sourceState) };
     target.state = { kind: 'container', container: cloneContainerState(targetState) };
     this.scene.notifyItemChanged(this.sourceId, 'pour');

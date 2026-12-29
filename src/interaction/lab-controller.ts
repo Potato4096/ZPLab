@@ -10,7 +10,13 @@ import type { Camera, ScreenPoint, ViewportSize } from '../render/camera';
 import { fitBenchView, MAX_PX_PER_CM, MIN_PX_PER_CM } from '../render/camera';
 import type { SceneRenderer } from '../render/renderer';
 import { AddItemCommand, MoveItemCommand, PourCommand, RemoveItemCommand } from './commands';
-import { findPourTarget, type PourEntity, type PourTarget } from './pour-target';
+import {
+  getPourBadgeLayout,
+  isInPourBadge,
+  pourAmountForDrag,
+  type PourControl,
+} from './pour-badge';
+import { findPourTarget, type PourEntity } from './pour-target';
 
 type Gesture =
   | { kind: 'none' }
@@ -25,6 +31,15 @@ type Gesture =
       lastValid: { x: number; y: number };
     }
   | { kind: 'pan'; pointerId: number; last: ScreenPoint }
+  | {
+      kind: 'pour';
+      pointerId: number;
+      sourceId: string;
+      targetId: string;
+      maxMl: number;
+      startScreen: ScreenPoint;
+      amountMl: number;
+    }
   | {
       kind: 'pinch';
       pointerIds: [number, number];
@@ -53,7 +68,8 @@ export class LabController {
   private readonly defs: Readonly<Record<string, ItemDef>>;
   private readonly pointers = new Map<number, ScreenPoint>();
   private gesture: Gesture = { kind: 'none' };
-  private pourTargetState: PourTarget | null = null;
+  private pourControlState: PourControl | null = null;
+  private readonly eventOffs: Array<() => void> = [];
 
   constructor(options: LabControllerOptions) {
     this.canvas = options.canvas;
@@ -71,6 +87,17 @@ export class LabController {
     this.canvas.addEventListener('wheel', this.onWheel, { passive: false });
     this.canvas.addEventListener('contextmenu', this.onContextMenu);
     window.addEventListener('keydown', this.onKeyDown);
+
+    // 选择、增删、移动或内容变化都会影响可倾倒对象与可倒体积
+    const onSceneChange = (): void => this.refreshPourControl();
+    this.eventOffs.push(
+      this.scene.events.on('selection:change', onSceneChange),
+      this.scene.events.on('item:add', onSceneChange),
+      this.scene.events.on('item:remove', onSceneChange),
+      this.scene.events.on('item:move', onSceneChange),
+      this.scene.events.on('item:change', onSceneChange),
+      this.scene.events.on('scene:clear', onSceneChange),
+    );
   }
 
   destroy(): void {
@@ -82,40 +109,48 @@ export class LabController {
     this.canvas.removeEventListener('wheel', this.onWheel);
     this.canvas.removeEventListener('contextmenu', this.onContextMenu);
     window.removeEventListener('keydown', this.onKeyDown);
+    for (const off of this.eventOffs.splice(0)) off();
     this.renderer.hoveredId = null;
     this.renderer.draggingId = null;
-    this.renderer.pourHint = null;
+    this.renderer.pourControl = null;
+    this.renderer.hoveredPourBadge = false;
     this.pointers.clear();
     this.gesture = { kind: 'none' };
-    this.pourTargetState = null;
+    this.pourControlState = null;
   }
 
   get viewport(): ViewportSize {
     return this.renderer.viewport;
   }
 
-  /** 当前拖拽中若松手将倾倒到的目标容器。 */
-  get pourTarget(): PourTarget | null {
-    return this.pourTargetState;
+  /** 当前选中容器可用的倾倒控件状态。 */
+  get pourControl(): PourControl | null {
+    return this.pourControlState;
   }
 
-  private clearPourTarget(): void {
-    if (this.pourTargetState !== null || this.renderer.pourHint !== null) {
-      this.pourTargetState = null;
-      this.renderer.pourHint = null;
-    }
+  private setPourControl(next: PourControl | null): void {
+    this.pourControlState = next;
+    this.renderer.pourControl = next;
+    if (!next) this.renderer.hoveredPourBadge = false;
   }
 
-  private updatePourTarget(): void {
-    const g = this.gesture;
-    if (g.kind !== 'item' || !g.moved) {
-      this.clearPourTarget();
+  /** 根据当前选中容器与周围容器重新计算倾倒图标是否出现及可倒体积。 */
+  private refreshPourControl(): void {
+    if (this.gesture.kind === 'pour') return;
+    // 拖动物品过程中先隐藏图标，松手后再按新位置计算
+    if (this.gesture.kind === 'item' && this.gesture.moved) {
+      this.setPourControl(null);
       return;
     }
-    const source = this.scene.getItem(g.itemId);
+    const selected = this.scene.getSelectedItems();
+    if (selected.length !== 1) {
+      this.setPourControl(null);
+      return;
+    }
+    const source = selected[0];
     const sourceDef = source ? this.defs[source.defId] : undefined;
-    if (!source || !sourceDef) {
-      this.clearPourTarget();
+    if (!source || !sourceDef || source.state.kind !== 'container') {
+      this.setPourControl(null);
       return;
     }
     const candidates: PourEntity[] = [];
@@ -124,22 +159,31 @@ export class LabController {
       const def = this.defs[item.defId];
       if (def) candidates.push({ item, def });
     }
-    const next = findPourTarget({ item: source, def: sourceDef }, candidates);
-    if (samePourTarget(next, this.pourTargetState)) return;
-    this.pourTargetState = next;
-    this.renderer.pourHint = next ? { sourceId: g.itemId, targetId: next.targetId } : null;
+    const target = findPourTarget({ item: source, def: sourceDef }, candidates);
+    if (!target) {
+      this.setPourControl(null);
+      return;
+    }
+    this.setPourControl({
+      sourceId: source.id,
+      targetId: target.targetId,
+      maxMl: target.amountMl,
+      amountMl: null,
+    });
   }
 
   undo(): void {
     if (this.gesture.kind !== 'none') return;
     this.stack.undo();
     this.renderer.draggingId = null;
+    this.refreshPourControl();
   }
 
   redo(): void {
     if (this.gesture.kind !== 'none') return;
     this.stack.redo();
     this.renderer.draggingId = null;
+    this.refreshPourControl();
   }
 
   zoomBy(factor: number): void {
@@ -257,7 +301,6 @@ export class LabController {
 
   private readonly onPointerDown = (event: PointerEvent): void => {
     if (event.pointerType === 'mouse' && event.button !== 0 && event.button !== 1) return;
-    this.clearPourTarget();
     const pt = this.localPoint(event);
     this.pointers.set(event.pointerId, pt);
     try {
@@ -275,6 +318,24 @@ export class LabController {
 
     if (event.pointerType === 'mouse' && event.button === 1) {
       this.gesture = { kind: 'pan', pointerId: event.pointerId, last: pt };
+      this.setCursor('grabbing');
+      event.preventDefault();
+      return;
+    }
+
+    // 优先响应选中容器上方的倾倒图标
+    const control = this.pourControlState;
+    if (event.button === 0 && control && this.isOnPourBadge(control, pt)) {
+      this.gesture = {
+        kind: 'pour',
+        pointerId: event.pointerId,
+        sourceId: control.sourceId,
+        targetId: control.targetId,
+        maxMl: control.maxMl,
+        startScreen: pt,
+        amountMl: 0,
+      };
+      this.setPourControl({ ...control, amountMl: 0 });
       this.setCursor('grabbing');
       event.preventDefault();
       return;
@@ -305,13 +366,27 @@ export class LabController {
     event.preventDefault();
   };
 
+  private isOnPourBadge(control: PourControl, point: ScreenPoint): boolean {
+    const source = this.scene.getItem(control.sourceId);
+    const def = source ? this.defs[source.defId] : undefined;
+    if (!source || !def) return false;
+    const top = this.camera.worldToScreen(
+      source.x,
+      source.y - def.heightCm / 2,
+      this.viewport,
+    );
+    return isInPourBadge(point, getPourBadgeLayout(top));
+  }
+
   private beginPinch(): void {
-    this.clearPourTarget();
     // 若正在拖动物品，先恢复到起点，避免双指手势把物品留在半路。
     if (this.gesture.kind === 'item') {
       const g = this.gesture;
       this.scene.moveItem(g.itemId, g.itemStart.x, g.itemStart.y);
       this.renderer.draggingId = null;
+    } else if (this.gesture.kind === 'pour') {
+      this.gesture = { kind: 'none' };
+      this.refreshPourControl();
     }
     const ids = [...this.pointers.keys()].slice(0, 2) as [number, number];
     const a = this.pointers.get(ids[0]);
@@ -357,11 +432,22 @@ export class LabController {
       g.last = pt;
       return;
     }
+    if (this.gesture.kind === 'pour' && this.gesture.pointerId === event.pointerId) {
+      const g = this.gesture;
+      const amount = pourAmountForDrag(distance(pt, g.startScreen), g.maxMl);
+      if (amount !== g.amountMl) {
+        g.amountMl = amount;
+        const current = this.pourControlState;
+        if (current) this.setPourControl({ ...current, amountMl: amount });
+      }
+      return;
+    }
     if (this.gesture.kind === 'item' && this.gesture.pointerId === event.pointerId) {
       const g = this.gesture;
       if (!g.moved && distance(pt, g.startScreen) > DRAG_THRESHOLD_PX) {
         g.moved = true;
         this.renderer.draggingId = g.itemId;
+        this.setPourControl(null);
         this.setCursor('grabbing');
       }
       if (g.moved) {
@@ -372,23 +458,30 @@ export class LabController {
           this.scene.moveItem(g.itemId, x, y);
           g.lastValid = { x, y };
         }
-        this.updatePourTarget();
       }
       return;
     }
 
-    // 无手势时仅处理鼠标悬停
-    if (event.pointerType === 'mouse' && this.gesture.kind === 'none') {
-      const hovered = this.hitTest(pt.x, pt.y);
-      this.renderer.hoveredId = hovered;
-      this.setCursor(hovered ? 'grab' : 'default');
+    // 无手势时处理悬停（倾倒图标优先）
+    if (this.gesture.kind === 'none') {
+      const control = this.pourControlState;
+      const overBadge = control ? this.isOnPourBadge(control, pt) : false;
+      if (this.renderer.hoveredPourBadge !== overBadge) this.renderer.hoveredPourBadge = overBadge;
+      if (event.pointerType === 'mouse') {
+        if (overBadge) {
+          this.renderer.hoveredId = null;
+          this.setCursor('pointer');
+        } else {
+          const hovered = this.hitTest(pt.x, pt.y);
+          this.renderer.hoveredId = hovered;
+          this.setCursor(hovered ? 'grab' : 'default');
+        }
+      }
     }
   };
 
   private readonly onPointerUp = (event: PointerEvent): void => {
     const gesture = this.gesture;
-    const pourChoice = gesture.kind === 'item' && gesture.moved ? this.pourTargetState : null;
-    this.clearPourTarget();
     this.pointers.delete(event.pointerId);
 
     if (gesture.kind === 'pinch') {
@@ -405,20 +498,23 @@ export class LabController {
       return;
     }
 
+    if (gesture.kind === 'pour' && gesture.pointerId === event.pointerId) {
+      this.finishPourGesture(gesture);
+      if (event.pointerType === 'mouse') this.updateHover(this.localPoint(event));
+      else this.setCursor('default');
+      return;
+    }
+
     if (gesture.kind === 'item' && gesture.pointerId === event.pointerId) {
       if (gesture.moved) {
-        this.commitDragGesture(gesture, pourChoice);
+        this.stack.execute(new MoveItemCommand(this.scene, gesture.itemId, gesture.itemStart, gesture.lastValid));
       }
       this.renderer.draggingId = null;
       this.scene.setSelection([gesture.itemId]);
       this.gesture = { kind: 'none' };
-      if (event.pointerType === 'mouse') {
-        const hovered = this.hitTest(this.localPoint(event).x, this.localPoint(event).y);
-        this.renderer.hoveredId = hovered;
-        this.setCursor(hovered ? 'grab' : 'default');
-      } else {
-        this.setCursor('default');
-      }
+      this.refreshPourControl();
+      if (event.pointerType === 'mouse') this.updateHover(this.localPoint(event));
+      else this.setCursor('default');
       return;
     }
 
@@ -434,35 +530,54 @@ export class LabController {
     }
   };
 
-  private commitDragGesture(
-    gesture: Extract<Gesture, { kind: 'item' }>,
-    pourChoice: PourTarget | null,
-  ): void {
-    const source = this.scene.getItem(gesture.itemId);
+  /** 结束图标拖动：按选定体积倾倒，再刷新图标（源/目标状态变化后可能仍可继续倾倒）。 */
+  private finishPourGesture(gesture: Extract<Gesture, { kind: 'pour' }>): void {
+    const amount = gesture.amountMl;
+    const source = this.scene.getItem(gesture.sourceId);
+    const target = this.scene.getItem(gesture.targetId);
     const sourceDef = source ? this.defs[source.defId] : undefined;
-    if (pourChoice && source && sourceDef) {
-      const target = this.scene.getItem(pourChoice.targetId);
-      const targetDef = target ? this.defs[target.defId] : undefined;
-      if (target && targetDef && target.state.kind === 'container') {
-        const color = source.state.kind === 'container' ? liquidColorHex(source.state.container) : null;
-        const targetMouth = { x: target.x, y: target.y - targetDef.heightCm / 2 };
-        const command = new PourCommand(this.scene, gesture.itemId, pourChoice.targetId, gesture.itemStart);
-        this.stack.execute(command);
-        // 源容器已放回起点，液流从起点上方流向目标容器口部
-        this.renderer.addPourEffect(
-          { x: gesture.itemStart.x, y: gesture.itemStart.y - sourceDef.heightCm / 2 },
-          targetMouth,
-          color ?? '#4fa3e0',
-        );
-        return;
-      }
+    const targetDef = target ? this.defs[target.defId] : undefined;
+    const color =
+      source && source.state.kind === 'container' ? liquidColorHex(source.state.container) : null;
+
+    this.gesture = { kind: 'none' };
+    if (
+      amount > 0.05 &&
+      source &&
+      target &&
+      sourceDef &&
+      targetDef &&
+      source.state.kind === 'container' &&
+      target.state.kind === 'container'
+    ) {
+      this.stack.execute(new PourCommand(this.scene, gesture.sourceId, gesture.targetId, amount));
+      this.renderer.addPourEffect(
+        { x: source.x, y: source.y - sourceDef.heightCm / 2 },
+        { x: target.x, y: target.y - targetDef.heightCm / 2 },
+        color ?? '#4fa3e0',
+      );
     }
-    this.stack.execute(new MoveItemCommand(this.scene, gesture.itemId, gesture.itemStart, gesture.lastValid));
+    this.refreshPourControl();
+  }
+
+  private updateHover(pt: ScreenPoint): void {
+    const control = this.pourControlState;
+    const overBadge = control ? this.isOnPourBadge(control, pt) : false;
+    this.renderer.hoveredPourBadge = overBadge;
+    if (overBadge) {
+      this.renderer.hoveredId = null;
+      this.setCursor('pointer');
+      return;
+    }
+    const hovered = this.hitTest(pt.x, pt.y);
+    this.renderer.hoveredId = hovered;
+    this.setCursor(hovered ? 'grab' : 'default');
   }
 
   private readonly onPointerLeave = (event: PointerEvent): void => {
     if (event.pointerType === 'mouse' && this.gesture.kind === 'none') {
       this.renderer.hoveredId = null;
+      this.renderer.hoveredPourBadge = false;
       this.setCursor('default');
     }
   };
@@ -512,10 +627,4 @@ export class LabController {
       this.fitView();
     }
   };
-}
-
-function samePourTarget(a: PourTarget | null, b: PourTarget | null): boolean {
-  if (a === b) return true;
-  if (!a || !b) return false;
-  return a.targetId === b.targetId && Math.abs(a.amountMl - b.amountMl) < 1e-9;
 }

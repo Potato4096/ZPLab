@@ -25,6 +25,15 @@ export interface ScenePalette extends ShapePalette {
   pourFill: string;
   pourGlow: string;
   arrow: string;
+  pourBadgeFill: string;
+  pourBadgeFillLight: string;
+  pourBadgeGlyph: string;
+  pourBadgeHalo: string;
+  pourBadgeRingTrack: string;
+  pourBadgeRingFill: string;
+  pourBadgeLabelBg: string;
+  pourBadgeLabelBorder: string;
+  pourBadgeLabelText: string;
 }
 
 const DARK: ScenePalette = {
@@ -39,6 +48,15 @@ const DARK: ScenePalette = {
   pourFill: 'rgba(242, 169, 59, 0.12)',
   pourGlow: 'rgba(242, 169, 59, 0.65)',
   arrow: 'rgba(255, 201, 120, 0.92)',
+  pourBadgeFill: '#e8932a',
+  pourBadgeFillLight: '#ffc46b',
+  pourBadgeGlyph: '#201405',
+  pourBadgeHalo: 'rgba(242, 169, 59, 0.65)',
+  pourBadgeRingTrack: 'rgba(255, 236, 205, 0.28)',
+  pourBadgeRingFill: '#ffc46b',
+  pourBadgeLabelBg: 'rgba(14, 20, 28, 0.92)',
+  pourBadgeLabelBorder: 'rgba(255, 208, 130, 0.55)',
+  pourBadgeLabelText: '#ffe3b8',
   glassStroke: 'rgba(205, 224, 242, 0.82)',
   glassFill: 'rgba(158, 196, 228, 0.07)',
   glassHighlight: 'rgba(255, 255, 255, 0.42)',
@@ -61,6 +79,15 @@ const LIGHT: ScenePalette = {
   pourFill: 'rgba(201, 124, 18, 0.12)',
   pourGlow: 'rgba(201, 124, 18, 0.38)',
   arrow: '#b46a12',
+  pourBadgeFill: '#d98a1c',
+  pourBadgeFillLight: '#f4ad46',
+  pourBadgeGlyph: '#241505',
+  pourBadgeHalo: 'rgba(201, 124, 18, 0.42)',
+  pourBadgeRingTrack: 'rgba(40, 65, 95, 0.18)',
+  pourBadgeRingFill: '#c97c12',
+  pourBadgeLabelBg: 'rgba(255, 252, 246, 0.96)',
+  pourBadgeLabelBorder: 'rgba(180, 112, 18, 0.45)',
+  pourBadgeLabelText: '#6d4208',
   glassStroke: 'rgba(52, 82, 112, 0.78)',
   glassFill: 'rgba(120, 160, 200, 0.12)',
   glassHighlight: 'rgba(255, 255, 255, 0.85)',

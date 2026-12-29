@@ -3,10 +3,14 @@
 import type { Vec2 } from '../core/math';
 import type { Item, Scene } from '../core/scene';
 import type { Theme } from '../core/theme';
+import { formatMl } from '../chem/container';
 import { ITEM_DEFS, type ItemDef } from '../data/items';
+import { getPourBadgeLayout, type PourControl } from '../interaction/pour-badge';
 import { Camera, type ViewportSize } from './camera';
 import { getScenePalette, type ScenePalette } from './palette';
 import { drawItemShape } from './shapes';
+
+const FONT_STACK = 'ui-sans-serif, system-ui, -apple-system, "Segoe UI", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif';
 
 interface PourEffect {
   from: Vec2;
@@ -19,8 +23,10 @@ interface PourEffect {
 export class SceneRenderer {
   hoveredId: string | null = null;
   draggingId: string | null = null;
-  /** 拖拽中源容器靠近可倾倒目标时的提示。 */
-  pourHint: { sourceId: string; targetId: string } | null = null;
+  /** 选中容器靠近可倾倒目标时的倾倒控件；amountMl 非空表示正在拖动选量。 */
+  pourControl: PourControl | null = null;
+  /** 指针悬停在倾倒图标上。 */
+  hoveredPourBadge = false;
 
   private readonly ctx: CanvasRenderingContext2D | null;
   private cssWidth = 0;
@@ -101,6 +107,7 @@ export class SceneRenderer {
 
     const now = performance.now();
     this.drawPourArrow(ctx);
+    this.drawPourControl(ctx);
     this.drawPourEffects(ctx, now);
   }
 
@@ -163,7 +170,7 @@ export class SceneRenderer {
     const { camera, viewport } = this;
     const p = camera.worldToScreen(item.x, item.y, viewport);
     const dragging = this.draggingId === item.id;
-    const pourTarget = this.pourHint?.targetId === item.id;
+    const pourTarget = this.pourControl?.targetId === item.id;
     const palette = this.palette;
     const cos = Math.cos(item.rotation);
     const sin = Math.sin(item.rotation);
@@ -221,12 +228,12 @@ export class SceneRenderer {
     ctx.restore();
   }
 
-  /** 拖拽时从源容器口部指向目标容器的虚线箭头。 */
+  /** 拖动图标选量时，从源容器口部指向目标容器的虚线箭头。 */
   private drawPourArrow(ctx: CanvasRenderingContext2D): void {
-    const hint = this.pourHint;
-    if (!hint) return;
-    const source = this.scene.getItem(hint.sourceId);
-    const target = this.scene.getItem(hint.targetId);
+    const control = this.pourControl;
+    if (!control || control.amountMl === null) return;
+    const source = this.scene.getItem(control.sourceId);
+    const target = this.scene.getItem(control.targetId);
     if (!source || !target) return;
     const sourceDef = this.defs[source.defId];
     const targetDef = this.defs[target.defId];
@@ -234,7 +241,7 @@ export class SceneRenderer {
 
     const from = this.camera.worldToScreen(source.x, source.y - sourceDef.heightCm / 2, this.viewport);
     const to = this.camera.worldToScreen(target.x, target.y - targetDef.heightCm / 2, this.viewport);
-    const control = { x: (from.x + to.x) / 2, y: Math.min(from.y, to.y) - 42 };
+    const bend = { x: (from.x + to.x) / 2, y: Math.min(from.y, to.y) - 42 };
 
     ctx.save();
     ctx.strokeStyle = this.palette.arrow;
@@ -244,12 +251,12 @@ export class SceneRenderer {
     ctx.setLineDash([6, 5]);
     ctx.beginPath();
     ctx.moveTo(from.x, from.y);
-    ctx.quadraticCurveTo(control.x, control.y, to.x, to.y);
+    ctx.quadraticCurveTo(bend.x, bend.y, to.x, to.y);
     ctx.stroke();
     ctx.setLineDash([]);
 
     // 箭头
-    const angle = Math.atan2(to.y - control.y, to.x - control.x);
+    const angle = Math.atan2(to.y - bend.y, to.x - bend.x);
     const size = 8;
     ctx.beginPath();
     ctx.moveTo(to.x, to.y);
@@ -263,6 +270,110 @@ export class SceneRenderer {
     ctx.arc(from.x, from.y, 3, 0, Math.PI * 2);
     ctx.fill();
     ctx.restore();
+  }
+
+  /** 选中容器上方的倾倒图标：待操作时显示水滴，拖动时显示进度环与倒出量。 */
+  private drawPourControl(ctx: CanvasRenderingContext2D): void {
+    const control = this.pourControl;
+    if (!control) return;
+    const source = this.scene.getItem(control.sourceId);
+    if (!source) return;
+    const sourceDef = this.defs[source.defId];
+    if (!sourceDef) return;
+    const palette = this.palette;
+    const top = this.camera.worldToScreen(source.x, source.y - sourceDef.heightCm / 2, this.viewport);
+    const layout = getPourBadgeLayout(top);
+    const dragging = control.amountMl !== null;
+    const amount = control.amountMl ?? 0;
+    const fraction = control.maxMl > 0 ? Math.min(1, Math.max(0, amount / control.maxMl)) : 0;
+    const active = dragging || this.hoveredPourBadge;
+    const radius = layout.radius;
+
+    // 进度环（仅拖动时显示）
+    if (dragging) {
+      const ringRadius = radius + 6;
+      ctx.save();
+      ctx.translate(layout.x, layout.y);
+      ctx.lineCap = 'round';
+      ctx.lineWidth = 4;
+      ctx.strokeStyle = palette.pourBadgeRingTrack;
+      ctx.beginPath();
+      ctx.arc(0, 0, ringRadius, 0, Math.PI * 2);
+      ctx.stroke();
+      if (fraction > 0.002) {
+        ctx.strokeStyle = palette.pourBadgeRingFill;
+        ctx.shadowColor = palette.pourBadgeHalo;
+        ctx.shadowBlur = 10;
+        ctx.beginPath();
+        ctx.arc(0, 0, ringRadius, -Math.PI / 2, -Math.PI / 2 + fraction * Math.PI * 2);
+        ctx.stroke();
+      }
+      ctx.restore();
+    }
+
+    // 圆形图标
+    ctx.save();
+    ctx.translate(layout.x, layout.y);
+    ctx.scale(active ? 1.07 : 1, active ? 1.07 : 1);
+    ctx.shadowColor = palette.pourBadgeHalo;
+    ctx.shadowBlur = active ? 20 : 12;
+    ctx.shadowOffsetY = 3;
+    const badgeGradient = ctx.createLinearGradient(0, -radius, 0, radius);
+    badgeGradient.addColorStop(0, palette.pourBadgeFillLight);
+    badgeGradient.addColorStop(1, palette.pourBadgeFill);
+    ctx.fillStyle = badgeGradient;
+    ctx.beginPath();
+    ctx.arc(0, 0, radius, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.shadowBlur = 0;
+    ctx.shadowOffsetY = 0;
+    ctx.strokeStyle = palette.pourBadgeRingFill;
+    ctx.globalAlpha = 0.35;
+    ctx.lineWidth = 1.2;
+    ctx.beginPath();
+    ctx.arc(0, 0, radius - 1.2, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.globalAlpha = 1;
+
+    // 水滴图标
+    ctx.save();
+    ctx.scale(1.16, 1.16);
+    ctx.beginPath();
+    ctx.moveTo(0, -6.7);
+    ctx.bezierCurveTo(1.6, -3.5, 4.5, -1.1, 4.5, 1.7);
+    ctx.bezierCurveTo(4.5, 4.3, 2.5, 6.1, 0, 6.1);
+    ctx.bezierCurveTo(-2.5, 6.1, -4.5, 4.3, -4.5, 1.7);
+    ctx.bezierCurveTo(-4.5, -1.1, -1.6, -3.5, 0, -6.7);
+    ctx.closePath();
+    ctx.fillStyle = palette.pourBadgeGlyph;
+    ctx.fill();
+    ctx.restore();
+    ctx.restore();
+
+    // 倒出量读数
+    if (dragging) {
+      const label = `${formatMl(amount)} / ${formatMl(control.maxMl)} mL`;
+      ctx.save();
+      ctx.font = `600 12px ${FONT_STACK}`;
+      const textWidth = ctx.measureText(label).width;
+      const pillWidth = Math.max(74, textWidth + 24);
+      const pillHeight = 25;
+      const above = layout.y - radius - 36;
+      const centerY = above < 16 ? layout.y + radius + 36 : above;
+      const centerX = Math.max(pillWidth / 2 + 6, Math.min(this.cssWidth - pillWidth / 2 - 6, layout.x));
+      ctx.beginPath();
+      ctx.roundRect(centerX - pillWidth / 2, centerY - pillHeight / 2, pillWidth, pillHeight, 12.5);
+      ctx.fillStyle = palette.pourBadgeLabelBg;
+      ctx.fill();
+      ctx.strokeStyle = palette.pourBadgeLabelBorder;
+      ctx.lineWidth = 1;
+      ctx.stroke();
+      ctx.fillStyle = palette.pourBadgeLabelText;
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(label, centerX, centerY + 0.5);
+      ctx.restore();
+    }
   }
 
   /** 倾倒完成后的短暂液流动效。 */

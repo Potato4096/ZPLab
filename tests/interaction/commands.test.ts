@@ -89,7 +89,7 @@ describe('场景命令', () => {
     expect(scene.getItem(item.id)).toMatchObject({ x: 12, y: -4 });
   });
 
-  it('PourCommand 转移液体、把源容器放回起点，并可撤销重做', () => {
+  it('PourCommand 按指定体积转移液体，不改变源容器位置，并可撤销重做', () => {
     const scene = new Scene();
     const water = (ml: number) => [{ substanceId: 'water', moles: liquidMolesForVolume('water', ml), phase: 'liquid' as const }];
     const source = scene.addItem({
@@ -104,26 +104,24 @@ describe('场景命令', () => {
       y: 0,
       state: { kind: 'container', container: createContainerState({ capacityMl: 250, contents: water(20) }) },
     });
-    // 模拟拖拽过程中源容器被移到目标旁边
-    scene.moveItem(source.id, 1, 0);
 
     const changed = vi.fn();
     scene.events.on('item:change', changed);
     const stack = new CommandStack();
-    const command = new PourCommand(scene, source.id, target.id, { x: -10, y: 0 });
-    expect(command.movedMl).toBeCloseTo(100, 6);
+    const command = new PourCommand(scene, source.id, target.id, 40);
+    expect(command.movedMl).toBeCloseTo(40, 6);
     stack.execute(command);
 
     expect(scene.getItem(source.id)).toMatchObject({ x: -10, y: 0 });
     const sourceAfterPour = scene.getItem(source.id)?.state;
     expect(sourceAfterPour?.kind).toBe('container');
     if (sourceAfterPour?.kind === 'container') {
-      expect(liquidVolumeMl(sourceAfterPour.container)).toBeCloseTo(0, 6);
+      expect(liquidVolumeMl(sourceAfterPour.container)).toBeCloseTo(60, 6);
     }
     const targetState = scene.getItem(target.id)?.state;
     expect(targetState?.kind).toBe('container');
     if (targetState?.kind === 'container') {
-      expect(liquidVolumeMl(targetState.container)).toBeCloseTo(120, 6);
+      expect(liquidVolumeMl(targetState.container)).toBeCloseTo(60, 6);
     }
     expect(changed).toHaveBeenCalledTimes(2);
 
@@ -132,11 +130,10 @@ describe('场景命令', () => {
     const targetAfterUndo = scene.getItem(target.id)?.state;
     if (sourceAfterUndo?.kind === 'container') expect(liquidVolumeMl(sourceAfterUndo.container)).toBeCloseTo(100, 6);
     if (targetAfterUndo?.kind === 'container') expect(liquidVolumeMl(targetAfterUndo.container)).toBeCloseTo(20, 6);
-    expect(scene.getItem(source.id)).toMatchObject({ x: -10, y: 0 });
 
     stack.redo();
     const targetAfterRedo = scene.getItem(target.id)?.state;
-    if (targetAfterRedo?.kind === 'container') expect(liquidVolumeMl(targetAfterRedo.container)).toBeCloseTo(120, 6);
+    if (targetAfterRedo?.kind === 'container') expect(liquidVolumeMl(targetAfterRedo.container)).toBeCloseTo(60, 6);
   });
 
   it('PourCommand 受目标容量限制', () => {
@@ -160,7 +157,7 @@ describe('场景命令', () => {
       state: { kind: 'container', container: createContainerState({ capacityMl: 30 }) },
     });
     const stack = new CommandStack();
-    const command = new PourCommand(scene, source.id, target.id, { x: 0, y: 0 });
+    const command = new PourCommand(scene, source.id, target.id);
     expect(command.movedMl).toBeCloseTo(30, 6);
     stack.execute(command);
     const sourceState = scene.getItem(source.id)?.state;
