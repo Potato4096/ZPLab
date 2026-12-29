@@ -1,0 +1,84 @@
+import { Camera, MAX_PX_PER_CM, MIN_PX_PER_CM, fitBenchView } from '../../src/render/camera';
+import { BENCH } from '../../src/data/bench';
+
+const viewport = { width: 1200, height: 700 };
+
+describe('Camera', () => {
+  it('世界坐标与屏幕坐标互逆', () => {
+    const camera = new Camera();
+    camera.centerX = 4;
+    camera.centerY = -3;
+    camera.zoom = 12;
+    const screen = camera.worldToScreen(10, 5, viewport);
+    expect(screen).toEqual({ x: 600 + 6 * 12, y: 350 + 8 * 12 });
+    const world = camera.screenToWorld(screen.x, screen.y, viewport);
+    expect(world.x).toBeCloseTo(10, 9);
+    expect(world.y).toBeCloseTo(5, 9);
+  });
+
+  it('以指针位置为锚点缩放时，锚点下的世界坐标保持不动', () => {
+    const camera = new Camera();
+    camera.centerX = 2;
+    camera.centerY = -1;
+    camera.zoom = 8;
+    const anchor = { x: 320, y: 210 };
+    const before = camera.screenToWorld(anchor.x, anchor.y, viewport);
+    camera.zoomAt(1.5, anchor.x, anchor.y, viewport);
+    const after = camera.screenToWorld(anchor.x, anchor.y, viewport);
+    expect(camera.zoom).toBeCloseTo(12, 9);
+    expect(after.x).toBeCloseTo(before.x, 9);
+    expect(after.y).toBeCloseTo(before.y, 9);
+  });
+
+  it('缩放被限制在允许范围内', () => {
+    const camera = new Camera();
+    camera.zoomAt(1e6, 600, 350, viewport);
+    expect(camera.zoom).toBe(MAX_PX_PER_CM);
+    camera.zoomAt(1e-6, 600, 350, viewport);
+    expect(camera.zoom).toBe(MIN_PX_PER_CM);
+  });
+
+  it('setZoom 以给定屏幕点为中心', () => {
+    const camera = new Camera();
+    camera.zoom = 10;
+    const anchor = { x: 100, y: 100 };
+    const before = camera.screenToWorld(anchor.x, anchor.y, viewport);
+    camera.setZoom(20, anchor.x, anchor.y, viewport);
+    const after = camera.screenToWorld(anchor.x, anchor.y, viewport);
+    expect(camera.zoom).toBe(20);
+    expect(after.x).toBeCloseTo(before.x, 9);
+    expect(after.y).toBeCloseTo(before.y, 9);
+  });
+
+  it('panBy 让内容跟随指针移动', () => {
+    const camera = new Camera();
+    camera.zoom = 10;
+    const before = camera.worldToScreen(0, 0, viewport);
+    camera.panBy(50, -30);
+    const after = camera.worldToScreen(0, 0, viewport);
+    expect(after.x).toBeCloseTo(before.x + 50, 9);
+    expect(after.y).toBeCloseTo(before.y - 30, 9);
+  });
+
+  it('fit 将区域居中并完整显示在视口内', () => {
+    const camera = new Camera();
+    camera.fit(BENCH, viewport, 40);
+    const topLeft = camera.worldToScreen(BENCH.minX, BENCH.minY, viewport);
+    const bottomRight = camera.worldToScreen(BENCH.maxX, BENCH.maxY, viewport);
+    expect(topLeft.x).toBeGreaterThanOrEqual(39.99);
+    expect(topLeft.y).toBeGreaterThanOrEqual(39.99);
+    expect(bottomRight.x).toBeLessThanOrEqual(viewport.width - 39.99);
+    expect(bottomRight.y).toBeLessThanOrEqual(viewport.height - 39.99);
+    const center = camera.worldToScreen(0, 0, viewport);
+    expect(center.x).toBeCloseTo(600, 6);
+    expect(center.y).toBeCloseTo(350, 6);
+  });
+
+  it('fitBenchView 为底部物品栏留出空间', () => {
+    const camera = new Camera();
+    fitBenchView(camera, viewport);
+    const center = camera.worldToScreen(0, 0, viewport);
+    expect(center.x).toBeCloseTo(600, 6);
+    expect(center.y).toBeLessThan(350);
+  });
+});

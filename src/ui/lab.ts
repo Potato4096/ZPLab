@@ -1,0 +1,262 @@
+/** 通用实验台界面：顶部工具栏、Canvas 舞台、选中信息卡与底部物品栏。 */
+
+import { CommandStack } from '../core/command';
+import { FixedStepLoop } from '../core/loop';
+import { Scene } from '../core/scene';
+import { kelvinToCelsius } from '../core/units';
+import { describeLiquids, fillFraction } from '../chem/container';
+import { getItemDef, ITEM_DEFS, type ItemDef } from '../data/items';
+import { LabController } from '../interaction/lab-controller';
+import { Camera, fitBenchView } from '../render/camera';
+import { SceneRenderer } from '../render/renderer';
+import { drawDefPreview } from '../render/shapes';
+import { ICON } from './icons';
+
+export interface LabConfig {
+  title: string;
+  subject: string;
+  /** 底部物品栏展示的物品 defId 顺序。 */
+  palette: readonly string[];
+  createInitialScene(scene: Scene): void;
+  onExit(): void;
+}
+
+export interface LabHandle {
+  destroy(): void;
+}
+
+function escapeHtml(value: string): string {
+  return value
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;');
+}
+
+export function mountLab(host: HTMLElement, config: LabConfig): LabHandle {
+  const paletteDefs = config.palette
+    .map((id) => getItemDef(id))
+    .filter((def): def is ItemDef => def !== undefined);
+
+  host.innerHTML = `
+    <div class="lab">
+      <header class="lab-top">
+        <div class="lab-top__left">
+          <button class="tool-btn tool-btn--ghost" type="button" data-action="exit" aria-label="返回板块选择" title="返回板块选择">
+            ${ICON.back}<span class="tool-label">板块</span>
+          </button>
+          <div class="lab-title">
+            <span class="lab-title__subject">${escapeHtml(config.subject)}</span>
+            <h1 class="lab-title__name">${escapeHtml(config.title)}</h1>
+          </div>
+        </div>
+        <div class="lab-actions" role="toolbar" aria-label="实验台工具">
+          <button class="tool-btn" type="button" data-action="undo" title="撤销 (Ctrl+Z)" aria-label="撤销">
+            ${ICON.undo}<span class="tool-label">撤销</span>
+          </button>
+          <button class="tool-btn" type="button" data-action="redo" title="重做 (Ctrl+Shift+Z)" aria-label="重做">
+            ${ICON.redo}<span class="tool-label">重做</span>
+          </button>
+          <span class="tool-divider" aria-hidden="true"></span>
+          <button class="tool-btn tool-btn--icon" type="button" data-action="zoom-out" title="缩小 (-)" aria-label="缩小">
+            ${ICON.minus}
+          </button>
+          <button class="tool-btn tool-btn--zoom" type="button" data-action="zoom-reset" title="恢复 100% 缩放">100%</button>
+          <button class="tool-btn tool-btn--icon" type="button" data-action="zoom-in" title="放大 (+)" aria-label="放大">
+            ${ICON.plus}
+          </button>
+          <button class="tool-btn" type="button" data-action="fit" title="适应屏幕 (0)" aria-label="适应屏幕">
+            ${ICON.fit}<span class="tool-label">适应</span>
+          </button>
+        </div>
+      </header>
+      <main class="lab-stage">
+        <canvas class="lab-canvas" tabindex="0" aria-label="实验台画布：拖动摆放物品，空白处拖动平移，滚轮或双指缩放"></canvas>
+        <div class="lab-hint" aria-hidden="true">
+          <span><kbd>拖动</kbd> 移动物品</span>
+          <span><kbd>空白拖动</kbd> 平移</span>
+          <span><kbd>滚轮 / 双指</kbd> 缩放</span>
+        </div>
+        <aside class="lab-info" hidden aria-live="polite"></aside>
+        <div class="lab-palette-wrap">
+          <div class="lab-palette" role="toolbar" aria-label="添加物品">
+            <span class="lab-palette__label">物品</span>
+            <div class="lab-palette__items">
+              ${paletteDefs
+                .map(
+                  (def) => `
+                <button class="palette-item" type="button" data-def="${escapeHtml(def.id)}" title="${escapeHtml(def.description)}">
+                  <canvas class="palette-item__icon" aria-hidden="true"></canvas>
+                  <span class="palette-item__name">${escapeHtml(def.name)}</span>
+                </button>`,
+                )
+                .join('')}
+            </div>
+          </div>
+        </div>
+      </main>
+    </div>
+  `;
+
+  const root = host.querySelector<HTMLElement>('.lab');
+  const canvas = host.querySelector<HTMLCanvasElement>('.lab-canvas');
+  const info = host.querySelector<HTMLElement>('.lab-info');
+  if (!root || !canvas || !info) throw new Error('实验台界面初始化失败');
+
+  const scene = new Scene();
+  config.createInitialScene(scene);
+
+  const camera = new Camera();
+  const renderer = new SceneRenderer(canvas, scene, camera, ITEM_DEFS);
+  const commandStack = new CommandStack(120);
+  const controller = new LabController({ canvas, renderer, scene, camera, commandStack, defs: ITEM_DEFS });
+
+  // 物品栏预览图
+  for (const button of host.querySelectorAll<HTMLButtonElement>('.palette-item')) {
+    const def = getItemDef(button.dataset.def ?? '');
+    const preview = button.querySelector<HTMLCanvasElement>('canvas');
+    if (def && preview) drawDefPreview(preview, def, 38);
+  }
+
+  // 初次布局后让实验台适应视口
+  renderer.render();
+  fitBenchView(camera, renderer.viewport);
+
+  // 选中信息卡
+  const updateInfoPanel = (): void => {
+    const selected = scene.getSelectedItems();
+    if (selected.length !== 1) {
+      info.hidden = true;
+      info.innerHTML = '';
+      return;
+    }
+    const item = selected[0];
+    if (!item) return;
+    const def = getItemDef(item.defId);
+    if (!def) {
+      info.hidden = true;
+      return;
+    }
+    const container = item.state.kind === 'container' ? item.state.container : null;
+    info.hidden = false;
+    info.innerHTML = `
+      <div class="info-head">
+        <span class="info-chip">${escapeHtml(def.categoryLabel)}</span>
+        <span class="info-capacity">${container ? `${container.capacityMl} mL` : '工具'}</span>
+      </div>
+      <h2 class="info-name">${escapeHtml(def.name)}</h2>
+      <p class="info-desc">${escapeHtml(def.description)}</p>
+      ${
+        container
+          ? `<dl class="info-stats">
+              <div><dt>当前液体</dt><dd>${escapeHtml(describeLiquids(container))}</dd></div>
+              <div><dt>液面</dt><dd>${Math.round(fillFraction(container) * 100)}%</dd></div>
+              <div><dt>温度</dt><dd>${kelvinToCelsius(container.tempK).toFixed(1)} ℃</dd></div>
+            </dl>`
+          : ''
+      }
+      <button class="info-remove" type="button" data-action="remove-selected">
+        ${ICON.trash}<span>移除物品</span>
+      </button>
+    `;
+  };
+
+  scene.events.on('selection:change', updateInfoPanel);
+  scene.events.on('item:add', updateInfoPanel);
+  scene.events.on('item:remove', updateInfoPanel);
+  scene.events.on('item:change', updateInfoPanel);
+  updateInfoPanel();
+
+  const onClick = (event: MouseEvent): void => {
+    const target = event.target as HTMLElement | null;
+    if (!target) return;
+
+    const paletteButton = target.closest<HTMLElement>('.palette-item');
+    if (paletteButton && root.contains(paletteButton)) {
+      const defId = paletteButton.dataset.def;
+      if (defId) controller.addItem(defId);
+      return;
+    }
+
+    const actionButton = target.closest<HTMLElement>('[data-action]');
+    if (!actionButton || !root.contains(actionButton)) return;
+    switch (actionButton.dataset.action) {
+      case 'exit':
+        config.onExit();
+        break;
+      case 'undo':
+        controller.undo();
+        break;
+      case 'redo':
+        controller.redo();
+        break;
+      case 'zoom-in':
+        controller.zoomBy(1.2);
+        break;
+      case 'zoom-out':
+        controller.zoomBy(1 / 1.2);
+        break;
+      case 'zoom-reset':
+        controller.resetZoom();
+        break;
+      case 'fit':
+        controller.fitView();
+        break;
+      case 'remove-selected':
+        controller.removeSelected();
+        break;
+    }
+  };
+  root.addEventListener('click', onClick);
+
+  // 工具栏状态（撤销/重做可用性、缩放读数）
+  const undoButton = host.querySelector<HTMLButtonElement>('[data-action="undo"]');
+  const redoButton = host.querySelector<HTMLButtonElement>('[data-action="redo"]');
+  const zoomButton = host.querySelector<HTMLButtonElement>('[data-action="zoom-reset"]');
+  let lastUndoDisabled = false;
+  let lastRedoDisabled = false;
+  let lastZoomText = '';
+  const updateChrome = (): void => {
+    const undoDisabled = !commandStack.canUndo;
+    if (undoButton && undoDisabled !== lastUndoDisabled) {
+      undoButton.disabled = undoDisabled;
+      lastUndoDisabled = undoDisabled;
+    }
+    const redoDisabled = !commandStack.canRedo;
+    if (redoButton && redoDisabled !== lastRedoDisabled) {
+      redoButton.disabled = redoDisabled;
+      lastRedoDisabled = redoDisabled;
+    }
+    // 100% 对应 10 px/cm
+    const zoomText = `${Math.round(camera.zoom * 10)}%`;
+    if (zoomButton && zoomText !== lastZoomText) {
+      zoomButton.textContent = zoomText;
+      lastZoomText = zoomText;
+    }
+  };
+  updateChrome();
+
+  const loop = new FixedStepLoop({
+    fixedDt: 1 / 60,
+    update: () => {
+      // 物理与化学引擎接入后在此推进；当前仅渲染与交互。
+    },
+    render: () => {
+      renderer.render();
+      updateChrome();
+    },
+  });
+  loop.start();
+
+  let destroyed = false;
+  return {
+    destroy(): void {
+      if (destroyed) return;
+      destroyed = true;
+      loop.stop();
+      controller.destroy();
+      root.removeEventListener('click', onClick);
+      host.replaceChildren();
+    },
+  };
+}

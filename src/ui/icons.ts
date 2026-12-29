@@ -1,0 +1,15 @@
+/** 界面用矢量图标，统一使用 currentColor 描边。 */
+
+export const ICON = {
+  back: `<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg>`,
+  undo: `<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 7L4 12l5 5"/><path d="M4 12h10a5 5 0 0 1 0 10h-2"/></svg>`,
+  redo: `<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 7l5 5-5 5"/><path d="M20 12H10a5 5 0 0 0 0 10h2"/></svg>`,
+  plus: `<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>`,
+  minus: `<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M5 12h14"/></svg>`,
+  fit: `<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg>`,
+  trash: `<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v5M14 11v5"/></svg>`,
+  chem: `<svg viewBox="0 0 64 64" width="72" height="72" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M22 12h20"/><path d="M26 12v9L15 46a6 6 0 0 0 5.3 8.6h23.4A6 6 0 0 0 49 46L38 21v-9"/><path d="M19.5 40h25"/><circle cx="28" cy="47" r="2.1"/><circle cx="36" cy="51" r="1.5"/><circle cx="41" cy="44" r="1.2"/></svg>`,
+  mechanics: `<svg viewBox="0 0 64 64" width="72" height="72" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 16v32"/><path d="M8 32h5l3-8 5 16 5-16 5 16 5-16 5 16 4-8h5"/><rect x="47" y="21" width="12" height="22" rx="2.5"/><path d="M53 43v7M46 50h14"/></svg>`,
+  circuit: `<svg viewBox="0 0 64 64" width="72" height="72" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="42" cy="24" r="8.5"/><path d="M36.5 18.5l11 11M47.5 18.5l-11 11"/><path d="M42 32.5V49H27"/><path d="M22 49H9V15h33v.5"/><path d="M27 41v16M22 45v8"/></svg>`,
+  logo: `<svg viewBox="0 0 40 40" width="26" height="26" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 12h17v18a4 4 0 0 1-4 4h-9a4 4 0 0 1-4-4V12Z"/><path d="M10 21c3-2 6 2 9 0s5 2 8 0" fill="currentColor" stroke="none" opacity="0.9"/><path d="M27 16h3a4 4 0 0 1 0 8h-3"/></svg>`,
+} as const;
