@@ -1,4 +1,4 @@
-/** 通用实验台界面：顶部工具栏、Canvas 舞台、选中信息卡与底部物品栏。 */
+/** 通用实验台界面：顶部工具栏、左侧属性栏、Canvas 舞台与右侧道具栏。 */
 
 import { CommandStack } from '../core/command';
 import { FixedStepLoop } from '../core/loop';
@@ -15,7 +15,7 @@ import { ICON } from './icons';
 export interface LabConfig {
   title: string;
   subject: string;
-  /** 底部物品栏展示的物品 defId 顺序。 */
+  /** 右侧道具栏展示的物品 defId 顺序。 */
   palette: readonly string[];
   createInitialScene(scene: Scene): void;
   onExit(): void;
@@ -70,39 +70,49 @@ export function mountLab(host: HTMLElement, config: LabConfig): LabHandle {
           </button>
         </div>
       </header>
-      <main class="lab-stage">
-        <canvas class="lab-canvas" tabindex="0" aria-label="实验台画布：拖动摆放物品，空白处拖动平移，滚轮或双指缩放"></canvas>
-        <div class="lab-hint" aria-hidden="true">
-          <span><kbd>拖动</kbd> 移动物品</span>
-          <span><kbd>空白拖动</kbd> 平移</span>
-          <span><kbd>滚轮 / 双指</kbd> 缩放</span>
-        </div>
-        <aside class="lab-info" hidden aria-live="polite"></aside>
-        <div class="lab-pour-hint" hidden role="status" aria-live="polite"></div>
-        <div class="lab-palette-wrap">
-          <div class="lab-palette" role="toolbar" aria-label="添加物品">
-            <span class="lab-palette__label">物品</span>
-            <div class="lab-palette__items">
-              ${paletteDefs
-                .map(
-                  (def) => `
-                <button class="palette-item" type="button" data-def="${escapeHtml(def.id)}" title="${escapeHtml(def.description)}">
-                  <canvas class="palette-item__icon" aria-hidden="true"></canvas>
-                  <span class="palette-item__name">${escapeHtml(def.name)}</span>
-                </button>`,
-                )
-                .join('')}
-            </div>
+      <div class="lab-body">
+        <aside class="lab-props is-empty" aria-label="选中物品属性">
+          <div class="lab-panel__title">属性</div>
+          <div class="lab-props__body" aria-live="polite"></div>
+        </aside>
+        <main class="lab-stage">
+          <canvas class="lab-canvas" tabindex="0" aria-label="实验台画布：拖动摆放物品，空白处拖动平移，滚轮或双指缩放"></canvas>
+          <div class="lab-hint" aria-hidden="true">
+            <span><kbd>拖动</kbd> 移动物品</span>
+            <span><kbd>空白拖动</kbd> 平移</span>
+            <span><kbd>滚轮 / 双指</kbd> 缩放</span>
           </div>
-        </div>
-      </main>
+          <div class="lab-pour-hint" hidden role="status" aria-live="polite"></div>
+        </main>
+        <aside class="lab-palette-panel" aria-label="实验道具">
+          <div class="lab-palette__head">
+            <span class="lab-palette__label">实验道具</span>
+            <span class="lab-palette__count">${paletteDefs.length}</span>
+          </div>
+          <div class="lab-palette__items" role="toolbar" aria-label="添加道具" aria-orientation="vertical">
+            ${paletteDefs
+              .map(
+                (def) => `
+              <button class="palette-item" type="button" data-def="${escapeHtml(def.id)}" title="${escapeHtml(def.description)}" aria-label="添加${escapeHtml(def.name)}">
+                <canvas class="palette-item__icon" aria-hidden="true"></canvas>
+                <span class="palette-item__text">
+                  <span class="palette-item__name">${escapeHtml(def.name)}</span>
+                  <span class="palette-item__meta">${def.capacityMl ? `${def.capacityMl} mL` : escapeHtml(def.categoryLabel)}</span>
+                </span>
+              </button>`,
+              )
+              .join('')}
+          </div>
+        </aside>
+      </div>
     </div>
   `;
 
   const root = host.querySelector<HTMLElement>('.lab');
   const canvas = host.querySelector<HTMLCanvasElement>('.lab-canvas');
-  const info = host.querySelector<HTMLElement>('.lab-info');
-  if (!root || !canvas || !info) throw new Error('实验台界面初始化失败');
+  const props = host.querySelector<HTMLElement>('.lab-props');
+  const propsBody = host.querySelector<HTMLElement>('.lab-props__body');
+  if (!root || !canvas || !props || !propsBody) throw new Error('实验台界面初始化失败');
 
   const scene = new Scene();
   config.createInitialScene(scene);
@@ -116,57 +126,59 @@ export function mountLab(host: HTMLElement, config: LabConfig): LabHandle {
   for (const button of host.querySelectorAll<HTMLButtonElement>('.palette-item')) {
     const def = getItemDef(button.dataset.def ?? '');
     const preview = button.querySelector<HTMLCanvasElement>('canvas');
-    if (def && preview) drawDefPreview(preview, def, 38);
+    if (def && preview) drawDefPreview(preview, def, 36);
   }
 
   // 初次布局后让实验台适应视口
   renderer.render();
   fitBenchView(camera, renderer.viewport);
 
-  // 选中信息卡
-  const updateInfoPanel = (): void => {
+  // 左侧属性栏：展示当前选中物品的属性，未选中时给出占位提示
+  const updatePropsPanel = (): void => {
     const selected = scene.getSelectedItems();
-    if (selected.length !== 1) {
-      info.hidden = true;
-      info.innerHTML = '';
+    const item = selected.length === 1 ? selected[0] : undefined;
+    const def = item ? getItemDef(item.defId) : undefined;
+    if (!item || !def) {
+      props.classList.add('is-empty');
+      propsBody.innerHTML = `
+        <div class="props-empty">
+          <p class="props-empty__title">${selected.length > 1 ? `已选中 ${selected.length} 个物品` : '未选中物品'}</p>
+          <p class="props-empty__text">点击实验台上的物品，在这里查看它的属性。</p>
+        </div>
+      `;
       return;
     }
-    const item = selected[0];
-    if (!item) return;
-    const def = getItemDef(item.defId);
-    if (!def) {
-      info.hidden = true;
-      return;
-    }
+    props.classList.remove('is-empty');
     const container = item.state.kind === 'container' ? item.state.container : null;
-    info.hidden = false;
-    info.innerHTML = `
+    propsBody.innerHTML = `
       <div class="info-head">
         <span class="info-chip">${escapeHtml(def.categoryLabel)}</span>
         <span class="info-capacity">${container ? `${container.capacityMl} mL` : '工具'}</span>
       </div>
       <h2 class="info-name">${escapeHtml(def.name)}</h2>
       <p class="info-desc">${escapeHtml(def.description)}</p>
-      ${
-        container
-          ? `<dl class="info-stats">
-              <div><dt>当前液体</dt><dd>${escapeHtml(describeLiquids(container))}</dd></div>
+      <dl class="info-stats">
+        <div><dt>类别</dt><dd>${escapeHtml(def.categoryLabel)}</dd></div>
+        <div><dt>尺寸</dt><dd>${def.widthCm} × ${def.heightCm} cm</dd></div>
+        ${
+          container
+            ? `<div><dt>当前液体</dt><dd>${escapeHtml(describeLiquids(container))}</dd></div>
               <div><dt>液面</dt><dd>${Math.round(fillFraction(container) * 100)}%</dd></div>
-              <div><dt>温度</dt><dd>${kelvinToCelsius(container.tempK).toFixed(1)} ℃</dd></div>
-            </dl>`
-          : ''
-      }
+              <div><dt>温度</dt><dd>${kelvinToCelsius(container.tempK).toFixed(1)} ℃</dd></div>`
+            : ''
+        }
+      </dl>
       <button class="info-remove" type="button" data-action="remove-selected">
         ${ICON.trash}<span>移除物品</span>
       </button>
     `;
   };
 
-  scene.events.on('selection:change', updateInfoPanel);
-  scene.events.on('item:add', updateInfoPanel);
-  scene.events.on('item:remove', updateInfoPanel);
-  scene.events.on('item:change', updateInfoPanel);
-  updateInfoPanel();
+  scene.events.on('selection:change', updatePropsPanel);
+  scene.events.on('item:add', updatePropsPanel);
+  scene.events.on('item:remove', updatePropsPanel);
+  scene.events.on('item:change', updatePropsPanel);
+  updatePropsPanel();
 
   const onClick = (event: MouseEvent): void => {
     const target = event.target as HTMLElement | null;

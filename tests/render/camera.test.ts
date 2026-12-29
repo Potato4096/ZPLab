@@ -74,11 +74,17 @@ describe('Camera', () => {
     expect(center.y).toBeCloseTo(350, 6);
   });
 
-  it('fitBenchView 为底部物品栏留出空间', () => {
+  it('fitBenchView 让实验台居中并完整显示', () => {
     const camera = new Camera();
     fitBenchView(camera, viewport);
     const center = camera.worldToScreen(0, 0, viewport);
     expect(center.x).toBeCloseTo(600, 6);
-    expect(center.y).toBeLessThan(350);
+    expect(center.y).toBeCloseTo(350, 6);
+    const topLeft = camera.worldToScreen(BENCH.minX, BENCH.minY, viewport);
+    const bottomRight = camera.worldToScreen(BENCH.maxX, BENCH.maxY, viewport);
+    expect(topLeft.x).toBeGreaterThanOrEqual(36 - 0.01);
+    expect(topLeft.y).toBeGreaterThanOrEqual(36 - 0.01);
+    expect(bottomRight.x).toBeLessThanOrEqual(viewport.width - 36 + 0.01);
+    expect(bottomRight.y).toBeLessThanOrEqual(viewport.height - 36 + 0.01);
   });
 });

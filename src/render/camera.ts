@@ -71,8 +71,7 @@ export class Camera {
   }
 }
 
-/** 让整个实验台适应视口；底部物品栏会遮挡少量画面，因此把视野略微上移。 */
+/** 让整个实验台适应视口并居中。 */
 export function fitBenchView(camera: Camera, viewport: ViewportSize): void {
   camera.fit(BENCH, viewport, 36);
-  camera.centerY += 22 / camera.zoom;
 }

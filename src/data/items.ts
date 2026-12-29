@@ -74,7 +74,7 @@ export const ITEM_DEFS: Readonly<Record<string, ItemDef>> = {
   },
 };
 
-/** 底部物品栏的展示顺序。 */
+/** 实验道具栏的展示顺序。 */
 export const PALETTE_ORDER: readonly string[] = ['beaker', 'flask', 'test-tube', 'alcohol-lamp', 'glass-rod'];
 
 export function getItemDef(defId: string): ItemDef | undefined {
