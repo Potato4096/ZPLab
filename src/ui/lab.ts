@@ -8,7 +8,6 @@ import { describeLiquids, fillFraction, formatMl } from '../chem/container';
 import { getItemDef, ITEM_DEFS, type ItemDef } from '../data/items';
 import { LabController } from '../interaction/lab-controller';
 import { Camera, fitBenchView } from '../render/camera';
-import { getShapePalette } from '../render/palette';
 import { SceneRenderer } from '../render/renderer';
 import { drawDefPreview } from '../render/shapes';
 import { ICON } from './icons';
@@ -128,13 +127,13 @@ export function mountLab(host: HTMLElement, config: LabConfig): LabHandle {
   const commandStack = new CommandStack(120);
   const controller = new LabController({ canvas, renderer, scene, camera, commandStack, defs: ITEM_DEFS });
 
-  // 道具栏预览图（随主题重新绘制描边与填充）
+  // 道具栏预览图（来自已预加载的器皿素材，随主题切换重绘）
   const drawPalettePreviews = (): void => {
-    const shapePalette = getShapePalette(getTheme());
+    const theme = getTheme();
     for (const button of host.querySelectorAll<HTMLButtonElement>('.palette-item')) {
       const def = getItemDef(button.dataset.def ?? '');
       const preview = button.querySelector<HTMLCanvasElement>('canvas');
-      if (def && preview) drawDefPreview(preview, def, 36, shapePalette);
+      if (def && preview) drawDefPreview(preview, def, 36, theme);
     }
   };
   drawPalettePreviews();

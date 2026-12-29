@@ -1,0 +1,24 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="-2.4 -7.6 4.8 15.2">
+  <!-- 量筒（100 mL）：细长筒身与加宽底座。 -->
+  <defs>
+    <path id="cavity" data-cavity="true"
+      data-liquid-x="-0.9" data-liquid-w="1.8" data-liquid-top="-6.9" data-liquid-bottom="6.51"
+      d="M -0.9 -7.02 L -0.9 6.21 Q -0.9 6.51 -0.6 6.51 L 0.6 6.51 Q 0.9 6.51 0.9 6.21 L 0.9 -7.02 Z"/>
+  </defs>
+  <g id="base">
+    <path d="M -1.44 -7.18 L -1.12 -7.08 L -1.12 6.63 L -2.32 7.23 Q -2.32 7.48 -2.04 7.48 L 2.04 7.48 Q 2.32 7.48 2.32 7.23 L 1.12 6.63 L 1.12 -7.08 L 1.44 -7.18 Z"
+      fill="var(--glass-fill, rgba(158, 196, 228, 0.07))"/>
+  </g>
+  <g id="overlay" fill="none" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M -1.44 -7.18 L -1.12 -7.08 L -1.12 6.63 L -2.32 7.23 Q -2.32 7.48 -2.04 7.48 L 2.04 7.48 Q 2.32 7.48 2.32 7.23 L 1.12 6.63 L 1.12 -7.08 L 1.44 -7.18 Z"
+      stroke="var(--glass-stroke, rgba(205, 224, 242, 0.82))" stroke-width="0.16"/>
+    <path d="M -1.44 -7.18 L 1.44 -7.18"
+      stroke="var(--glass-rim, rgba(235, 244, 252, 0.76))" stroke-width="0.14"/>
+    <path d="M -0.7 -5.88 L -0.7 6.03"
+      stroke="var(--glass-highlight, rgba(255, 255, 255, 0.42))" stroke-width="0.085"/>
+    <path d="M 0.26 5.169 L 0.98 5.169 M 0.26 2.487 L 0.98 2.487 M 0.26 -0.195 L 0.98 -0.195 M 0.26 -2.877 L 0.98 -2.877 M 0.26 -5.559 L 0.98 -5.559 M 0.26 -6.9 L 0.98 -6.9"
+      stroke="var(--tick-stroke, rgba(214, 232, 248, 0.5))" stroke-width="0.05"/>
+    <path d="M 0.56 3.828 L 0.98 3.828 M 0.56 1.146 L 0.98 1.146 M 0.56 -1.536 L 0.98 -1.536 M 0.56 -4.218 L 0.98 -4.218"
+      stroke="var(--tick-stroke, rgba(214, 232, 248, 0.5))" stroke-width="0.05"/>
+  </g>
+</svg>

@@ -1,6 +1,7 @@
 /** 无机化学板块：当前提供自由的溶液与器皿实验台。 */
 
 import { mountLab } from '../../ui/lab';
+import { preloadShapeAssets } from '../../render/shape-assets';
 import { PALETTE_ORDER } from '../../data/items';
 import { liquidMolesForVolume } from '../../data/substances';
 import { createContainerState, type ContainerState, type Scene } from '../../core/scene';
@@ -73,5 +74,11 @@ export function create(host: HTMLElement, context: LabModuleContext): LabModuleH
   });
 }
 
-const moduleDefinition: LabModule = { create };
+/** 进入板块前预加载器皿 SVG 素材。 */
+export const preload = preloadShapeAssets;
+
+const moduleDefinition: LabModule = {
+  preload,
+  create,
+};
 export default moduleDefinition;

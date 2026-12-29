@@ -1,0 +1,22 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="-4.1 -5.9 8.2 11.8">
+  <!-- 广口瓶（250 mL）：短颈、宽口、圆弧肩部。 -->
+  <defs>
+    <path id="cavity" data-cavity="true"
+      data-liquid-x="-3.76" data-liquid-w="7.52" data-liquid-top="-5.22" data-liquid-bottom="5.494"
+      d="M -2.036 -5.4 L -2.036 -3.476 Q -2.036 -1.788 -3.76 -1.538 L -3.76 4.594 Q -3.76 5.494 -2.86 5.494 L 2.86 5.494 Q 3.76 5.494 3.76 4.594 L 3.76 -1.538 Q 2.036 -1.788 2.036 -3.476 L 2.036 -5.4 Z"/>
+  </defs>
+  <g id="base">
+    <path d="M -2.296 -5.6 L -2.296 -3.476 Q -2.296 -1.938 -4.02 -1.588 L -4.02 4.88 Q -4.02 5.78 -3.12 5.78 L 3.12 5.78 Q 4.02 5.78 4.02 4.88 L 4.02 -1.588 Q 2.296 -1.938 2.296 -3.476 L 2.296 -5.6 Z"
+      fill="var(--glass-fill, rgba(158, 196, 228, 0.07))"/>
+  </g>
+  <g id="overlay" fill="none" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M -2.296 -5.6 L -2.296 -3.476 Q -2.296 -1.938 -4.02 -1.588 L -4.02 4.88 Q -4.02 5.78 -3.12 5.78 L 3.12 5.78 Q 4.02 5.78 4.02 4.88 L 4.02 -1.588 Q 2.296 -1.938 2.296 -3.476 L 2.296 -5.6 Z"
+      stroke="var(--glass-stroke, rgba(205, 224, 242, 0.82))" stroke-width="0.17"/>
+    <path d="M -2.536 -5.58 L 2.536 -5.58"
+      stroke="var(--glass-rim, rgba(235, 244, 252, 0.76))" stroke-width="0.24"/>
+    <path d="M -3.4 -0.688 L -3.4 3.38"
+      stroke="var(--glass-highlight, rgba(255, 255, 255, 0.42))" stroke-width="0.095"/>
+    <path d="M 2.59 3.7485 L 3.42 3.7485 M 2.59 2.103 L 3.42 2.103 M 2.59 0.4575 L 3.42 0.4575"
+      stroke="var(--tick-stroke, rgba(214, 232, 248, 0.5))" stroke-width="0.055"/>
+  </g>
+</svg>

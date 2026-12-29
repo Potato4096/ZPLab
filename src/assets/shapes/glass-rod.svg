@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="-0.7 -9 1.4 18">
+  <!-- 玻璃棒：两端圆头的实心玻璃细杆。 -->
+  <g id="base">
+    <path d="M -0.6 -8.3 A 0.6 0.6 0 0 1 0.6 -8.3 L 0.6 8.3 A 0.6 0.6 0 0 1 -0.6 8.3 Z"
+      fill="var(--glass-fill, rgba(158, 196, 228, 0.07))"/>
+  </g>
+  <g id="overlay" fill="none" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M -0.6 -8.3 A 0.6 0.6 0 0 1 0.6 -8.3 L 0.6 8.3 A 0.6 0.6 0 0 1 -0.6 8.3 Z"
+      stroke="var(--glass-stroke, rgba(205, 224, 242, 0.82))" stroke-width="0.14"/>
+    <path d="M -0.2 -7.7 L -0.2 7.5"
+      stroke="var(--glass-highlight, rgba(255, 255, 255, 0.42))" stroke-width="0.1"/>
+  </g>
+</svg>

@@ -87,7 +87,14 @@ interface ContainerState {
 
 - 主页只加载 `src/data/modules` 中的轻量模块清单（分类、图标、简介、入口）。
 - 进入某个学科后，通过动态 `import()` 加载对应模块 chunk，模块自带物品定义、素材、初始场景与求解器扩展。
+- 模块可声明 `preload()`，壳层在创建模块前等待其完成；无机化学模块借此预加载器皿 SVG 素材。
 - 构建时由 Vite 自动分包，各学科模块不会进入首屏包。
+
+## 6.1 素材资源
+
+- 静态图形一律以独立 SVG 文件存放在 `src/assets/`：界面图标在 `icons/`，实验器皿在 `shapes/`，业务代码不直接拼路径或内联 SVG。
+- 器皿 SVG 的 `viewBox` 与物品包围盒一致（cm），内部分 `base` / `overlay` 两层并在 `<defs>` 中声明内腔 `#cavity`；加载器按主题替换配色变量后预解码为图像缓存，渲染层只叠合图层并绘制动态液体。
+- 新增器皿只需添加与 `ItemShape` 同名的 SVG 文件；图标与器皿素材均为自绘，来源登记在 `docs/CREDITS.md`。
 
 ## 7. 存储
 
@@ -102,6 +109,7 @@ interface ContainerState {
 | 主页与模块按需加载 | 已完成（`src/ui/home.ts`、`src/data/modules.ts`） |
 | 核心内核（时间步、事件、撤销、场景） | 已完成（`src/core/`） |
 | 渲染与实验台交互（缩放、拖拽、命令、信息卡） | 已完成（`src/render/`、`src/interaction/`、`src/ui/lab.ts`） |
+| 器皿与图标 SVG 素材及预加载 | 已完成（`src/assets/`、`src/render/shape-assets.ts`） |
 | 容器倾倒与液体转移（提示、容量限制、撤销重做） | 已完成（`src/chem/pour.ts`、`src/interaction/pour-target.ts`） |
 | 左右侧栏布局（左侧属性、右侧道具） | 已完成（`src/ui/lab.ts`） |
 | 亮暗主题与 Canvas 调色板 | 已完成（`src/ui/theme.ts`、`src/render/palette.ts`） |

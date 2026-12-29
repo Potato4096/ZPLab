@@ -13,6 +13,8 @@ export interface LabModuleHandle {
 }
 
 export interface LabModule {
+  /** 进入板块前调用，用于提前加载本模块所需素材。 */
+  preload?(): Promise<void>;
   create(host: HTMLElement, context: LabModuleContext): LabModuleHandle;
 }
 

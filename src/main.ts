@@ -35,6 +35,8 @@ async function openModule(manifest: ModuleManifest): Promise<void> {
   const token = ++loadToken;
   const module = await manifest.load();
   if (token !== loadToken) return;
+  await module.preload?.();
+  if (token !== loadToken) return;
 
   labHandle?.destroy();
   host.replaceChildren();

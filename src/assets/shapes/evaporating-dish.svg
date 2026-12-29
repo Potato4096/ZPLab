@@ -1,0 +1,26 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="-5 -2.3 10 4.6">
+  <!-- 蒸发皿（60 mL）：瓷质浅碗。 -->
+  <defs>
+    <linearGradient id="dishBody" gradientUnits="userSpaceOnUse" x1="-4.84" y1="-1.75" x2="4.84" y2="2.12">
+      <stop offset="0" stop-color="var(--porcelain-light, #f4f7fa)"/>
+      <stop offset="0.6" stop-color="var(--porcelain-light, #f4f7fa)"/>
+      <stop offset="1" stop-color="var(--porcelain-dark, #b9c5d1)"/>
+    </linearGradient>
+    <path id="cavity" data-cavity="true"
+      data-liquid-x="-4.5" data-liquid-w="9" data-liquid-top="-1.53" data-liquid-bottom="1.78"
+      d="M -4.5 -1.63 C -4.2 0.2455 -2.2 1.78 0 1.78 C 2.2 1.78 4.2 0.2455 4.5 -1.63 Z"/>
+  </defs>
+  <g id="base">
+    <path d="M -4.84 -1.75 C -4.49 0.3785 -2.5 2.12 0 2.12 C 2.5 2.12 4.49 0.3785 4.84 -1.75 Z" fill="url(#dishBody)"/>
+    <path d="M -4.5 -1.63 C -4.2 0.2455 -2.2 1.78 0 1.78 C 2.2 1.78 4.2 0.2455 4.5 -1.63 Z"
+      fill="var(--porcelain-dark, #b9c5d1)" fill-opacity="0.35"/>
+  </g>
+  <g id="overlay" fill="none" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M -4.84 -1.75 C -4.49 0.3785 -2.5 2.12 0 2.12 C 2.5 2.12 4.49 0.3785 4.84 -1.75 Z"
+      stroke="var(--porcelain-stroke, #e8eef4)" stroke-width="0.16"/>
+    <ellipse cx="0" cy="-1.75" rx="4.84" ry="0.62"
+      stroke="var(--porcelain-stroke, #e8eef4)" stroke-width="0.14"/>
+    <ellipse cx="0" cy="-1.75" rx="4.54" ry="0.46"
+      stroke="var(--porcelain-dark, #b9c5d1)" stroke-width="0.1"/>
+  </g>
+</svg>

@@ -1,0 +1,22 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="-5.2 -7.2 10.4 14.4">
+  <!-- 圆底烧瓶（250 mL）：球形瓶身与细瓶颈。 -->
+  <defs>
+    <path id="cavity" data-cavity="true"
+      data-liquid-x="-4.58" data-liquid-w="9.16" data-liquid-top="-2.4" data-liquid-bottom="6.76"
+      d="M -4.58 2.18 A 4.58 4.58 0 1 0 4.58 2.18 A 4.58 4.58 0 1 0 -4.58 2.18 Z"/>
+  </defs>
+  <g id="base">
+    <path d="M -1.18 -6.86 L -1.18 -1.9846 L -2.5052 -1.9846 L -4.7146 1 A 4.86 4.86 0 1 0 4.7146 1 L 2.5052 -1.9846 L 1.18 -1.9846 L 1.18 -6.86 Z"
+      fill="var(--glass-fill, rgba(158, 196, 228, 0.07))"/>
+  </g>
+  <g id="overlay" fill="none" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M -1.18 -6.86 L -1.18 -1.9846 L -2.5052 -1.9846 L -4.7146 1 A 4.86 4.86 0 1 0 4.7146 1 L 2.5052 -1.9846 L 1.18 -1.9846 L 1.18 -6.86 Z"
+      stroke="var(--glass-stroke, rgba(205, 224, 242, 0.82))" stroke-width="0.17"/>
+    <path d="M -1.4 -6.84 L 1.4 -6.84"
+      stroke="var(--glass-rim, rgba(235, 244, 252, 0.76))" stroke-width="0.22"/>
+    <path d="M -0.76 -5.96 L -0.76 -2.085"
+      stroke="var(--glass-highlight, rgba(255, 255, 255, 0.42))" stroke-width="0.095"/>
+    <path d="M -3.183 4.981 A 4.24 4.24 0 0 1 -4.209 2.694"
+      stroke="var(--glass-highlight, rgba(255, 255, 255, 0.42))" stroke-width="0.095"/>
+  </g>
+</svg>

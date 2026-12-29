@@ -224,7 +224,7 @@ export class SceneRenderer {
     ctx.rotate(item.rotation);
     const lift = dragging ? 1.025 : 1;
     ctx.scale(camera.zoom * lift, camera.zoom * lift);
-    drawItemShape(ctx, def, item.state, palette);
+    drawItemShape(ctx, def, item.state, this.theme);
     ctx.restore();
   }
 

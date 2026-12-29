@@ -30,8 +30,9 @@ npm run typecheck # 仅类型检查
 
 ```
 index.html            应用入口
-public/               原样复制的静态资源（图标等）
+public/               原样复制的公共静态资源（站点图标等）
 src/
+  assets/             独立 SVG 素材（器皿造型、界面图标）
   core/               时间步循环、事件总线、单位、命令撤销栈、场景模型
   chem/               物质库、热力学、自动配平、平衡与动力学、相变
   render/             Canvas 渲染与相机
