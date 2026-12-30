@@ -191,11 +191,11 @@ describe('电学模块物品', () => {
     if (glassRod) expect(describeCircuitSpec(glassRod)).toEqual([]);
   });
 
-  it('主页模块清单中电学板块已开放并可按需加载', () => {
+  it('主页模块清单中电学板块已开放并指向独立页面', () => {
     const electricity = MODULES.find((module) => module.id === 'electricity');
     expect(electricity).toBeDefined();
     expect(electricity?.status).toBe('available');
-    expect(typeof electricity?.load).toBe('function');
+    expect(electricity?.page).toBe('electricity.html');
     expect(electricity?.icon).toBe('circuit');
   });
 });

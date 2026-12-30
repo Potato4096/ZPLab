@@ -6,6 +6,10 @@
 
 ### 新增
 
+- 多页架构：主页 `index.html` 与各学科板块拆分为独立 HTML 页面（`inorganic.html`、`mechanics.html`、`electricity.html`）；主页板块卡片改为指向对应页面的链接，实验台「板块」按钮整页返回 `index.html`。每个页面只加载自身入口脚本与共享运行时，可直接访问、刷新与分享（ADR 0003）。
+- 板块页面入口：新增 `src/entries/<id>.ts` 与 `src/ui/module-page.ts`，统一处理主题初始化与切换、标题、素材预加载、实验台挂载及加载失败提示；各页首屏前套用本地保存的主题，跨页保持亮暗主题。
+- 构建多入口：`ModuleManifest` 以 `page` 取代 `load`，`src/data/modules.ts` 只保留元信息，`vite.config.ts` 据清单生成 `rollupOptions.input`；开启 `allowImportingTsExtensions`。
+- 新增 `tests/modules/pages.test.ts` 5 条测试（独立页面与入口脚本、页面文件名唯一、首屏主题脚本与单页脚本、主页轻量入口、清单无动态引入），总计 198 条。
 - 电学接线交互：从元件接线柱拖到另一接线柱即可新建一根两端连接的导线；拖动悬空导线端头可接到接线柱；松开在空白处则保持悬空。导线连接与端头拖动均封装为命令，支持撤销/重做。
 - 电路交互与求解接入：电学模块新增扩展 `src/modules/electricity/extension.ts`，监听场景变化调用 `solveSceneCircuit`，把电压、电流、功率、亮度、读数与超量程标记写回各元件，并显示「未接电源 / 断路 / 通路 / 电路冲突」状态面板、最大电流与电源输出功率。
 - 开关与读数：点击开关（或撤销/重做）切换开合，按状态选用断开/闭合 SVG 素材；属性栏显示电路实时读数（端电压、电流、输出功率、实际功率、亮度、电表读数、导线两端连接）。
@@ -70,6 +74,7 @@
 
 ### 变更
 
+- 主页不再在页内动态加载模块：移除 `renderHome` 的加载态、错误提示与 `ModuleManifest.load`，移除对应 `.is-loading`、`.modules__error` 样式与 `breathe` 动画，新增板块页面启动占位与错误样式。
 - 界面图标由内联 SVG 字符串改为导入 `src/assets/icons/*.svg`；器皿渲染改为组合预加载的 SVG 素材图层；`LabModule` 新增可选 `preload()` 钩子，`main.ts` 在挂载模块前等待素材就绪。
 - 提交规范：任务拆分为多个可独立验收的小任务时，每个小任务单独提交，并同步更新 CHANGELOG 与任务文档。
 - Vitest 配置独立为 `vitest.config.ts` 并启用全局 API；开发依赖锁定为 Vite 8、Vitest 4、TypeScript 7 兼容组合。

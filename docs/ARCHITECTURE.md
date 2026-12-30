@@ -5,7 +5,7 @@
 ## 1. 总体分层
 
 ```
-Shell 壳层          主页、分类导航、按需加载模块、设置
+Shell 壳层          主页、各板块独立页面、分类导航、设置
 Scene 场景层        物品数据、摆放/层级、选中状态
 Interaction 交互层  指针、拾取、拖拽、吸附、倾倒判定、工具
 Engine 引擎层       ┌ 力学求解器
@@ -108,13 +108,18 @@ interface ContainerState {
 4. **MNA 求解与导线电流**：`solveMna` 列写节点 KCL 与电压源约束 `V+ − V− = E`，带内阻电压源拆为内阻与理想电压源串联并引入内部节点；每个连通分量取最小编号节点为参考地，高斯-约当消元带部分主元。支路约定 `voltageV = V左 − V右`、`currentA` 为左→右电流、`powerW` 为吸收功率（电池放电为负）；灯泡亮度 = 实际功率 / 额定功率（钳制 0–1），电流表读数 = −电流（从“+”流入为正），电压表读数 = −`voltageV`，超量程标记 `overRange`。场景求解另以导线和闭合开关为边在接线柱顶点上建生成森林，按子树注入电流分配每根导线的左→右电流 `wireCurrents`（并联冗余边记 0），供电流光点动画使用。
 5. **交互与渲染**：`src/electricity/wire.ts` 计算导线视觉端点（连接端吸附接线柱、悬空端留在导线本体）、命中检测与端头拖动/连接，元件移动后导线端点无需改写数据即可跟随；`LabController` 支持从接线柱拖出新导线、拖动悬空端接线、点击开关切换（均经命令撤销），悬停接线柱与有效目标分别高亮。电学扩展监听场景事件求解并写回读数，在属性栏底部展示电路状态（未接电源 / 断路 / 通路 / 电路冲突）、最大电流与电源输出功率；渲染器与素材层按状态选用开关闭合素材、拉伸导线、叠加灯泡光晕与灯丝高亮、绘制电表指针与读数胶囊、沿导线绘制电流光点。
 
-## 7. 模块与懒加载
+## 7. 多页结构与独立板块页面
 
-- 主页只加载 `src/data/modules` 中的轻量模块清单（分类、图标、简介、入口）。
-- 进入某个学科后，通过动态 `import()` 加载对应模块 chunk，模块自带物品定义、素材、初始场景与求解器扩展。
-- 模块可声明 `preload()`，壳层在创建模块前等待其完成；无机化学模块借此预加载器皿 SVG 素材。
-- 模块可在 `mountLab` 配置中提供 `extension`，挂载工具栏扩展容器、属性栏底部常驻容器，并在每个固定步长收到 `update(dt)`、销毁时收到 `destroy()`。
-- 构建时由 Vite 自动分包，各学科模块不会进入首屏包。
+站点是多页应用（MPA，决策见 [ADR 0003](adr/0003-板块独立页面.md)）：主页与每个实验板块各自一份独立的 HTML 文件，互不挤在同一个页面里。
+
+- **页面划分**：根目录 `index.html` 是主页；每个开放的板块有同级的独立 HTML（`inorganic.html`、`mechanics.html`、`electricity.html`），各自拥有独立标题、描述与入口脚本，可以单独访问、刷新和分享。
+- **主页**：`src/main.ts` 只初始化主题并渲染板块卡片（`src/ui/home.ts`），卡片是指向对应板块 HTML 的普通链接（`href="./<page>"`）；主页不加载任何板块代码。未开放的板块渲染为不可点击的「筹备中」卡片。
+- **板块页面**：每个板块的入口脚本在 `src/entries/<id>.ts`，静态引入本板块模块、共享样式与 `src/ui/module-page.ts`。`startModulePage()` 负责初始化主题与主题切换事件委托、设置页面标题、等待 `module.preload()` 预加载素材、把 `module.create()` 挂载到 `#app`；素材或模块加载失败时显示错误提示与返回主页链接。实验台左上角「板块」按钮通过整页跳转到 `index.html` 返回主页。
+- **主题与状态**：所有 HTML 都带同一段首屏前内联脚本，读取 `localStorage['zplab:settings']` 并设置根元素 `data-theme` 与 `color-scheme`，避免闪烁；页面间通过本地设置保持亮暗主题。板块之间不共享运行时状态，切换页面即整页跳转。
+- **模块清单**：`src/data/modules.ts` 只保存轻量元信息与页面文件名 `page`，不引入模块实现。`vite.config.ts` 据此为 `rollupOptions.input` 收集主页与各板块 HTML 入口。
+- **加载与分包**：构建后每个板块页面只加载自己的入口 chunk 与共享运行时（`module-page`、主题与样式），主页不会下载任何板块代码；同一板块的素材由 `preload()` 在挂载前预加载。
+- **新增板块**：需要模块实现（`src/modules/<id>/`）、入口脚本（`src/entries/<id>.ts`）、根目录 HTML（`<id>.html`，含统一头部主题脚本）与清单条目四处；`tests/modules/pages.test.ts` 会校验清单、页面与入口脚本一致。
+- **扩展机制**：模块可在 `mountLab` 配置中提供 `extension`，挂载工具栏扩展容器、属性栏底部常驻容器，并在每个固定步长收到 `update(dt)`、销毁时收到 `destroy()`。
 
 ## 7.1 素材资源
 
@@ -132,7 +137,7 @@ interface ContainerState {
 | 层 | 状态 |
 | --- | --- |
 | 脚手架、构建、文档 | 已就绪 |
-| 主页与模块按需加载 | 已完成（`src/ui/home.ts`、`src/data/modules.ts`） |
+| 多页架构：主页与各板块独立页面 | 已完成（`index.html`、`inorganic.html`、`mechanics.html`、`electricity.html`、`src/entries/`、`src/ui/home.ts`、`src/ui/module-page.ts`、`src/data/modules.ts`） |
 | 核心内核（时间步、事件、撤销、场景） | 已完成（`src/core/`） |
 | 渲染与实验台交互（缩放、拖拽、命令、信息卡） | 已完成（`src/render/`、`src/interaction/`、`src/ui/lab.ts`） |
 | 器皿与图标 SVG 素材及预加载 | 已完成（`src/assets/`、`src/render/shape-assets.ts`） |

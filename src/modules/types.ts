@@ -1,4 +1,4 @@
-/** 学科模块契约：主页只加载清单，进入板块时再动态加载模块代码。 */
+/** 学科模块契约：每个板块是独立 HTML 页面，页面入口脚本静态引入本模块。 */
 
 import type { Scene } from '../core/scene';
 import type { ItemDef } from '../data/items';
@@ -31,8 +31,8 @@ export interface ModuleManifest {
   description: string;
   icon: ModuleIcon;
   status: ModuleStatus;
-  /** 仅在进入该板块时调用，用于按需加载模块分包。 */
-  load?: () => Promise<LabModule>;
+  /** 该板块独立 HTML 页面在站点根目录下的文件名，如 `electricity.html`。 */
+  page: string;
 }
 
 /** 模块扩展运行环境：提供场景、渲染器与稳定的界面挂载点。 */

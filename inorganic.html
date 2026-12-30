@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <meta name="theme-color" content="#0e1116" />
+    <meta name="description" content="ZPLab 无机化学实验台 —— 自由取用实验器皿，配制溶液、混合倾倒、观察反应。" />
+    <link rel="icon" type="image/svg+xml" href="./favicon.svg" />
+    <script>
+      // 首屏渲染前先套用主题，避免刷新时闪一下默认配色。
+      (function () {
+        var theme = null;
+        try {
+          var settings = JSON.parse(localStorage.getItem('zplab:settings') || 'null');
+          if (settings && settings.schemaVersion === 1 && (settings.theme === 'light' || settings.theme === 'dark')) {
+            theme = settings.theme;
+          }
+        } catch (error) {}
+        if (!theme) {
+          theme = window.matchMedia && window.matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark';
+        }
+        document.documentElement.dataset.theme = theme;
+        document.documentElement.style.colorScheme = theme;
+      })();
+    </script>
+    <title>无机化学 · ZPLab 扎啤实验室</title>
+  </head>
+  <body>
+    <div id="app"><p class="boot-status">正在准备实验台…</p></div>
+    <script type="module" src="/src/entries/inorganic.ts"></script>
+  </body>
+</html>

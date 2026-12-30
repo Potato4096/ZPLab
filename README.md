@@ -31,23 +31,29 @@ npm run typecheck # 仅类型检查
 ## 目录结构
 
 ```
-index.html            应用入口
+index.html            主页入口
+inorganic.html        无机化学板块页面
+mechanics.html        力学板块页面
+electricity.html      电学板块页面
 public/               原样复制的公共静态资源（站点图标等）
 src/
+  entries/            各板块页面入口脚本
   assets/             独立 SVG 素材（器皿与学科元件、界面图标）
   core/               时间步循环、事件总线、单位、命令撤销栈、场景模型
   chem/               物质库、热力学、自动配平、平衡与动力学、相变
   mechanics/          力学求解器、场景绑定与模拟控制
-  electricity/        电路元件规格、接线柱几何与电学求解器（MNA 规划中）
+  electricity/        电路元件规格、接线柱几何与电学求解器（MNA）
   render/             Canvas 渲染与相机
   interaction/        指针、拾取、拖拽、吸附、倾倒判定
   modules/            学科模块（力学、电学、无机化学等）
-  ui/                 主页、工具栏、面板
+  ui/                 主页、板块页面启动、工具栏、面板
   storage/            IndexedDB / localStorage
   data/               静态数据
 tests/                Vitest 单元测试
 docs/                 架构、路线图、任务、ADR、变更日志
 ```
+
+站点为多页应用：主页与每个学科板块各自一份独立 HTML，互不挤在同一个页面里；各板块页面可单独访问，只加载自己的入口脚本与模块代码。
 
 ## 文档
 

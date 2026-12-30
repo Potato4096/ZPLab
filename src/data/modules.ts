@@ -1,4 +1,4 @@
-/** 主页展示的板块清单。这里只放轻量元信息，load 返回动态 import 以触发分包。 */
+/** 板块清单：主页据此渲染入口卡片，构建配置据此收集各板块独立 HTML 页面。只放轻量元信息，不引入模块代码。 */
 
 import type { ModuleManifest } from '../modules/types';
 
@@ -14,7 +14,7 @@ export const MODULES: readonly ModuleManifest[] = [
     description: '自由取用烧杯、锥形瓶与试管，配制溶液、混合倾倒，观察由热力学与动力学实时计算出的反应。',
     icon: 'beaker',
     status: 'available',
-    load: () => import('../modules/inorganic'),
+    page: 'inorganic.html',
   },
   {
     id: 'mechanics',
@@ -25,7 +25,7 @@ export const MODULES: readonly ModuleManifest[] = [
     description: '在实验台上摆放斜面、弹簧与滑块，观察受力、运动与能量如何按牛顿定律演化。',
     icon: 'mechanics',
     status: 'available',
-    load: () => import('../modules/mechanics'),
+    page: 'mechanics.html',
   },
   {
     id: 'electricity',
@@ -36,7 +36,7 @@ export const MODULES: readonly ModuleManifest[] = [
     description: '用导线连接电池、开关与灯泡，电路由节点法求解器实时求解，看到真实的电流与电压分布。',
     icon: 'circuit',
     status: 'available',
-    load: () => import('../modules/electricity'),
+    page: 'electricity.html',
   },
 ];
 

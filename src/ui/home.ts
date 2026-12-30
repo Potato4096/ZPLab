@@ -1,11 +1,7 @@
-/** 主页：展示实验板块，点击可用的板块后再按需加载对应模块。 */
+/** 主页：展示实验板块，每个可用的板块链接到自己的独立 HTML 页面。 */
 
 import { MODULES, type ModuleManifest } from '../data/modules';
 import { ICON } from './icons';
-
-export interface HomeOptions {
-  onOpen(module: ModuleManifest): Promise<void>;
-}
 
 function escapeHtml(value: string): string {
   return value
@@ -39,10 +35,10 @@ function cardHtml(module: ModuleManifest, index: number): string {
 
   if (module.status === 'available') {
     return `
-      <button class="module-card module-card--available" type="button" data-module="${escapeHtml(module.id)}" style="--card-i:${index}">
+      <a class="module-card module-card--available" href="./${escapeHtml(module.page)}" data-module="${escapeHtml(module.id)}" style="--card-i:${index}">
         ${top}
         <span class="module-card__cta"><span class="module-card__cta-text">进入实验台</span><span class="module-card__arrow" aria-hidden="true">→</span></span>
-      </button>
+      </a>
     `;
   }
   return `
@@ -53,7 +49,7 @@ function cardHtml(module: ModuleManifest, index: number): string {
   `;
 }
 
-export function renderHome(host: HTMLElement, options: HomeOptions): void {
+export function renderHome(host: HTMLElement): void {
   host.innerHTML = `
     <div class="home">
       <div class="home__glow home__glow--amber" aria-hidden="true"></div>
@@ -88,12 +84,11 @@ export function renderHome(host: HTMLElement, options: HomeOptions): void {
         <section class="modules" aria-labelledby="modules-heading">
           <div class="modules__head">
             <h2 id="modules-heading">选择实验板块</h2>
-            <span class="modules__sub">按需加载 · 进入板块时才下载对应模块</span>
+            <span class="modules__sub">独立页面 · 进入哪个板块才加载哪个</span>
           </div>
           <div class="module-grid">
             ${MODULES.map((module, index) => cardHtml(module, index)).join('')}
           </div>
-          <p class="modules__error" role="alert" hidden></p>
         </section>
 
         <footer class="home-footer">
@@ -104,39 +99,6 @@ export function renderHome(host: HTMLElement, options: HomeOptions): void {
       </div>
     </div>
   `;
-
-  const errorBox = host.querySelector<HTMLElement>('.modules__error');
-  let loading = false;
-
-  host.querySelector('.module-grid')?.addEventListener('click', async (event) => {
-    const target = event.target as HTMLElement | null;
-    const button = target?.closest<HTMLButtonElement>('.module-card--available');
-    if (!button || loading) return;
-    const module = MODULES.find((item) => item.id === button.dataset.module);
-    if (!module?.load) return;
-    if (errorBox) errorBox.hidden = true;
-
-    loading = true;
-    button.classList.add('is-loading');
-    const ctaText = button.querySelector<HTMLElement>('.module-card__cta-text');
-    const arrow = button.querySelector<HTMLElement>('.module-card__arrow');
-    if (ctaText) ctaText.textContent = '正在加载模块…';
-    if (arrow) arrow.textContent = '';
-
-    try {
-      await options.onOpen(module);
-    } catch (error) {
-      console.error('模块加载失败', error);
-      loading = false;
-      button.classList.remove('is-loading');
-      if (ctaText) ctaText.textContent = '加载失败，点击重试';
-      if (arrow) arrow.textContent = '→';
-      if (errorBox) {
-        errorBox.hidden = false;
-        errorBox.textContent = '模块加载失败，请检查网络后重试。';
-      }
-    }
-  });
 
   host.querySelector<HTMLElement>('.hero')?.classList.add('is-ready');
   host.querySelector<HTMLElement>('.modules')?.classList.add('is-ready');
