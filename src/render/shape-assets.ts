@@ -1,11 +1,11 @@
-/** 实验器皿 SVG 素材加载器：素材独立存放在 src/assets/shapes，运行时一次性预加载并按主题上色。 */
+/** 实验器皿 SVG 素材加载器：素材独立存放在根目录 assets/shapes/<板块>，运行时一次性预加载并按主题上色。 */
 
 import type { Theme } from '../core/theme';
 import type { ItemShape } from '../data/items';
 import { getShapePalette, type ShapePalette } from './palette';
 
-/** 新增器皿只需在 src/assets/shapes 放入同名 SVG，构建时自动收录。 */
-const RAW_SHAPES = import.meta.glob('../assets/shapes/*.svg', {
+/** 新增器皿只需在 assets/shapes/<板块> 放入同名 SVG，构建时自动收录。 */
+const RAW_SHAPES = import.meta.glob(['../../assets/shapes/chemistry/*.svg', '../../assets/shapes/mechanics/*.svg', '../../assets/shapes/electricity/*.svg'], {
   query: '?raw',
   import: 'default',
   eager: true,

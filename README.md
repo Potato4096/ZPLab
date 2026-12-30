@@ -35,10 +35,9 @@ index.html            主页入口
 inorganic.html        无机化学板块页面
 mechanics.html        力学板块页面
 electricity.html      电学板块页面
-public/               原样复制的公共静态资源（站点图标等）
+assets/               独立 SVG 资源：ui/ 界面图标、brand/ 站点图标、shapes/chemistry|mechanics|electricity/ 各板块物品造型
 src/
   entries/            各板块页面入口脚本
-  assets/             独立 SVG 素材（器皿与学科元件、界面图标）
   core/               时间步循环、事件总线、单位、命令撤销栈、场景模型
   chem/               物质库、热力学、自动配平、平衡与动力学、相变
   mechanics/          力学求解器、场景绑定与模拟控制

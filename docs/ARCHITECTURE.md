@@ -127,9 +127,9 @@ interface ContainerState {
 
 ## 7.1 素材资源
 
-- 静态图形一律以独立 SVG 文件存放在 `src/assets/`：界面图标在 `icons/`，物品造型（实验器皿、力学器材、电路元件）在 `shapes/`，业务代码不直接拼路径或内联 SVG。
+- 静态图形一律以独立 SVG 文件存放在仓库根目录 `assets/`，按用途与板块分目录：界面图标 `assets/ui/`，站点图标 `assets/brand/favicon.svg`，物品造型 `assets/shapes/chemistry/`（器皿）、`assets/shapes/mechanics/`（力学器材）、`assets/shapes/electricity/`（电路元件与动态部件）；业务代码只导入引用，不直接拼路径或内联 SVG，也不使用 `public/` 原样复制目录（`vite.config.ts` 设 `publicDir: false`）。
 - 器皿 SVG 的 `viewBox` 与物品包围盒一致（cm），内部分 `base` / `overlay` 两层并在 `<defs>` 中声明内腔 `#cavity`；加载器按主题替换配色变量后预解码为图像缓存，渲染层只叠合图层并绘制动态液体。
-- 新增物品造型只需添加与 `ItemShape` 同名的 SVG 文件（如开关闭合态 `switch-closed.svg` 由后续渲染按状态选用）；独立于物品形状的叠加素材按名取用，如导线两端按路径切线方向旋转绘制的接线夹 `wire-clip.svg`、滑动变阻器滑片 `rheostat-slider.svg`、电阻箱旋钮 `resistance-dial.svg` 与电动机转子 `motor-rotor.svg`；图标与物品素材均为自绘，来源登记在 `docs/CREDITS.md`。
+- 新增物品造型只需在 `assets/shapes/<板块>/` 添加与 `ItemShape` 同名的 SVG 文件（`shape-assets.ts` 对三个板块目录做 `import.meta.glob` 预加载；如开关闭合态 `switch-closed.svg` 由后续渲染按状态选用）；独立于物品形状的叠加素材按名取用，如导线两端按路径切线方向旋转绘制的接线夹 `wire-clip.svg`、滑动变阻器滑片 `rheostat-slider.svg`、电阻箱旋钮 `resistance-dial.svg` 与电动机转子 `motor-rotor.svg`；图标与物品素材均为自绘，来源登记在 `docs/CREDITS.md`。
 
 ## 7.2 响应式布局与屏幕比例
 
@@ -161,7 +161,7 @@ interface ContainerState {
 | 多页架构：主页与各板块独立页面 | 已完成（`index.html`、`inorganic.html`、`mechanics.html`、`electricity.html`、`src/entries/`、`src/ui/home.ts`、`src/ui/module-page.ts`、`src/data/modules.ts`） |
 | 核心内核（时间步、事件、撤销、场景） | 已完成（`src/core/`） |
 | 渲染与实验台交互（缩放、拖拽、命令、信息卡） | 已完成（`src/render/`、`src/interaction/`、`src/ui/lab.ts`） |
-| 器皿与图标 SVG 素材及预加载 | 已完成（`src/assets/`、`src/render/shape-assets.ts`） |
+| 器皿与图标 SVG 素材及预加载 | 已完成（`assets/`、`src/render/shape-assets.ts`、`src/ui/icons.ts`） |
 | 容器倾倒与液体转移（提示、容量限制、撤销重做） | 已完成（`src/chem/pour.ts`、`src/interaction/pour-target.ts`） |
 | 左右侧栏布局（左侧属性、右侧道具） | 已完成（`src/ui/lab.ts`） |
 | 亮暗主题与 Canvas 调色板 | 已完成（`src/ui/theme.ts`、`src/render/palette.ts`） |
@@ -172,7 +172,7 @@ interface ContainerState {
 | 电学模块骨架与电路元件（规格、接线柱、状态、17 个 SVG 素材，共 12 种元件） | 已完成（`src/electricity/`、`src/modules/electricity/`） |
 | 电学求解器（MNA 节点法、二极管肖克利模型与牛顿迭代、电动机机械功率与转速、场景网表、亮度与电表读数） | 已完成（`src/electricity/mna.ts`、`circuit.ts`、`params.ts`） |
 | 电学接线交互、开关切换与动态渲染 | 已完成（`src/electricity/wire.ts`、`src/modules/electricity/extension.ts`、`src/render/shapes.ts`、`src/render/renderer.ts`） |
-| 导线自由轨迹、弯折编辑与两端拉伸 | 已完成（`src/electricity/wire.ts`、`src/interaction/lab-controller.ts`、`src/render/renderer.ts`、`src/assets/shapes/wire-clip.svg`） |
+| 导线自由轨迹、弯折编辑与两端拉伸 | 已完成（`src/electricity/wire.ts`、`src/interaction/lab-controller.ts`、`src/render/renderer.ts`、`assets/shapes/electricity/wire-clip.svg`） |
 | 导线绘制轨迹平滑修整（重采样、限幅高斯平滑、近似直线拉直） | 已完成（`src/electricity/wire.ts` 的 `resamplePolyline`、`smoothPolyline` 接入 `trailToWaypoints`，预览与成品共用） |
 | 空实验台与通用存档、本地存档、云存档目录（自动保存、存档面板、清空实验台） | 已完成（`src/storage/`、`src/ui/save-panel.ts`、`src/ui/lab.ts`、`ClearSceneCommand`、ADR 0004） |
 | 移动端横竖屏与屏幕比例适配（竖屏底部道具栏 / 横屏右侧竖向道具栏、紧凑顶栏、旋转后相机重算、安全区） | 已完成（`src/styles.css`、`src/render/camera.ts` 的 `benchFitZoom` / `adaptCameraForViewport`、`src/ui/lab.ts`） |

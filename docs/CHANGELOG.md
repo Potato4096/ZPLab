@@ -103,6 +103,7 @@
 
 ### 变更
 
+- 静态资源统一迁至根目录 `assets/` 并按用途或板块分类：`assets/ui/`（界面图标 18 个）、`assets/brand/favicon.svg`（站点图标）、`assets/shapes/chemistry|mechanics|electricity/`（无机化学 10、力学 6、电学 17 个造型）；移除 `src/assets/` 与 `public/`，`vite.config.ts` 设 `publicDir: false`，页面图标链接改为 `./assets/brand/favicon.svg`，`shape-assets.ts` 改为按三个板块目录 glob 加载，`icons.ts` 与测试导入同步更新。
 - 小灯泡道具栏摘要由「2.5 V · 0.3 A」改为「2.5 V · 0.75 W」，各电学元件摘要与属性栏「规格」行改为按生效参数动态生成；属性栏扩展区新增「参数」面板（位于「电路」面板之前），未选中或选中不可编辑元件时整块隐藏，并修复 `.sim-panel` 的 `display: flex` 覆盖 `hidden` 导致面板空壳残留的问题。
 - 电学操作提示、画布无障碍说明与无电源引导文案更新：补充拖动变阻器滑片 / 点击电阻箱旋钮调节接入阻值、以及左侧属性栏切换预设或自定义参数的说明。
 - 场景快照的电路状态增加用户可编辑的 `params` 字段并纳入校验与归一；`CircuitState` 新增 `mechanicalPowerW` / `speed` 动态读数（不落盘）。

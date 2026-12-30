@@ -1,23 +1,23 @@
-/** 界面图标：独立 SVG 资源位于 src/assets/icons，这里只做统一导出，不在代码中绘制。 */
+/** 界面图标：独立 SVG 资源位于根目录 assets/ui，这里只做统一导出，不在代码中绘制。 */
 
-import back from '../assets/icons/back.svg?raw';
-import chem from '../assets/icons/chem.svg?raw';
-import circuit from '../assets/icons/circuit.svg?raw';
-import close from '../assets/icons/close.svg?raw';
-import fit from '../assets/icons/fit.svg?raw';
-import logo from '../assets/icons/logo.svg?raw';
-import mechanics from '../assets/icons/mechanics.svg?raw';
-import minus from '../assets/icons/minus.svg?raw';
-import pause from '../assets/icons/pause.svg?raw';
-import play from '../assets/icons/play.svg?raw';
-import moon from '../assets/icons/moon.svg?raw';
-import plus from '../assets/icons/plus.svg?raw';
-import redo from '../assets/icons/redo.svg?raw';
-import reset from '../assets/icons/reset.svg?raw';
-import save from '../assets/icons/save.svg?raw';
-import sun from '../assets/icons/sun.svg?raw';
-import trash from '../assets/icons/trash.svg?raw';
-import undo from '../assets/icons/undo.svg?raw';
+import back from '../../assets/ui/back.svg?raw';
+import chem from '../../assets/ui/chem.svg?raw';
+import circuit from '../../assets/ui/circuit.svg?raw';
+import close from '../../assets/ui/close.svg?raw';
+import fit from '../../assets/ui/fit.svg?raw';
+import logo from '../../assets/ui/logo.svg?raw';
+import mechanics from '../../assets/ui/mechanics.svg?raw';
+import minus from '../../assets/ui/minus.svg?raw';
+import pause from '../../assets/ui/pause.svg?raw';
+import play from '../../assets/ui/play.svg?raw';
+import moon from '../../assets/ui/moon.svg?raw';
+import plus from '../../assets/ui/plus.svg?raw';
+import redo from '../../assets/ui/redo.svg?raw';
+import reset from '../../assets/ui/reset.svg?raw';
+import save from '../../assets/ui/save.svg?raw';
+import sun from '../../assets/ui/sun.svg?raw';
+import trash from '../../assets/ui/trash.svg?raw';
+import undo from '../../assets/ui/undo.svg?raw';
 
 export const ICON = {
   sun,

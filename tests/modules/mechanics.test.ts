@@ -1,9 +1,9 @@
-import blockSource from '../../src/assets/shapes/block.svg?raw';
-import cartSource from '../../src/assets/shapes/cart.svg?raw';
-import hookWeightSource from '../../src/assets/shapes/hook-weight.svg?raw';
-import inclineSource from '../../src/assets/shapes/incline.svg?raw';
-import rulerSource from '../../src/assets/shapes/ruler.svg?raw';
-import springSource from '../../src/assets/shapes/spring.svg?raw';
+import blockSource from '../../assets/shapes/mechanics/block.svg?raw';
+import cartSource from '../../assets/shapes/mechanics/cart.svg?raw';
+import hookWeightSource from '../../assets/shapes/mechanics/hook-weight.svg?raw';
+import inclineSource from '../../assets/shapes/mechanics/incline.svg?raw';
+import rulerSource from '../../assets/shapes/mechanics/ruler.svg?raw';
+import springSource from '../../assets/shapes/mechanics/spring.svg?raw';
 import {
   INCLINE_ANGLE_RAD,
   MECHANICS_DEFS,
