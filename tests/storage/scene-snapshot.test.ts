@@ -262,6 +262,91 @@ describe('场景快照序列化与还原', () => {
     if (z?.state.kind === 'circuit') expect(z.state.circuit.waypoints).toEqual([{ x: 1, y: 2 }]);
   });
 
+  it('元件自定义参数随存档往返，超出量程或与类型不符的参数在还原时被钳制或丢弃', () => {
+    const scene = new Scene();
+    const bulb = scene.addItem({
+      defId: 'bulb',
+      x: 0,
+      y: 0,
+      state: {
+        kind: 'circuit',
+        circuit: createCircuitState({ brightness: 0.5, powerW: 0.2, voltageV: 1.2, currentA: 0.17 }),
+      },
+    });
+    if (bulb.state.kind === 'circuit') bulb.state.circuit.params = { ratedVoltageV: 3.8, ratedPowerW: 1.14 };
+    const rheostat = scene.addItem({
+      defId: 'rheostat',
+      x: 5,
+      y: 0,
+      state: { kind: 'circuit', circuit: createCircuitState() },
+    });
+    if (rheostat.state.kind === 'circuit') rheostat.state.circuit.params = { resistanceOhm: 25 };
+    const battery = scene.addItem({
+      defId: 'battery',
+      x: 10,
+      y: 0,
+      state: { kind: 'circuit', circuit: createCircuitState() },
+    });
+    if (battery.state.kind === 'circuit') battery.state.circuit.params = { voltageV: 4.5, resistanceOhm: 0.6 };
+
+    // 动态读数不写入快照，自定义参数保留
+    const saved = roundTrip(serializeScene(scene));
+    const savedBulb = saved.items.find((item) => item.id === bulb.id);
+    expect(savedBulb?.state).toEqual({
+      kind: 'circuit',
+      circuit: { params: { ratedVoltageV: 3.8, ratedPowerW: 1.14 } },
+    });
+
+    const restored = new Scene();
+    expect(restoreScene(restored, saved, DEFS)).toEqual({ added: 3, skipped: 0 });
+    const restoredBulb = restored.getItem(bulb.id);
+    expect(restoredBulb?.state.kind === 'circuit' && restoredBulb.state.circuit.params).toEqual({
+      ratedVoltageV: 3.8,
+      ratedPowerW: 1.14,
+    });
+    // 超出 0–20 Ω 量程的阻值在还原时钳制到量程上限
+    const restoredRheostat = restored.getItem(rheostat.id);
+    expect(restoredRheostat?.state.kind === 'circuit' && restoredRheostat.state.circuit.params).toEqual({
+      resistanceOhm: 20,
+    });
+    const restoredBattery = restored.getItem(battery.id);
+    expect(restoredBattery?.state.kind === 'circuit' && restoredBattery.state.circuit.params).toEqual({
+      voltageV: 4.5,
+      resistanceOhm: 0.6,
+    });
+
+    // 损坏或与元件类型不符的参数被丢弃，不保留 params 字段
+    const dirty = parseSavedScene({
+      items: [
+        {
+          id: 'b',
+          defId: 'battery',
+          x: 0,
+          y: 0,
+          state: { kind: 'circuit', circuit: { params: { voltageV: -1, resistanceOhm: 'x', range: 3 } } },
+        },
+        { id: 'l', defId: 'led', x: 0, y: 0, state: { kind: 'circuit', circuit: { params: { voltageV: 3 } } } },
+        { id: 'a', defId: 'ammeter', x: 0, y: 0, state: { kind: 'circuit', circuit: { params: { range: 3 } } } },
+        { id: 'r', defId: 'rheostat', x: 0, y: 0, state: { kind: 'circuit', circuit: { params: { resistanceOhm: -8 } } } },
+        { id: 'w', defId: 'resistance-box', x: 0, y: 0, state: { kind: 'circuit', circuit: { params: { resistanceOhm: 2705 } } } },
+      ],
+    });
+    expect(dirty).not.toBeNull();
+    const dirtyScene = new Scene();
+    if (dirty) restoreScene(dirtyScene, dirty, DEFS);
+    const b = dirtyScene.getItem('b');
+    expect(b?.state.kind === 'circuit' && b.state.circuit.params).toBeUndefined();
+    const l = dirtyScene.getItem('l');
+    expect(l?.state.kind === 'circuit' && l.state.circuit.params).toBeUndefined();
+    const a = dirtyScene.getItem('a');
+    expect(a?.state.kind === 'circuit' && a.state.circuit.params).toEqual({ range: 3 });
+    // 负数阻值在解析时即被丢弃，回落默认阻值
+    const r = dirtyScene.getItem('r');
+    expect(r?.state.kind === 'circuit' && r.state.circuit.params).toBeUndefined();
+    const w = dirtyScene.getItem('w');
+    expect(w?.state.kind === 'circuit' && w.state.circuit.params).toEqual({ resistanceOhm: 2705 });
+  });
+
   it('cloneSavedScene 深拷贝状态与弯折点，修改副本不影响原快照', () => {
     const original: SavedScene = {
       items: [

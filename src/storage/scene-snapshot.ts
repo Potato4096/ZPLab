@@ -16,6 +16,8 @@ import {
   type WireEnd,
 } from '../core/scene';
 import type { ItemDef } from '../data/items';
+import { CIRCUIT_PARAM_KEYS, sanitizeCircuitParams } from '../electricity/params';
+import type { CircuitParams } from '../electricity/types';
 
 /** 存档数据结构版本；字段变更导致不兼容时递增，并在读取时做迁移。 */
 export const SAVE_SCHEMA_VERSION = 1;
@@ -104,10 +106,37 @@ function parseContainer(raw: unknown): ItemState | null {
   };
 }
 
+function parseCircuitParams(raw: unknown): CircuitParams | undefined {
+  if (!isRecord(raw)) return undefined;
+  const params: CircuitParams = {};
+  for (const key of CIRCUIT_PARAM_KEYS) {
+    const value = finiteNumber(raw[key]);
+    if (value === null) continue;
+    if (key === 'resistanceOhm') {
+      if (value >= 0) params[key] = value;
+    } else if (value > 0) {
+      params[key] = value;
+    }
+  }
+  return Object.keys(params).length > 0 ? params : undefined;
+}
+
+function serializeCircuitParams(params: CircuitParams | undefined): CircuitParams | undefined {
+  if (!params) return undefined;
+  const out: CircuitParams = {};
+  for (const key of CIRCUIT_PARAM_KEYS) {
+    const value = params[key];
+    if (typeof value === 'number' && Number.isFinite(value)) out[key] = value;
+  }
+  return Object.keys(out).length > 0 ? out : undefined;
+}
+
 function parseCircuit(raw: unknown): ItemState | null {
   if (!isRecord(raw)) return null;
   const circuit: CircuitState = {};
   if (typeof raw.closed === 'boolean') circuit.closed = raw.closed;
+  const params = parseCircuitParams(raw.params);
+  if (params) circuit.params = params;
   const lengthCm = finiteNumber(raw.lengthCm);
   if (lengthCm !== null && lengthCm > 0) circuit.lengthCm = lengthCm;
   const left = parseWireEnd(raw.left);
@@ -199,6 +228,8 @@ function serializeState(state: ItemState): ItemState {
     const source = state.circuit;
     const circuit: CircuitState = {};
     if (typeof source.closed === 'boolean') circuit.closed = source.closed;
+    const params = serializeCircuitParams(source.params);
+    if (params) circuit.params = params;
     if (typeof source.lengthCm === 'number' && Number.isFinite(source.lengthCm)) circuit.lengthCm = source.lengthCm;
     if (source.left) circuit.left = { itemId: source.left.itemId, terminal: source.left.terminal };
     if (source.right) circuit.right = { itemId: source.right.itemId, terminal: source.right.terminal };
@@ -222,7 +253,12 @@ function stateForDef(state: ItemState, def: ItemDef): ItemState {
     };
   }
   if (def.circuit) {
-    return state.kind === 'circuit' ? { kind: 'circuit', circuit: createCircuitState(state.circuit) } : { kind: 'circuit', circuit: createCircuitState() };
+    if (state.kind !== 'circuit') return { kind: 'circuit', circuit: createCircuitState() };
+    const circuit = createCircuitState(state.circuit);
+    const params = sanitizeCircuitParams(def.circuit, state.circuit.params);
+    if (params) circuit.params = params;
+    else delete circuit.params;
+    return { kind: 'circuit', circuit };
   }
   return { kind: 'plain' };
 }

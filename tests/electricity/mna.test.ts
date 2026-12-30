@@ -1,4 +1,10 @@
-import { CircuitSolveError, solveMna } from '../../src/electricity/mna';
+import {
+  CircuitSolveError,
+  DIODE_GMIN_SIEMENS,
+  diodeForwardVoltage,
+  diodeJunctionCurrent,
+  solveMna,
+} from '../../src/electricity/mna';
 
 describe('MNA 节点法求解器', () => {
   it('单电源单电阻回路：电流由 EMF/(R+r) 决定，并体现内阻压降', () => {
@@ -103,6 +109,97 @@ describe('MNA 节点法求解器', () => {
         { kind: 'voltage-source', positive: 0, negative: 1, voltageV: 3 },
       ]),
     ).toThrow(CircuitSolveError);
+  });
+
+  it('二极管正向导通：与串联电阻分压，电流满足肖克利方程', () => {
+    const saturationA = 2e-18;
+    const emission = 1.9;
+    const series = 8;
+    const solution = solveMna(3, [
+      { kind: 'voltage-source', positive: 0, negative: 2, voltageV: 3 },
+      { kind: 'resistor', a: 0, b: 1, resistanceOhm: 100 },
+      { kind: 'diode', anode: 1, cathode: 2, saturationA, emissionCoefficient: emission, seriesResistanceOhm: series },
+    ]);
+    const current = solution.diodeCurrents[2] ?? 0;
+    expect(current).toBeGreaterThan(0.008);
+    expect(current).toBeLessThan(0.015);
+    // 电阻上的电流与二极管电流一致
+    const resistorCurrent = ((solution.nodeVoltages[0] ?? 0) - (solution.nodeVoltages[1] ?? 0)) / 100;
+    expect(resistorCurrent).toBeCloseTo(current, 9);
+    // 二极管端电压 = 结电压 + 串联电阻压降
+    const voltage = (solution.nodeVoltages[1] ?? 0) - (solution.nodeVoltages[2] ?? 0);
+    expect(voltage).toBeCloseTo(diodeForwardVoltage(current, saturationA, emission, series), 6);
+    // 非二极管位置的二极管电流为 0
+    expect(solution.diodeCurrents[0]).toBe(0);
+    expect(solution.diodeCurrents[1]).toBe(0);
+  });
+
+  it('二极管反向截止：电流仅为极小的反向漏电流，回路几乎无电流', () => {
+    const solution = solveMna(3, [
+      { kind: 'voltage-source', positive: 0, negative: 2, voltageV: 3 },
+      { kind: 'resistor', a: 0, b: 1, resistanceOhm: 100 },
+      { kind: 'diode', anode: 2, cathode: 1, saturationA: 2e-18, emissionCoefficient: 1.9, seriesResistanceOhm: 8 },
+    ]);
+    const current = solution.diodeCurrents[2] ?? 0;
+    expect(current).toBeLessThan(0);
+    expect(Math.abs(current)).toBeLessThan(1e-6);
+    // 电阻几乎无压降，节点 1 电位接近参考地
+    expect(Math.abs(solution.nodeVoltages[1] ?? 0)).toBeLessThan(1e-4);
+  });
+
+  it('二极管直接接在理想电压源两端时电流由肖克利方程决定', () => {
+    const saturationA = 2e-18;
+    const emission = 1.9;
+    const voltage = 1.9;
+    const solution = solveMna(2, [
+      { kind: 'voltage-source', positive: 0, negative: 1, voltageV: voltage },
+      { kind: 'diode', anode: 0, cathode: 1, saturationA, emissionCoefficient: emission },
+    ]);
+    const current = solution.diodeCurrents[1] ?? 0;
+    expect(current).toBeGreaterThan(0.05);
+    expect(solution.nodeVoltages[0]).toBeCloseTo(0, 9);
+    expect(solution.nodeVoltages[1]).toBeCloseTo(-voltage, 9);
+    const expected = diodeJunctionCurrent(voltage, saturationA, emission) + DIODE_GMIN_SIEMENS * voltage;
+    expect(current).toBeCloseTo(expected, 6);
+  });
+
+  it('二极管串联 0 Ω、阳极与阴极短接、反向偏置等边界情形可正常求解', () => {
+    // 串联电阻为 0：直接按结方程求解
+    const noSeries = solveMna(3, [
+      { kind: 'voltage-source', positive: 0, negative: 2, voltageV: 3 },
+      { kind: 'resistor', a: 0, b: 1, resistanceOhm: 100 },
+      { kind: 'diode', anode: 1, cathode: 2, saturationA: 2e-18, emissionCoefficient: 1.9 },
+    ]);
+    const current = noSeries.diodeCurrents[2] ?? 0;
+    expect(current).toBeGreaterThan(0.01);
+    const voltage = (noSeries.nodeVoltages[1] ?? 0) - (noSeries.nodeVoltages[2] ?? 0);
+    expect(voltage).toBeCloseTo(diodeForwardVoltage(current, 2e-18, 1.9, 0), 6);
+
+    // 阳极与阴极短接：二极管电流记 0，不影响其他支路
+    const shorted = solveMna(2, [
+      { kind: 'voltage-source', positive: 0, negative: 1, voltageV: 1.5 },
+      { kind: 'diode', anode: 0, cathode: 0, saturationA: 2e-18, emissionCoefficient: 1.9 },
+      { kind: 'resistor', a: 0, b: 1, resistanceOhm: 10 },
+    ]);
+    expect(shorted.diodeCurrents[1]).toBe(0);
+    expect(shorted.sourceCurrents[0]).toBeCloseTo(0.15, 9);
+  });
+
+  it('二极管参数非法时抛出 RangeError', () => {
+    expect(() =>
+      solveMna(2, [{ kind: 'diode', anode: 0, cathode: 1, saturationA: 0, emissionCoefficient: 1.9 }]),
+    ).toThrow(RangeError);
+    expect(() =>
+      solveMna(2, [{ kind: 'diode', anode: 0, cathode: 1, saturationA: 2e-18, emissionCoefficient: 0 }]),
+    ).toThrow(RangeError);
+    expect(() =>
+      solveMna(2, [
+        { kind: 'diode', anode: 0, cathode: 1, saturationA: 2e-18, emissionCoefficient: 1.9, seriesResistanceOhm: -1 },
+      ]),
+    ).toThrow(RangeError);
+    expect(() =>
+      solveMna(2, [{ kind: 'diode', anode: 0, cathode: 2, saturationA: 2e-18, emissionCoefficient: 1.9 }]),
+    ).toThrow(RangeError);
   });
 
   it('非法参数抛出 RangeError', () => {

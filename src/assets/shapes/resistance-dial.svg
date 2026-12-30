@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="-0.5 -0.5 1.0 1.0" width="1.0" height="1.0">
+  <defs>
+    <linearGradient id="dialKnob" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="var(--circuit-base-light, #46566b)"/>
+      <stop offset="1" stop-color="var(--circuit-base-dark, #222c3a)"/>
+    </linearGradient>
+  </defs>
+  <g id="base">
+    <circle cx="0" cy="0" r="0.42" fill="url(#dialKnob)" stroke="var(--circuit-base-stroke, #93a8bf)" stroke-width="0.07"/>
+    <line x1="0" y1="-0.33" x2="0" y2="-0.07" stroke="var(--circuit-accent, #f0b545)" stroke-width="0.13" stroke-linecap="round"/>
+    <circle cx="0" cy="0" r="0.13" fill="var(--metal-dark, #5d6e80)" stroke="var(--metal-stroke, #dfe8f2)" stroke-width="0.05"/>
+  </g>
+  <g id="overlay">
+    <path d="M -0.28 -0.12 A 0.3 0.3 0 0 1 -0.1 -0.32" fill="none" stroke="#ffffff" stroke-opacity="0.3" stroke-width="0.06" stroke-linecap="round"/>
+    <circle cx="-0.02" cy="-0.02" r="0.04" fill="#ffffff" opacity="0.45"/>
+  </g>
+</svg>

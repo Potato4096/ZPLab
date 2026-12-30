@@ -1,0 +1,44 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="-5.5 -2.7 11 5.4" width="11" height="5.4">
+  <defs>
+    <linearGradient id="rheoTube" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="var(--porcelain-light, #f4f7fa)"/>
+      <stop offset="0.55" stop-color="var(--porcelain-light, #f4f7fa)"/>
+      <stop offset="1" stop-color="var(--porcelain-dark, #b9c5d1)"/>
+    </linearGradient>
+    <linearGradient id="rheoBracket" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="var(--circuit-base-light, #46566b)"/>
+      <stop offset="1" stop-color="var(--circuit-base-dark, #222c3a)"/>
+    </linearGradient>
+    <pattern id="coilTurns" patternUnits="userSpaceOnUse" x="-3.82" y="0.07" width="0.22" height="0.96">
+      <line x1="0.11" y1="0.05" x2="0.11" y2="0.91" stroke="var(--circuit-copper, #e2a45c)" stroke-width="0.085" stroke-linecap="round"/>
+    </pattern>
+  </defs>
+  <g id="base">
+    <!-- 两端支架 -->
+    <rect x="-4.52" y="-1.25" width="0.46" height="2.9" rx="0.15" fill="url(#rheoBracket)" stroke="var(--circuit-base-stroke, #93a8bf)" stroke-width="0.09"/>
+    <rect x="4.06" y="-1.25" width="0.46" height="2.9" rx="0.15" fill="url(#rheoBracket)" stroke="var(--circuit-base-stroke, #93a8bf)" stroke-width="0.09"/>
+    <!-- 底座脚与接线柱 -->
+    <rect x="-5.15" y="1.55" width="0.95" height="0.62" rx="0.18" fill="url(#rheoBracket)" stroke="var(--circuit-base-stroke, #93a8bf)" stroke-width="0.09"/>
+    <rect x="4.2" y="1.55" width="0.95" height="0.62" rx="0.18" fill="url(#rheoBracket)" stroke="var(--circuit-base-stroke, #93a8bf)" stroke-width="0.09"/>
+    <circle cx="-4.7" cy="2.0" r="0.44" fill="var(--circuit-base-dark, #222c3a)" opacity="0.65"/>
+    <circle cx="-4.7" cy="2.0" r="0.33" fill="var(--circuit-copper, #e2a45c)" stroke="var(--circuit-copper-dark, #9a6330)" stroke-width="0.1"/>
+    <circle cx="4.7" cy="2.0" r="0.44" fill="var(--circuit-base-dark, #222c3a)" opacity="0.65"/>
+    <circle cx="4.7" cy="2.0" r="0.33" fill="var(--circuit-copper, #e2a45c)" stroke="var(--circuit-copper-dark, #9a6330)" stroke-width="0.1"/>
+    <!-- 瓷管与电阻丝绕组 -->
+    <rect x="-4.0" y="-0.05" width="8.0" height="1.2" rx="0.48" fill="url(#rheoTube)" stroke="var(--porcelain-stroke, #e8eef4)" stroke-width="0.11"/>
+    <rect x="-3.82" y="0.07" width="7.64" height="0.96" rx="0.3" fill="url(#coilTurns)"/>
+    <rect x="-4.08" y="0.12" width="0.2" height="0.86" rx="0.08" fill="var(--metal-light, #aebdcc)"/>
+    <rect x="3.88" y="0.12" width="0.2" height="0.86" rx="0.08" fill="var(--metal-light, #aebdcc)"/>
+    <!-- 顶部金属导轨 -->
+    <rect x="-4.6" y="-1.24" width="9.2" height="0.24" rx="0.12" fill="var(--metal-light, #aebdcc)" stroke="var(--metal-stroke, #dfe8f2)" stroke-width="0.08"/>
+    <rect x="-4.6" y="-1.06" width="9.2" height="0.08" rx="0.04" fill="var(--metal-dark, #5d6e80)" opacity="0.55"/>
+  </g>
+  <g id="overlay">
+    <rect x="-3.72" y="-0.01" width="7.44" height="0.14" rx="0.07" fill="#ffffff" opacity="0.28"/>
+    <line x1="-4.5" y1="-1.15" x2="4.5" y2="-1.15" stroke="#ffffff" stroke-opacity="0.4" stroke-width="0.06" stroke-linecap="round"/>
+    <line x1="-4.42" y1="1.68" x2="-4.0" y2="1.68" stroke="#ffffff" stroke-opacity="0.24" stroke-width="0.06" stroke-linecap="round"/>
+    <line x1="4.0" y1="1.68" x2="4.42" y2="1.68" stroke="#ffffff" stroke-opacity="0.24" stroke-width="0.06" stroke-linecap="round"/>
+    <circle cx="-4.7" cy="1.89" r="0.08" fill="#ffffff" opacity="0.42"/>
+    <circle cx="4.7" cy="1.89" r="0.08" fill="#ffffff" opacity="0.42"/>
+  </g>
+</svg>

@@ -5,7 +5,7 @@ import { FixedStepLoop } from '../core/loop';
 import { Scene } from '../core/scene';
 import { kelvinToCelsius } from '../core/units';
 import { describeLiquids, fillFraction, formatMl } from '../chem/container';
-import { describeCircuitRuntime, describeCircuitSpec } from '../electricity/spec';
+import { describeCircuitMeta, describeCircuitRuntime, describeCircuitSpec } from '../electricity/spec';
 import { ITEM_DEFS, type ItemDef } from '../data/items';
 import { LabController } from '../interaction/lab-controller';
 import { adaptCameraForViewport, Camera, fitBenchView } from '../render/camera';
@@ -171,7 +171,7 @@ export async function mountLab(host: HTMLElement, config: LabConfig): Promise<La
   const toolbarExtra = host.querySelector<HTMLElement>('.lab-ext-toolbar');
   const propsExtra = host.querySelector<HTMLElement>('.lab-props__extra');
   const extension = config.extension && toolbarExtra && propsExtra
-    ? config.extension({ root, scene, defs, renderer, toolbar: toolbarExtra, propsExtra })
+    ? config.extension({ root, scene, defs, renderer, toolbar: toolbarExtra, propsExtra, commandStack })
     : null;
 
   // 道具栏预览图（来自已预加载的器皿素材，随主题切换重绘）
@@ -210,11 +210,13 @@ export async function mountLab(host: HTMLElement, config: LabConfig): Promise<La
     }
     props.classList.remove('is-empty');
     const container = item.state.kind === 'container' ? item.state.container : null;
+    const circuitParams = item.state.kind === 'circuit' ? (item.state.circuit.params ?? null) : null;
+    const specMeta = def.circuit ? describeCircuitMeta(def, circuitParams) || (def.meta ?? '') : (def.meta ?? '');
     propsBody.innerHTML = `
       <div class="info-head">
         <span class="info-chip">${escapeHtml(def.categoryLabel)}</span>
         <span class="info-capacity">${
-          container ? `${container.capacityMl} mL` : def.circuit ? (def.meta ?? '电路元件') : '工具'
+          container ? `${container.capacityMl} mL` : def.circuit ? specMeta || '电路元件' : '工具'
         }</span>
       </div>
       <h2 class="info-name">${escapeHtml(def.name)}</h2>
@@ -222,10 +224,10 @@ export async function mountLab(host: HTMLElement, config: LabConfig): Promise<La
       <dl class="info-stats">
         <div><dt>类别</dt><dd>${escapeHtml(def.categoryLabel)}</dd></div>
         <div><dt>尺寸</dt><dd>${def.widthCm} × ${def.heightCm} cm</dd></div>
-        ${def.meta ? `<div><dt>规格</dt><dd>${escapeHtml(def.meta)}</dd></div>` : ''}
+        ${specMeta ? `<div><dt>规格</dt><dd>${escapeHtml(specMeta)}</dd></div>` : ''}
         ${
           def.circuit
-            ? describeCircuitSpec(def)
+            ? describeCircuitSpec(def, circuitParams)
                 .map((row) => `<div><dt>${escapeHtml(row.label)}</dt><dd>${escapeHtml(row.value)}</dd></div>`)
                 .join('')
             : ''

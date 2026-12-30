@@ -49,7 +49,7 @@ export function summarizeCircuit(solution: CircuitSolution): CircuitSummary {
       label: '未接电源',
       maxCurrentA,
       sourcePowerW: 0,
-      hint: '先放置干电池，再用导线把各元件连成回路。',
+      hint: '先放置电源（干电池或电池组），再用导线把各元件连成回路。',
     };
   }
   if (batteryCurrentA <= BATTERY_CURRENT_EPS) {

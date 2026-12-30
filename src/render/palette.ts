@@ -33,6 +33,9 @@ export interface ShapePalette {
   /** 灯泡光晕（外圈与灯丝核心）与电流动画光点。 */
   lampGlow: string;
   lampGlowCore: string;
+  /** 发光二极管光晕（外圈与灯芯）。 */
+  ledGlow: string;
+  ledGlowCore: string;
   currentDot: string;
 }
 
@@ -126,6 +129,8 @@ const DARK: ScenePalette = {
   lampFilament: '#c2955f',
   lampGlow: 'rgba(255, 186, 76, 0.42)',
   lampGlowCore: 'rgba(255, 242, 196, 0.96)',
+  ledGlow: 'rgba(255, 86, 72, 0.45)',
+  ledGlowCore: 'rgba(255, 216, 200, 0.98)',
   currentDot: '#ffe28f',
 };
 
@@ -186,6 +191,8 @@ const LIGHT: ScenePalette = {
   lampFilament: '#8a6a45',
   lampGlow: 'rgba(255, 170, 40, 0.36)',
   lampGlowCore: 'rgba(255, 250, 222, 0.96)',
+  ledGlow: 'rgba(235, 70, 58, 0.36)',
+  ledGlowCore: 'rgba(255, 238, 228, 0.98)',
   currentDot: '#fff6d4',
 };
 

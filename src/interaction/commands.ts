@@ -3,6 +3,7 @@
 import type { Command } from '../core/command';
 import { cloneItemState, type ContainerState, type Item, type ItemInit, type Scene } from '../core/scene';
 import { cloneContainerState, pourLiquid } from '../chem/pour';
+import type { CircuitParams } from '../electricity/types';
 import { applyWireEdit, type WireEditSnapshot } from '../electricity/wire';
 
 function cloneItem(item: Item): Item {
@@ -159,6 +160,41 @@ export class ToggleSwitchCommand implements Command {
     if (!item || item.state.kind !== 'circuit') return;
     item.state.circuit.closed = closed;
     this.scene.notifyItemChanged(this.itemId, 'switch');
+  }
+
+  execute(): void {
+    this.apply(this.after);
+  }
+
+  undo(): void {
+    this.apply(this.before);
+  }
+}
+
+/** 修改电路元件的自定义参数（额定值、阻值、量程等）；撤销恢复原参数并由求解器重算读数。 */
+export class SetCircuitParamsCommand implements Command {
+  readonly label: string;
+  private readonly before: CircuitParams | undefined;
+  private readonly after: CircuitParams | undefined;
+
+  constructor(
+    private readonly scene: Scene,
+    private readonly itemId: string,
+    before: CircuitParams | undefined,
+    after: CircuitParams | undefined,
+    label = '调整元件参数',
+  ) {
+    this.before = before ? { ...before } : undefined;
+    this.after = after ? { ...after } : undefined;
+    this.label = label;
+  }
+
+  private apply(params: CircuitParams | undefined): void {
+    const item = this.scene.getItem(this.itemId);
+    if (!item || item.state.kind !== 'circuit') return;
+    if (params && Object.keys(params).length > 0) item.state.circuit.params = { ...params };
+    else delete item.state.circuit.params;
+    this.scene.notifyItemChanged(this.itemId, 'params');
   }
 
   execute(): void {

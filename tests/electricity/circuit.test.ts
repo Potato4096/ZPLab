@@ -1,6 +1,6 @@
 import { createCircuitState, Scene, type Item } from '../../src/core/scene';
 import { solveSceneCircuit, type CircuitBranchResult, type CircuitSolution } from '../../src/electricity/circuit';
-import type { TerminalId } from '../../src/electricity/types';
+import type { CircuitParams, TerminalId } from '../../src/electricity/types';
 import { ELECTRICITY_DEFS } from '../../src/modules/electricity/items';
 
 const DEFS = ELECTRICITY_DEFS;
@@ -37,6 +37,10 @@ function addWire(scene: Scene, left: [string, TerminalId], right: [string, Termi
 
 function branch(solution: CircuitSolution, itemId: string): CircuitBranchResult | undefined {
   return solution.branches.find((entry) => entry.itemId === itemId);
+}
+
+function setParams(item: Item, params: CircuitParams): void {
+  if (item.state.kind === 'circuit') item.state.circuit.params = { ...params };
 }
 
 /** 串联回路：电池正极 → 开关 → 灯泡 → 电流表“+” → 电流表“−” → 电池负极。 */
@@ -354,6 +358,210 @@ describe('场景电路求解', () => {
     });
     expect(solution.ok).toBe(false);
     expect(solution.wireCurrents).toEqual({});
+  });
+
+  it('电池组按 3 V / 0.4 Ω 供电；自定义电动势与内阻覆盖默认规格', () => {
+    const scene = new Scene();
+    const pack = addComponent(scene, 'battery-pack');
+    const resistor = addComponent(scene, 'resistor');
+    addWire(scene, [pack.id, 'right'], [resistor.id, 'left']);
+    addWire(scene, [resistor.id, 'right'], [pack.id, 'left']);
+    const solution = solveSceneCircuit(scene, DEFS);
+    expect(solution.ok).toBe(true);
+    const expectedI = 3 / (10 + 0.4);
+    expect(branch(solution, resistor.id)?.currentA).toBeCloseTo(expectedI, 9);
+    expect(branch(solution, pack.id)?.currentA).toBeCloseTo(expectedI, 9);
+
+    setParams(pack, { voltageV: 4.5, resistanceOhm: 0.6 });
+    const custom = solveSceneCircuit(scene, DEFS);
+    const customI = 4.5 / (10 + 0.6);
+    expect(branch(custom, resistor.id)?.currentA).toBeCloseTo(customI, 9);
+    expect(branch(custom, pack.id)?.currentA).toBeCloseTo(customI, 9);
+    expect(branch(custom, resistor.id)?.currentA ?? 0).toBeGreaterThan(expectedI);
+  });
+
+  it('小灯泡自定义额定电压与功率后按新额定值计算灯丝电阻与亮度', () => {
+    const scene = new Scene();
+    const battery = addComponent(scene, 'battery');
+    const bulb = addComponent(scene, 'bulb');
+    addWire(scene, [battery.id, 'right'], [bulb.id, 'left']);
+    addWire(scene, [bulb.id, 'right'], [battery.id, 'left']);
+
+    // 默认 2.5 V 0.75 W：灯丝电阻 8.33 Ω
+    const defaultI = 1.5 / (2.5 / 0.3 + 0.2);
+    const defaultResult = branch(solveSceneCircuit(scene, DEFS), bulb.id);
+    expect(defaultResult?.currentA).toBeCloseTo(defaultI, 9);
+    expect(defaultResult?.brightness).toBeCloseTo((defaultI * defaultI * (2.5 / 0.3)) / 0.75, 9);
+
+    // 改为 6 V 3 W：灯丝电阻 12 Ω，同一电池下电流更小、亮度更低
+    setParams(bulb, { ratedVoltageV: 6, ratedPowerW: 3 });
+    const customI = 1.5 / (12 + 0.2);
+    const customResult = branch(solveSceneCircuit(scene, DEFS), bulb.id);
+    expect(customResult?.currentA).toBeCloseTo(customI, 9);
+    expect(customResult?.powerW).toBeCloseTo(customI * customI * 12, 9);
+    expect(customResult?.brightness).toBeCloseTo((customI * customI * 12) / 3, 9);
+    expect(customResult?.brightness ?? 1).toBeLessThan(defaultResult?.brightness ?? 0);
+
+    // 改为 3.8 V 1.14 W：额定电流 0.3 A，额定功率 1.14 W
+    setParams(bulb, { ratedVoltageV: 3.8, ratedPowerW: 1.14 });
+    const ratedI = 1.5 / (3.8 / 0.3 + 0.2);
+    const presetResult = branch(solveSceneCircuit(scene, DEFS), bulb.id);
+    expect(presetResult?.currentA).toBeCloseTo(ratedI, 9);
+    expect(presetResult?.brightness).toBeCloseTo((ratedI * ratedI * (3.8 / 0.3)) / 1.14, 9);
+  });
+
+  it('电表自定义量程后超量程判断随新量程变化', () => {
+    const scene = new Scene();
+    const battery = addComponent(scene, 'battery');
+    const resistor = addComponent(scene, 'resistor');
+    const ammeter = addComponent(scene, 'ammeter');
+    addWire(scene, [battery.id, 'right'], [resistor.id, 'left']);
+    addWire(scene, [resistor.id, 'right'], [ammeter.id, 'right']);
+    addWire(scene, [ammeter.id, 'left'], [battery.id, 'left']);
+    const expectedI = 1.5 / (10 + 0.05 + 0.2);
+
+    // 默认 0.6 A 量程：读数约 0.146 A，不超量程
+    const normal = solveSceneCircuit(scene, DEFS);
+    expect(branch(normal, ammeter.id)?.meterReading).toBeCloseTo(expectedI, 9);
+    expect(branch(normal, ammeter.id)?.overRange).toBe(false);
+
+    // 改用 0.1 A 量程：超量程
+    setParams(ammeter, { range: 0.1 });
+    expect(branch(solveSceneCircuit(scene, DEFS), ammeter.id)?.overRange).toBe(true);
+
+    // 改用 3 A 量程：不超量程
+    setParams(ammeter, { range: 3 });
+    const wide = solveSceneCircuit(scene, DEFS);
+    expect(branch(wide, ammeter.id)?.overRange).toBe(false);
+    expect(branch(wide, ammeter.id)?.meterReading).toBeCloseTo(expectedI, 9);
+  });
+
+  it('发光二极管正向导通发光、反向截止，亮度按正向电流与参考电流之比', () => {
+    const build = (reversed: boolean) => {
+      const scene = new Scene();
+      const pack = addComponent(scene, 'battery-pack');
+      const resistor = addComponent(scene, 'resistor');
+      const led = addComponent(scene, 'led');
+      // 用 100 Ω 限流，使正向电流约 10 mA（参考电流 20 mA 的一半）
+      setParams(resistor, { resistanceOhm: 100 });
+      if (!reversed) {
+        addWire(scene, [pack.id, 'right'], [resistor.id, 'left']);
+        addWire(scene, [resistor.id, 'right'], [led.id, 'left']);
+        addWire(scene, [led.id, 'right'], [pack.id, 'left']);
+      } else {
+        addWire(scene, [pack.id, 'right'], [resistor.id, 'left']);
+        addWire(scene, [resistor.id, 'right'], [led.id, 'right']);
+        addWire(scene, [led.id, 'left'], [pack.id, 'left']);
+      }
+      return { scene, pack, resistor, led };
+    };
+
+    const forward = build(false);
+    const fs = solveSceneCircuit(forward.scene, DEFS);
+    expect(fs.ok).toBe(true);
+    const led = branch(fs, forward.led.id);
+    const current = led?.currentA ?? 0;
+    // 3 V 电源经 100 Ω 与 0.4 Ω 内阻给 LED 供电：电流约 10 mA，正向压降接近 1.9 V
+    expect(current).toBeGreaterThan(0.008);
+    expect(current).toBeLessThan(0.02);
+    expect(led?.voltageV ?? 0).toBeGreaterThan(1.8);
+    expect(led?.voltageV ?? 9).toBeLessThan(2.1);
+    expect(led?.brightness).toBeCloseTo(Math.min(1, current / 0.02), 9);
+    expect(led?.brightness ?? 0).toBeGreaterThan(0.4);
+    expect(led?.brightness ?? 1).toBeLessThan(1);
+    // 串联电阻与电源电流等于回路电流
+    expect(branch(fs, forward.resistor.id)?.currentA).toBeCloseTo(current, 9);
+    expect(branch(fs, forward.pack.id)?.currentA).toBeCloseTo(current, 9);
+
+    // 反接：电流几乎为零，不发光
+    const backward = build(true);
+    const bs = solveSceneCircuit(backward.scene, DEFS);
+    expect(bs.ok).toBe(true);
+    const off = branch(bs, backward.led.id);
+    expect(Math.abs(off?.currentA ?? 0)).toBeLessThan(1e-6);
+    expect(off?.brightness).toBe(0);
+    expect(Math.abs(branch(bs, backward.resistor.id)?.currentA ?? 0)).toBeLessThan(1e-6);
+  });
+
+  it('发光二极管正向电流超过参考电流时亮度饱和为 100%', () => {
+    const scene = new Scene();
+    const pack = addComponent(scene, 'battery-pack');
+    const led = addComponent(scene, 'led');
+    addWire(scene, [pack.id, 'right'], [led.id, 'left']);
+    addWire(scene, [led.id, 'right'], [pack.id, 'left']);
+    const solution = solveSceneCircuit(scene, DEFS);
+    expect(solution.ok).toBe(true);
+    const result = branch(solution, led.id);
+    expect(result?.currentA ?? 0).toBeGreaterThan(0.02);
+    expect(result?.brightness).toBe(1);
+  });
+
+  it('电动机把电能转化为机械能与线圈内能，反接电源时反转', () => {
+    const build = (reversed: boolean) => {
+      const scene = new Scene();
+      const pack = addComponent(scene, 'battery-pack');
+      const motor = addComponent(scene, 'motor');
+      if (!reversed) {
+        addWire(scene, [pack.id, 'right'], [motor.id, 'left']);
+        addWire(scene, [motor.id, 'right'], [pack.id, 'left']);
+      } else {
+        addWire(scene, [pack.id, 'right'], [motor.id, 'right']);
+        addWire(scene, [motor.id, 'left'], [pack.id, 'left']);
+      }
+      return { scene, pack, motor };
+    };
+    const forward = build(false);
+    const solution = solveSceneCircuit(forward.scene, DEFS);
+    expect(solution.ok).toBe(true);
+    const current = 3 / (5 + 0.4);
+    const voltage = current * 5;
+    const result = branch(solution, forward.motor.id);
+    expect(result?.currentA).toBeCloseTo(current, 9);
+    expect(result?.voltageV).toBeCloseTo(voltage, 9);
+    expect(result?.powerW).toBeCloseTo(voltage * current, 9);
+    expect(result?.mechanicalPowerW).toBeCloseTo(voltage * current - current * current * 2, 9);
+    expect(result?.mechanicalPowerW ?? 0).toBeGreaterThan(0);
+    expect(result?.mechanicalPowerW ?? 1).toBeLessThan(result?.powerW ?? 0);
+    expect(result?.speed).toBeCloseTo((voltage - current * 2) / (3 - 0.6 * 2), 9);
+    expect(result?.speed ?? 0).toBeGreaterThan(0.5);
+    expect(result?.speed ?? 2).toBeLessThan(1);
+
+    const reversed = build(true);
+    const reversedResult = branch(solveSceneCircuit(reversed.scene, DEFS), reversed.motor.id);
+    expect(reversedResult?.currentA).toBeCloseTo(-current, 9);
+    expect(reversedResult?.voltageV).toBeCloseTo(-voltage, 9);
+    // 机械功率与转速方向无关、大小相同；转速为负表示反转
+    expect(reversedResult?.mechanicalPowerW).toBeCloseTo(result?.mechanicalPowerW ?? 0, 9);
+    expect(reversedResult?.speed).toBeCloseTo(-(result?.speed ?? 0), 9);
+    expect(reversedResult?.speed ?? 1).toBeLessThan(0);
+  });
+
+  it('滑动变阻器与电阻箱按接入阻值参与求解，调到 0 Ω 时使用极小工作阻值', () => {
+    const scene = new Scene();
+    const pack = addComponent(scene, 'battery-pack');
+    const rheostat = addComponent(scene, 'rheostat');
+    addWire(scene, [pack.id, 'right'], [rheostat.id, 'left']);
+    addWire(scene, [rheostat.id, 'right'], [pack.id, 'left']);
+
+    // 默认接入 10 Ω
+    expect(branch(solveSceneCircuit(scene, DEFS), rheostat.id)?.currentA).toBeCloseTo(3 / (10 + 0.4), 9);
+    // 调到最大 20 Ω
+    setParams(rheostat, { resistanceOhm: 20 });
+    expect(branch(solveSceneCircuit(scene, DEFS), rheostat.id)?.currentA).toBeCloseTo(3 / (20 + 0.4), 9);
+    // 调到 0 Ω：以 0.01 Ω 工作阻值参与求解，电流受电源内阻限制
+    setParams(rheostat, { resistanceOhm: 0 });
+    expect(branch(solveSceneCircuit(scene, DEFS), rheostat.id)?.currentA).toBeCloseTo(3 / (0.01 + 0.4), 9);
+
+    const boxScene = new Scene();
+    const pack2 = addComponent(boxScene, 'battery-pack');
+    const box = addComponent(boxScene, 'resistance-box');
+    addWire(boxScene, [pack2.id, 'right'], [box.id, 'left']);
+    addWire(boxScene, [box.id, 'right'], [pack2.id, 'left']);
+    expect(branch(solveSceneCircuit(boxScene, DEFS), box.id)?.currentA).toBeCloseTo(3 / (10 + 0.4), 9);
+    setParams(box, { resistanceOhm: 2705 });
+    expect(branch(solveSceneCircuit(boxScene, DEFS), box.id)?.currentA).toBeCloseTo(3 / (2705 + 0.4), 9);
+    setParams(box, { resistanceOhm: 9999 });
+    expect(branch(solveSceneCircuit(boxScene, DEFS), box.id)?.currentA).toBeCloseTo(3 / (9999 + 0.4), 9);
   });
 
   it('空场景与非电学物品返回空结果', () => {

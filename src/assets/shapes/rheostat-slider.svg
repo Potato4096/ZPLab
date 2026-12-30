@@ -1,0 +1,23 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="-0.95 -1.4 1.9 2.7" width="1.9" height="2.7">
+  <defs>
+    <linearGradient id="sliderGrip" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="var(--circuit-base-light, #46566b)"/>
+      <stop offset="1" stop-color="var(--circuit-base-dark, #222c3a)"/>
+    </linearGradient>
+  </defs>
+  <g id="base">
+    <!-- 接触块与压杆 -->
+    <rect x="-0.14" y="-0.78" width="0.28" height="0.66" rx="0.08" fill="var(--metal-light, #aebdcc)" stroke="var(--metal-stroke, #dfe8f2)" stroke-width="0.06"/>
+    <rect x="-0.38" y="-0.26" width="0.76" height="0.52" rx="0.14" fill="var(--metal-dark, #5d6e80)" stroke="var(--metal-stroke, #dfe8f2)" stroke-width="0.07"/>
+    <rect x="-0.13" y="0.18" width="0.26" height="0.92" rx="0.07" fill="var(--metal-light, #aebdcc)" stroke="var(--metal-stroke, #dfe8f2)" stroke-width="0.06"/>
+    <path d="M -0.16 1.02 L 0 1.2 L 0.16 1.02 Z" fill="var(--metal-dark, #5d6e80)" stroke="var(--metal-stroke, #dfe8f2)" stroke-width="0.05" stroke-linejoin="round"/>
+    <!-- 滑动手柄 -->
+    <rect x="-0.84" y="-1.38" width="1.68" height="0.68" rx="0.28" fill="url(#sliderGrip)" stroke="var(--circuit-base-stroke, #93a8bf)" stroke-width="0.09"/>
+    <rect x="-0.4" y="-1.34" width="0.8" height="0.6" rx="0.18" fill="var(--circuit-accent, #f0b545)" opacity="0.92"/>
+  </g>
+  <g id="overlay">
+    <line x1="-0.66" y1="-1.24" x2="0.66" y2="-1.24" stroke="#ffffff" stroke-opacity="0.28" stroke-width="0.07" stroke-linecap="round"/>
+    <line x1="-0.22" y1="-1.22" x2="0.22" y2="-1.22" stroke="#ffffff" stroke-opacity="0.4" stroke-width="0.06" stroke-linecap="round"/>
+    <line x1="-0.24" y1="-0.12" x2="0.24" y2="-0.12" stroke="#ffffff" stroke-opacity="0.3" stroke-width="0.06" stroke-linecap="round"/>
+  </g>
+</svg>

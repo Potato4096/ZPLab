@@ -1,17 +1,32 @@
-/** 电路元件的端子布局与规格描述（无 DOM，可单元测试）。 */
+/** 电路元件的端子布局、规格文字与实时读数描述（无 DOM，可单元测试）。 */
 
 import type { Item, Scene, WireEnd } from '../core/scene';
 import type { ItemDef } from '../data/items';
-import { formatAmpere, formatMeterReading, formatVolt, formatWatt } from './format';
-import type { CircuitElementKind, Terminal } from './types';
+import {
+  formatAdjustableResistance,
+  formatAmpere,
+  formatLedCurrent,
+  formatMeterReading,
+  formatResistanceOhm,
+  formatVolt,
+  formatWatt,
+} from './format';
+import { diodeForwardVoltage } from './mna';
+import { applyCircuitParams, effectiveResistanceOhm } from './params';
+import type { CircuitElementKind, CircuitParams, CircuitSpec, Terminal } from './types';
 
 const DEFAULT_TERMINAL_MARGIN_CM = 0.6;
+const DEFAULT_LED_RATED_CURRENT_A = 0.02;
+const DEFAULT_LED_SATURATION_A = 2e-18;
+const DEFAULT_LED_EMISSION = 1.9;
+const DEFAULT_LED_SERIES_OHM = 8;
 
-/** 电源与电表的两端极性：左侧为负、右侧为正。 */
+/** 电源与电表的极性标注：左侧为负、右侧为正；发光二极管左正右负。 */
 const POLARITY_LABELS: Partial<Record<CircuitElementKind, { left: string; right: string }>> = {
   battery: { left: '−', right: '+' },
   ammeter: { left: '−', right: '+' },
   voltmeter: { left: '−', right: '+' },
+  led: { left: '+', right: '−' },
 };
 
 /** 元件的两个接线柱（左、右），位于物品局部坐标系中；非电路元件返回空数组。 */
@@ -37,49 +52,128 @@ export function terminalWorldPosition(item: Item, terminal: Terminal): { x: numb
   };
 }
 
-function formatOhm(value: number): string {
-  if (value === 0) return '≈ 0 Ω';
-  if (value >= 1000) return `${Number((value / 1000).toFixed(2))} kΩ`;
-  return `${Number(value.toFixed(2))} Ω`;
+function trimNumber(value: number, digits = 2): string {
+  return String(Number(value.toFixed(digits)));
 }
 
-/** 属性栏展示的电路规格参数列表，与物品定义中的结构化参数保持一致。 */
-export function describeCircuitSpec(def: ItemDef): Array<{ label: string; value: string }> {
-  const spec = def.circuit;
-  if (!spec) return [];
+/** 小灯泡按额定电压与额定电流计算额定功率（W）。 */
+export function bulbRatedPowerW(spec: CircuitSpec): number | undefined {
+  if (spec.ratedVoltageV === undefined || spec.ratedCurrentA === undefined) return undefined;
+  return spec.ratedVoltageV * spec.ratedCurrentA;
+}
+
+/** 发光二极管在参考电流下的典型正向压降（V）。 */
+export function ledTypicalForwardVoltage(spec: CircuitSpec): number {
+  const current = spec.ratedCurrentA ?? DEFAULT_LED_RATED_CURRENT_A;
+  return diodeForwardVoltage(
+    current,
+    spec.saturationCurrentA ?? DEFAULT_LED_SATURATION_A,
+    spec.emissionCoefficient ?? DEFAULT_LED_EMISSION,
+    spec.seriesResistanceOhm ?? DEFAULT_LED_SERIES_OHM,
+  );
+}
+
+/** 属性栏展示的电路规格参数列表，与物品定义中的结构化参数（及自定义覆盖）保持一致。 */
+export function describeCircuitSpec(
+  def: ItemDef,
+  params?: CircuitParams | null,
+): Array<{ label: string; value: string }> {
+  const base = def.circuit;
+  if (!base) return [];
+  const spec = applyCircuitParams(base, params);
   const rows: Array<{ label: string; value: string }> = [];
   const push = (label: string, value: string | undefined): void => {
     if (value !== undefined) rows.push({ label, value });
   };
   switch (spec.kind) {
     case 'battery':
-      push('电动势', spec.voltageV !== undefined ? `${spec.voltageV} V` : undefined);
-      push('内阻', spec.resistanceOhm !== undefined ? formatOhm(spec.resistanceOhm) : undefined);
+      push('电动势', spec.voltageV !== undefined ? `${trimNumber(spec.voltageV)} V` : undefined);
+      push('内阻', spec.resistanceOhm !== undefined ? formatResistanceOhm(spec.resistanceOhm) : undefined);
       break;
     case 'switch':
       rows.push({ label: '触点', value: '单刀单掷' });
       break;
-    case 'bulb':
-      push('额定电压', spec.ratedVoltageV !== undefined ? `${spec.ratedVoltageV} V` : undefined);
-      push('额定电流', spec.ratedCurrentA !== undefined ? `${spec.ratedCurrentA} A` : undefined);
-      push('灯丝电阻', spec.resistanceOhm !== undefined ? formatOhm(spec.resistanceOhm) : undefined);
+    case 'bulb': {
+      push('额定电压', spec.ratedVoltageV !== undefined ? `${trimNumber(spec.ratedVoltageV)} V` : undefined);
+      const powerW = bulbRatedPowerW(spec);
+      push('额定功率', powerW !== undefined ? `${trimNumber(powerW)} W` : undefined);
+      push('额定电流', spec.ratedCurrentA !== undefined ? `${trimNumber(spec.ratedCurrentA, 3)} A` : undefined);
+      push('灯丝电阻', spec.resistanceOhm !== undefined ? formatResistanceOhm(spec.resistanceOhm) : undefined);
+      break;
+    }
+    case 'led':
+      push('正向压降', `≈ ${formatVolt(ledTypicalForwardVoltage(spec))}`);
+      push(
+        '参考电流',
+        `${formatAmpere(spec.ratedCurrentA ?? DEFAULT_LED_RATED_CURRENT_A)}（达到时亮度 100%）`,
+      );
+      break;
+    case 'motor':
+      push('额定电压', spec.ratedVoltageV !== undefined ? `${trimNumber(spec.ratedVoltageV)} V` : undefined);
+      push('额定电流', spec.ratedCurrentA !== undefined ? `${trimNumber(spec.ratedCurrentA)} A` : undefined);
+      push('线圈电阻', spec.coilResistanceOhm !== undefined ? formatResistanceOhm(spec.coilResistanceOhm) : undefined);
       break;
     case 'resistor':
-      push('阻值', spec.resistanceOhm !== undefined ? formatOhm(spec.resistanceOhm) : undefined);
+      push('阻值', spec.resistanceOhm !== undefined ? formatResistanceOhm(spec.resistanceOhm) : undefined);
+      break;
+    case 'rheostat':
+      if (spec.minResistanceOhm !== undefined && spec.maxResistanceOhm !== undefined) {
+        push('阻值范围', `${trimNumber(spec.minResistanceOhm)}–${trimNumber(spec.maxResistanceOhm)} Ω`);
+      }
+      push('允许电流', spec.ratedCurrentA !== undefined ? `${trimNumber(spec.ratedCurrentA)} A` : undefined);
+      break;
+    case 'resistance-box':
+      if (spec.minResistanceOhm !== undefined && spec.maxResistanceOhm !== undefined) {
+        push('阻值范围', `${trimNumber(spec.minResistanceOhm)}–${trimNumber(spec.maxResistanceOhm)} Ω`);
+      }
       break;
     case 'ammeter':
-      push('量程', spec.range !== undefined ? `${spec.range} A` : undefined);
-      push('内阻', spec.resistanceOhm !== undefined ? formatOhm(spec.resistanceOhm) : undefined);
+      push('量程', spec.range !== undefined ? `${trimNumber(spec.range)} A` : undefined);
+      push('内阻', spec.resistanceOhm !== undefined ? formatResistanceOhm(spec.resistanceOhm) : undefined);
       break;
     case 'voltmeter':
-      push('量程', spec.range !== undefined ? `${spec.range} V` : undefined);
-      push('内阻', spec.resistanceOhm !== undefined ? formatOhm(spec.resistanceOhm) : undefined);
+      push('量程', spec.range !== undefined ? `${trimNumber(spec.range)} V` : undefined);
+      push('内阻', spec.resistanceOhm !== undefined ? formatResistanceOhm(spec.resistanceOhm) : undefined);
       break;
     case 'wire':
       push('电阻', '≈ 0 Ω');
       break;
   }
   return rows;
+}
+
+/** 属性栏标题旁展示的当前规格摘要（随自定义参数变化）。 */
+export function describeCircuitMeta(def: ItemDef, params?: CircuitParams | null): string {
+  const base = def.circuit;
+  if (!base) return '';
+  const spec = applyCircuitParams(base, params);
+  switch (spec.kind) {
+    case 'battery': {
+      const parts: string[] = [];
+      if (spec.voltageV !== undefined) parts.push(`${trimNumber(spec.voltageV)} V`);
+      if (spec.resistanceOhm !== undefined) parts.push(`内阻 ${formatResistanceOhm(spec.resistanceOhm)}`);
+      return parts.join(' · ');
+    }
+    case 'bulb': {
+      if (spec.ratedVoltageV === undefined) return def.meta ?? '';
+      const powerW = bulbRatedPowerW(spec);
+      return powerW !== undefined ? `${trimNumber(spec.ratedVoltageV)} V · ${trimNumber(powerW)} W` : `${trimNumber(spec.ratedVoltageV)} V`;
+    }
+    case 'resistor':
+      return spec.resistanceOhm !== undefined ? formatResistanceOhm(spec.resistanceOhm) : (def.meta ?? '');
+    case 'rheostat':
+    case 'resistance-box':
+      if (spec.minResistanceOhm !== undefined && spec.maxResistanceOhm !== undefined) {
+        return `${trimNumber(spec.minResistanceOhm)}–${trimNumber(spec.maxResistanceOhm)} Ω`;
+      }
+      return def.meta ?? '';
+    case 'ammeter':
+      return spec.range !== undefined ? `量程 ${trimNumber(spec.range)} A` : (def.meta ?? '');
+    case 'voltmeter':
+      return spec.range !== undefined ? `量程 ${trimNumber(spec.range)} V` : (def.meta ?? '');
+    default:
+      return def.meta ?? '';
+  }
 }
 
 function describeWireEnd(scene: Scene, defs: Readonly<Record<string, ItemDef>>, end: WireEnd | null | undefined): string {
@@ -93,6 +187,12 @@ function describeWireEnd(scene: Scene, defs: Readonly<Record<string, ItemDef>>, 
   return `${def.name}${suffix}`;
 }
 
+function describeMotorSpeed(speed: number): string {
+  const percent = Math.round(Math.abs(speed) * 100);
+  if (speed < -0.005) return `反转 ${percent}%`;
+  return `${percent}%`;
+}
+
 /** 属性栏展示的电路实时读数（来自求解器写回的状态）与导线连接情况。 */
 export function describeCircuitRuntime(
   item: Item,
@@ -100,9 +200,10 @@ export function describeCircuitRuntime(
   defs: Readonly<Record<string, ItemDef>>,
 ): Array<{ label: string; value: string }> {
   const def = defs[item.defId];
-  const spec = def?.circuit;
+  const base = def?.circuit;
   const state = item.state.kind === 'circuit' ? item.state.circuit : null;
-  if (!spec || !state) return [];
+  if (!base || !state) return [];
+  const spec = applyCircuitParams(base, state.params);
   const rows: Array<{ label: string; value: string }> = [];
   const push = (label: string, value: string): void => {
     rows.push({ label, value });
@@ -126,12 +227,33 @@ export function describeCircuitRuntime(
         push('亮度', `${Math.round((state.brightness ?? 0) * 100)}%`);
       }
       break;
+    case 'led':
+      if (hasBranch) {
+        push('正向电流', formatLedCurrent(Math.max(0, state.currentA as number)));
+        push('亮度', `${Math.round((state.brightness ?? 0) * 100)}%`);
+      }
+      break;
+    case 'motor':
+      if (hasBranch) {
+        push('电流', formatAmpere(Math.abs(state.currentA as number)));
+        push('电压', formatVolt(Math.abs(state.voltageV as number)));
+        push('机械功率', formatWatt(Math.max(0, state.mechanicalPowerW ?? 0)));
+        push('转速', describeMotorSpeed(state.speed ?? 0));
+      }
+      break;
     case 'resistor':
       if (hasBranch) {
         push('电流', formatAmpere(Math.abs(state.currentA as number)));
         push('电压', formatVolt(Math.abs(state.voltageV as number)));
       }
       break;
+    case 'rheostat':
+    case 'resistance-box': {
+      const resistance = effectiveResistanceOhm(base, state.params) ?? 0;
+      push('接入阻值', formatAdjustableResistance(spec.kind, resistance));
+      if (hasBranch) push('电流', formatAmpere(Math.abs(state.currentA as number)));
+      break;
+    }
     case 'ammeter':
     case 'voltmeter':
       push('读数', formatMeterReading(spec.kind, state.reading ?? 0, state.overRange ?? false));

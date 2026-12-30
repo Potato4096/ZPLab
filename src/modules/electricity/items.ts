@@ -1,4 +1,4 @@
-/** 电学模块专属物品定义：干电池、开关、小灯泡、定值电阻、电流表、电压表与导线。 */
+/** 电学模块专属物品定义：干电池、电池组、开关、小灯泡、发光二极管、电动机、电阻、滑动变阻器、电阻箱、电表与导线。 */
 
 import type { ItemDef } from '../../data/items';
 
@@ -9,12 +9,25 @@ export const ELECTRICITY_DEFS: Readonly<Record<string, ItemDef>> = {
     category: 'circuit',
     categoryLabel: '电路元件',
     description:
-      '一节 1.5 V 干电池，右端为正极、左端为负极。多节电池首尾相接可以串联提高总电压，内阻 0.2 Ω。',
+      '一节 1.5 V 干电池，右端为正极、左端为负极。多节电池首尾相接可以串联提高总电压，内阻 0.2 Ω；可在左侧属性栏切换预设或自定义电动势与内阻。',
     shape: 'battery',
     widthCm: 8,
     heightCm: 3.2,
     meta: '1.5 V · 内阻 0.2 Ω',
     circuit: { kind: 'battery', voltageV: 1.5, resistanceOhm: 0.2, terminalSpanCm: 6.8 },
+  },
+  'battery-pack': {
+    id: 'battery-pack',
+    name: '电池组',
+    category: 'circuit',
+    categoryLabel: '电路元件',
+    description:
+      '两节干电池串联装在电池盒中的电池组，电动势 3 V、内阻 0.4 Ω，右端为正极、左端为负极。适合需要较高电压的电路，可在左侧属性栏切换预设或自定义电动势与内阻。',
+    shape: 'battery-pack',
+    widthCm: 11,
+    heightCm: 4.6,
+    meta: '3 V · 内阻 0.4 Ω',
+    circuit: { kind: 'battery', voltageV: 3, resistanceOhm: 0.4, terminalSpanCm: 9.4 },
   },
   switch: {
     id: 'switch',
@@ -34,11 +47,11 @@ export const ELECTRICITY_DEFS: Readonly<Record<string, ItemDef>> = {
     category: 'circuit',
     categoryLabel: '电路元件',
     description:
-      '额定电压 2.5 V、额定电流 0.3 A 的小灯泡，灯丝电阻约 8.3 Ω；实际功率越接近额定功率越亮。',
+      '灯丝电阻一定的小灯泡，默认额定电压 2.5 V、额定功率 0.75 W（额定电流 0.3 A），灯丝电阻约 8.33 Ω；实际功率越接近额定功率越亮。可在左侧属性栏切换 2.5 V / 3.8 V / 6 V 预设，或自定义额定电压与额定功率。',
     shape: 'bulb',
     widthCm: 5.2,
     heightCm: 7.4,
-    meta: '2.5 V · 0.3 A',
+    meta: '2.5 V · 0.75 W',
     circuit: {
       kind: 'bulb',
       ratedVoltageV: 2.5,
@@ -48,18 +61,101 @@ export const ELECTRICITY_DEFS: Readonly<Record<string, ItemDef>> = {
       terminalOffsetYCm: 2.5,
     },
   },
+  led: {
+    id: 'led',
+    name: '发光二极管',
+    category: 'circuit',
+    categoryLabel: '电路元件',
+    description:
+      '红色发光二极管，具有单向导电性：电流只能从正极（左，长脚）流向负极（右，短脚）才发光。正向压降约 2 V，参考电流 20 mA；正向电流越接近或超过参考电流越亮，反接时几乎不导电、不发光。使用时通常串联限流电阻。',
+    shape: 'led',
+    widthCm: 5.2,
+    heightCm: 6,
+    meta: '≈2 V · 20 mA',
+    circuit: {
+      kind: 'led',
+      ratedCurrentA: 0.02,
+      saturationCurrentA: 2e-18,
+      emissionCoefficient: 1.9,
+      seriesResistanceOhm: 8,
+      terminalSpanCm: 4,
+      terminalOffsetYCm: 2.55,
+    },
+  },
+  motor: {
+    id: 'motor',
+    name: '电动机',
+    category: 'circuit',
+    categoryLabel: '电路元件',
+    description:
+      '小型直流电动机，额定电压 3 V、额定电流 0.6 A，线圈电阻 2 Ω。通电后转子转动，电能大部分转化为机械能、少量转化为线圈内能；机械功率 P机 = UI − I²r，转速随电压升高而增大，反接电源可反转。',
+    shape: 'motor',
+    widthCm: 7.2,
+    heightCm: 5.8,
+    meta: '3 V · 0.6 A',
+    circuit: {
+      kind: 'motor',
+      ratedVoltageV: 3,
+      ratedCurrentA: 0.6,
+      resistanceOhm: 3 / 0.6,
+      coilResistanceOhm: 2,
+      terminalSpanCm: 5.2,
+      terminalOffsetYCm: 2.2,
+    },
+  },
   resistor: {
     id: 'resistor',
     name: '定值电阻',
     category: 'circuit',
     categoryLabel: '电路元件',
     description:
-      '10 Ω、2 W 定值电阻，色环为棕、黑、黑、金（±5%），用于限流、分压与探究电流与电压、电阻的关系。',
+      '默认 10 Ω、2 W 定值电阻，色环为棕、黑、黑、金（±5%），用于限流、分压与探究电流与电压、电阻的关系。可在左侧属性栏切换 5 Ω / 10 Ω / 15 Ω / 20 Ω 预设或自定义阻值。',
     shape: 'resistor',
     widthCm: 7.2,
     heightCm: 2.8,
     meta: '10 Ω · 2 W',
     circuit: { kind: 'resistor', resistanceOhm: 10, terminalSpanCm: 6 },
+  },
+  rheostat: {
+    id: 'rheostat',
+    name: '滑动变阻器',
+    category: 'circuit',
+    categoryLabel: '电路元件',
+    description:
+      '量程 0–20 Ω、允许通过 2 A 电流的滑动变阻器。左接线柱接电阻丝一端，右接线柱与滑片相连，接入阻值为滑片左侧电阻丝的阻值；向右拖动顶部滑片或在左侧属性栏拖动滑块，可连续改变接入阻值。',
+    shape: 'rheostat',
+    widthCm: 11,
+    heightCm: 5.4,
+    meta: '0–20 Ω · 2 A',
+    circuit: {
+      kind: 'rheostat',
+      resistanceOhm: 10,
+      minResistanceOhm: 0,
+      maxResistanceOhm: 20,
+      ratedCurrentA: 2,
+      terminalSpanCm: 9.4,
+      terminalOffsetYCm: 2,
+    },
+  },
+  'resistance-box': {
+    id: 'resistance-box',
+    name: '电阻箱',
+    category: 'circuit',
+    categoryLabel: '电路元件',
+    description:
+      '阻值可调的电阻箱，四个旋钮分别对应 ×1000、×100、×10、×1，可在 0–9999 Ω 间按 1 Ω 步进改变接入阻值；在左侧属性栏点击旋钮的 −/+ 按钮即可调节。',
+    shape: 'resistance-box',
+    widthCm: 10.4,
+    heightCm: 6.2,
+    meta: '0–9999 Ω',
+    circuit: {
+      kind: 'resistance-box',
+      resistanceOhm: 10,
+      minResistanceOhm: 0,
+      maxResistanceOhm: 9999,
+      terminalSpanCm: 8,
+      terminalOffsetYCm: 1.35,
+    },
   },
   ammeter: {
     id: 'ammeter',
@@ -67,7 +163,7 @@ export const ELECTRICITY_DEFS: Readonly<Record<string, ItemDef>> = {
     category: 'circuit',
     categoryLabel: '电路元件',
     description:
-      '量程 0.6 A 的直流电流表，内阻很小，必须串联在被测电路中；电流从“+”接线柱流入、从“−”接线柱流出。',
+      '直流电流表，默认量程 0.6 A（可在左侧属性栏切换 3 A 量程或自定义），内阻很小，必须串联在被测电路中；电流从“+”接线柱流入、从“−”接线柱流出。',
     shape: 'ammeter',
     widthCm: 6,
     heightCm: 6.4,
@@ -80,7 +176,7 @@ export const ELECTRICITY_DEFS: Readonly<Record<string, ItemDef>> = {
     category: 'circuit',
     categoryLabel: '电路元件',
     description:
-      '量程 3 V 的直流电压表，内阻很大，与被测用电器并联；电流从“+”接线柱流入、从“−”接线柱流出。',
+      '直流电压表，默认量程 3 V（可在左侧属性栏切换 15 V 量程或自定义），内阻很大，与被测用电器并联；电流从“+”接线柱流入、从“−”接线柱流出。',
     shape: 'voltmeter',
     widthCm: 6,
     heightCm: 6.4,
@@ -104,9 +200,14 @@ export const ELECTRICITY_DEFS: Readonly<Record<string, ItemDef>> = {
 /** 电学道具栏的展示顺序。 */
 export const ELECTRICITY_PALETTE: readonly string[] = [
   'battery',
+  'battery-pack',
   'switch',
   'bulb',
+  'led',
+  'motor',
   'resistor',
+  'rheostat',
+  'resistance-box',
   'ammeter',
   'voltmeter',
   'wire',

@@ -6,6 +6,16 @@
 import type { Theme } from '../core/theme';
 import { createCircuitState, createContainerState, type ContainerState, type ItemState } from '../core/scene';
 import { fillFraction, liquidEntries } from '../chem/container';
+import {
+  MOTOR_ROTOR_CENTER,
+  MOTOR_VISUAL_REV_PER_SEC,
+  RESISTANCE_BOX_DIALS,
+  RHEOSTAT_KNOB_TRACK,
+  resistanceBoxDigits,
+  rheostatKnobX,
+} from '../electricity/chassis';
+import { adjustableResistanceFraction, effectiveResistanceOhm } from '../electricity/params';
+import type { CircuitParams, CircuitSpec } from '../electricity/types';
 import type { ItemDef, ItemShape } from '../data/items';
 import { getSubstanceVisual } from '../data/substances';
 import { fillToLevel, tiltedLiquidLevel } from './liquid-level';
@@ -179,6 +189,81 @@ function drawBulbGlow(ctx: CanvasRenderingContext2D, brightness: number, theme: 
   ctx.restore();
 }
 
+/** 发光二极管点亮时的透镜内发光与芯片高亮（叠加在素材之上，随亮度增强）。 */
+function drawLedGlow(ctx: CanvasRenderingContext2D, brightness: number, theme: Theme): void {
+  const level = Math.min(1, Math.max(0, brightness));
+  if (level <= 0.002) return;
+  const palette = getShapePalette(theme);
+  ctx.save();
+  // 透镜圆心约在 (0, -0.45)，半径约 1.45 cm
+  const glow = ctx.createRadialGradient(0, -0.42, 0.04, 0, -0.42, 1.7);
+  glow.addColorStop(0, palette.ledGlowCore);
+  glow.addColorStop(0.42, palette.ledGlow);
+  glow.addColorStop(1, 'rgba(255, 70, 60, 0)');
+  ctx.globalAlpha = 0.22 + 0.78 * level;
+  ctx.fillStyle = glow;
+  ctx.beginPath();
+  ctx.arc(0, -0.42, 1.7, 0, Math.PI * 2);
+  ctx.fill();
+  // 芯片发光核心
+  ctx.globalAlpha = 0.35 + 0.65 * level;
+  ctx.fillStyle = palette.ledGlowCore;
+  ctx.beginPath();
+  ctx.ellipse(-0.09, -0.45, 0.28, 0.22, 0, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.restore();
+}
+
+/** 电动机转子：按求解器给出的相对转速绕观察窗圆心持续旋转（负值反转）。 */
+function drawMotorRotor(ctx: CanvasRenderingContext2D, speed: number, theme: Theme): void {
+  const art = getShapeArt('motor-rotor', theme);
+  if (!art) return;
+  const angle = (performance.now() / 1000) * speed * MOTOR_VISUAL_REV_PER_SEC * Math.PI * 2;
+  const size = 2.5;
+  ctx.save();
+  ctx.translate(MOTOR_ROTOR_CENTER.x, MOTOR_ROTOR_CENTER.y);
+  ctx.rotate(angle);
+  ctx.drawImage(art.base, -size / 2, -size / 2, size, size);
+  ctx.drawImage(art.overlay, -size / 2, -size / 2, size, size);
+  ctx.restore();
+}
+
+/** 滑动变阻器滑片：沿顶部导轨按当前接入阻值占比摆放。 */
+function drawRheostatSlider(
+  ctx: CanvasRenderingContext2D,
+  spec: CircuitSpec,
+  params: CircuitParams | undefined,
+  theme: Theme,
+): void {
+  const art = getShapeArt('rheostat-slider', theme);
+  if (!art) return;
+  const x = rheostatKnobX(adjustableResistanceFraction(spec, params));
+  const y = RHEOSTAT_KNOB_TRACK.y;
+  ctx.drawImage(art.base, x - 0.95, y - 1.4, 1.9, 2.7);
+  ctx.drawImage(art.overlay, x - 0.95, y - 1.4, 1.9, 2.7);
+}
+
+/** 电阻箱面板上的四个旋钮：按当前阻值数字旋转对应角度（每格 36°）。 */
+function drawResistanceBoxDials(
+  ctx: CanvasRenderingContext2D,
+  spec: CircuitSpec,
+  params: CircuitParams | undefined,
+  theme: Theme,
+): void {
+  const art = getShapeArt('resistance-dial', theme);
+  if (!art) return;
+  const digits = resistanceBoxDigits(effectiveResistanceOhm(spec, params) ?? 0);
+  RESISTANCE_BOX_DIALS.forEach((dial, index) => {
+    const digit = digits[index] ?? 0;
+    ctx.save();
+    ctx.translate(dial.x, dial.y);
+    ctx.rotate((digit * Math.PI) / 5);
+    ctx.drawImage(art.base, -0.5, -0.5, 1, 1);
+    ctx.drawImage(art.overlay, -0.5, -0.5, 1, 1);
+    ctx.restore();
+  });
+}
+
 /** 电流表 / 电压表指针：按读数占量程比例在 ±52° 刻度范围内偏转。 */
 function drawMeterNeedle(
   ctx: CanvasRenderingContext2D,
@@ -266,9 +351,19 @@ export function drawItemShape(
 
   ctx.drawImage(art.overlay, -halfW, -halfH, def.widthCm, def.heightCm);
 
-  if (spec?.kind === 'bulb' && circuit) {
+  if (!spec || !circuit) return;
+  const params = circuit.params;
+  if (spec.kind === 'bulb') {
     drawBulbGlow(ctx, circuit.brightness ?? 0, theme);
-  } else if ((spec?.kind === 'ammeter' || spec?.kind === 'voltmeter') && circuit) {
+  } else if (spec.kind === 'led') {
+    drawLedGlow(ctx, circuit.brightness ?? 0, theme);
+  } else if (spec.kind === 'motor') {
+    drawMotorRotor(ctx, circuit.speed ?? 0, theme);
+  } else if (spec.kind === 'rheostat') {
+    drawRheostatSlider(ctx, spec, params, theme);
+  } else if (spec.kind === 'resistance-box') {
+    drawResistanceBoxDials(ctx, spec, params, theme);
+  } else if (spec.kind === 'ammeter' || spec.kind === 'voltmeter') {
     drawMeterNeedle(ctx, circuit.reading ?? 0, spec.range ?? 1, circuit.overRange === true, theme);
   }
 }

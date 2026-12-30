@@ -8,6 +8,7 @@ import {
   MoveItemCommand,
   PourCommand,
   RemoveItemCommand,
+  SetCircuitParamsCommand,
   ToggleSwitchCommand,
 } from '../../src/interaction/commands';
 import { liquidVolumeMl } from '../../src/chem/container';
@@ -321,5 +322,42 @@ describe('电路命令', () => {
       itemId: battery.id,
       terminal: 'right',
     });
+  });
+  it('SetCircuitParamsCommand 修改或清除元件自定义参数，撤销重做恢复原值', () => {
+    const scene = new Scene();
+    const bulb = scene.addItem({
+      defId: 'bulb',
+      x: 0,
+      y: 0,
+      state: { kind: 'circuit', circuit: createCircuitState() },
+    });
+    const reasons: string[] = [];
+    scene.events.on('item:change', (payload) => reasons.push(payload.reason));
+    const stack = new CommandStack();
+    const params = { ratedVoltageV: 3.8, ratedPowerW: 1.14 };
+    stack.execute(new SetCircuitParamsCommand(scene, bulb.id, undefined, params, '切换元件预设'));
+    expect(bulb.state.kind === 'circuit' && bulb.state.circuit.params).toEqual(params);
+
+    // 命令保存快照副本：修改外部对象不影响撤销结果
+    params.ratedVoltageV = 99;
+    stack.undo();
+    expect(bulb.state.kind === 'circuit' && bulb.state.circuit.params).toBeUndefined();
+    expect(bulb.state.kind === 'circuit' && 'params' in bulb.state.circuit).toBe(false);
+    stack.redo();
+    expect(bulb.state.kind === 'circuit' && bulb.state.circuit.params).toEqual({
+      ratedVoltageV: 3.8,
+      ratedPowerW: 1.14,
+    });
+
+    // 清除参数（恢复默认）：after 为 undefined 时删除 params 字段
+    const current = bulb.state.kind === 'circuit' ? bulb.state.circuit.params : undefined;
+    stack.execute(new SetCircuitParamsCommand(scene, bulb.id, current, undefined, '恢复默认参数'));
+    expect(bulb.state.kind === 'circuit' && bulb.state.circuit.params).toBeUndefined();
+    stack.undo();
+    expect(bulb.state.kind === 'circuit' && bulb.state.circuit.params).toEqual({
+      ratedVoltageV: 3.8,
+      ratedPowerW: 1.14,
+    });
+    expect(reasons).toEqual(['params', 'params', 'params', 'params', 'params']);
   });
 });

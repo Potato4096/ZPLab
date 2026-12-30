@@ -2,11 +2,20 @@
 
 import type { CommandStack } from '../core/command';
 import { clamp, distance, snap, type Vec2 } from '../core/math';
-import { createCircuitState, createContainerState, type ItemInit, type Scene } from '../core/scene';
+import { createCircuitState, createContainerState, type Item, type ItemInit, type Scene } from '../core/scene';
 import { liquidColorHex } from '../chem/pour';
 import { GRID_SNAP_CM } from '../data/bench';
 import type { ItemDef } from '../data/items';
-import type { TerminalId, TerminalRef } from '../electricity/types';
+import {
+  RESISTANCE_BOX_DIALS,
+  hitResistanceBoxDial,
+  hitRheostatKnob,
+  resistanceBoxDigits,
+  rheostatKnobX,
+  rheostatValueAtLocalX,
+} from '../electricity/chassis';
+import { adjustableResistanceFraction, applyCircuitParams, sameCircuitParams, withResistance } from '../electricity/params';
+import type { CircuitParams, TerminalId, TerminalRef } from '../electricity/types';
 import {
   appendWireTrail,
   applyWireEdit,
@@ -38,6 +47,7 @@ import {
   MoveItemCommand,
   PourCommand,
   RemoveItemCommand,
+  SetCircuitParamsCommand,
   ToggleSwitchCommand,
 } from './commands';
 import {
@@ -119,6 +129,13 @@ type Gesture =
       moved: boolean;
       /** 首次拖动时记录的弯折点基准位置与相邻弯折点跟随权重，拖动过程中据此整体形变。 */
       dragBase: { waypoints: Vec2[]; weights: number[] } | null;
+    }
+  | {
+      kind: 'rheostat';
+      pointerId: number;
+      itemId: string;
+      before: CircuitParams | undefined;
+      moved: boolean;
     };
 
 const DRAG_THRESHOLD_PX = 4;
@@ -439,6 +456,59 @@ export class LabController {
     return findWireAt(this.scene, this.defs, world, this.wireBodyRadiusCm())?.wire.id ?? null;
   }
 
+  /** 世界坐标 → 物品局部坐标（原点居中、随物品旋转）。 */
+  private toLocal(item: Item, world: Vec2): Vec2 {
+    const dx = world.x - item.x;
+    const dy = world.y - item.y;
+    const cos = Math.cos(item.rotation);
+    const sin = Math.sin(item.rotation);
+    return { x: dx * cos + dy * sin, y: -dx * sin + dy * cos };
+  }
+
+  /** 命中可调元件的可动部件：滑动变阻器滑片（拖动）或电阻箱旋钮（点击 +1）。 */
+  private findAdjustControl(
+    world: Vec2,
+  ): { item: Item; def: ItemDef; kind: 'rheostat-knob' | 'resistance-box-dial'; dialIndex: number } | null {
+    const items = this.scene.listItems();
+    const pad = 6 / this.camera.zoom;
+    for (let i = items.length - 1; i >= 0; i -= 1) {
+      const item = items[i];
+      if (!item) continue;
+      const def = this.defs[item.defId];
+      const spec = def?.circuit;
+      if (!def || !spec || (spec.kind !== 'rheostat' && spec.kind !== 'resistance-box')) continue;
+      const local = this.toLocal(item, world);
+      if (spec.kind === 'rheostat') {
+        const params = item.state.kind === 'circuit' ? item.state.circuit.params : undefined;
+        const knobX = rheostatKnobX(adjustableResistanceFraction(spec, params));
+        if (hitRheostatKnob(knobX, local.x, local.y, pad)) {
+          return { item, def, kind: 'rheostat-knob', dialIndex: -1 };
+        }
+      } else {
+        const dialIndex = hitResistanceBoxDial(local.x, local.y, pad);
+        if (dialIndex >= 0) return { item, def, kind: 'resistance-box-dial', dialIndex };
+      }
+    }
+    return null;
+  }
+
+  /** 电阻箱旋钮点击：该位数字加 1（9 回到 0），作为一条可撤销命令入栈。 */
+  private incrementResistanceBoxDial(item: Item, def: ItemDef, dialIndex: number): void {
+    const base = def.circuit;
+    const dial = RESISTANCE_BOX_DIALS[dialIndex];
+    if (!base || !dial || item.state.kind !== 'circuit') return;
+    const before = item.state.circuit.params ? { ...item.state.circuit.params } : undefined;
+    const spec = applyCircuitParams(base, before);
+    const rounded = Math.min(9999, Math.max(0, Math.round(spec.resistanceOhm ?? 0)));
+    const digits = resistanceBoxDigits(rounded);
+    const digit = digits[dialIndex] ?? 0;
+    const nextDigit = (digit + 1) % 10;
+    const nextValue = Math.min(9999, Math.max(0, rounded + (nextDigit - digit) * dial.place));
+    const after = withResistance(base, before, nextValue);
+    if (sameCircuitParams(before, after)) return;
+    this.stack.execute(new SetCircuitParamsCommand(this.scene, item.id, before, after, '调节电阻箱'));
+  }
+
   private setCursor(value: string): void {
     this.canvas.style.cursor = value;
   }
@@ -492,6 +562,28 @@ export class LabController {
     }
 
     const world = this.worldPoint(pt);
+
+    // 0. 可调元件的滑片与旋钮：拖动滑片实时改阻值，点击电阻箱旋钮使该位数字 +1
+    const adjust = event.button === 0 ? this.findAdjustControl(world) : null;
+    if (adjust) {
+      const { item, def } = adjust;
+      this.scene.setSelection([item.id]);
+      if (adjust.kind === 'rheostat-knob') {
+        const before =
+          item.state.kind === 'circuit' && item.state.circuit.params ? { ...item.state.circuit.params } : undefined;
+        this.gesture = { kind: 'rheostat', pointerId: event.pointerId, itemId: item.id, before, moved: false };
+        this.renderer.wireDraft = null;
+        this.renderer.connectTarget = null;
+        this.renderer.hoveredTerminal = null;
+        this.setCursor('grabbing');
+      } else {
+        this.incrementResistanceBoxDial(item, def, adjust.dialIndex);
+        if (event.pointerType === 'mouse') this.updateHover(pt);
+        else this.setCursor('pointer');
+      }
+      event.preventDefault();
+      return;
+    }
 
     // 1. 导线端头（悬空或已接）：按住拖动可拉伸、改接或拆下
     const wireEnd = event.button === 0 ? findWireEndAt(this.scene, this.defs, world, this.wireEndRadiusCm()) : null;
@@ -654,6 +746,15 @@ export class LabController {
     } else if (this.gesture.kind === 'connect') {
       this.renderer.connectTarget = null;
       this.renderer.wireDraft = null;
+    } else if (this.gesture.kind === 'rheostat') {
+      const g = this.gesture;
+      const item = this.scene.getItem(g.itemId);
+      if (item && item.state.kind === 'circuit' && g.moved) {
+        const after = item.state.circuit.params ? { ...item.state.circuit.params } : undefined;
+        if (!sameCircuitParams(g.before, after)) {
+          this.stack.execute(new SetCircuitParamsCommand(this.scene, g.itemId, g.before, after, '调节接入阻值'));
+        }
+      }
     }
     const ids = [...this.pointers.keys()].slice(0, 2) as [number, number];
     const a = this.pointers.get(ids[0]);
@@ -712,6 +813,21 @@ export class LabController {
         const current = this.pourControlState;
         if (current) this.setPourControl({ ...current, amountMl: amount, tiltRad, pullPx });
       }
+      return;
+    }
+    if (this.gesture.kind === 'rheostat' && this.gesture.pointerId === event.pointerId) {
+      const g = this.gesture;
+      const item = this.scene.getItem(g.itemId);
+      const def = item ? this.defs[item.defId] : undefined;
+      const base = def?.circuit;
+      if (!item || !base || item.state.kind !== 'circuit') return;
+      const local = this.toLocal(item, this.worldPoint(pt));
+      const value = rheostatValueAtLocalX(base, local.x);
+      const next = withResistance(base, item.state.circuit.params, value);
+      if (next.resistanceOhm === item.state.circuit.params?.resistanceOhm) return;
+      g.moved = true;
+      item.state.circuit.params = next;
+      this.scene.notifyItemChanged(item.id, 'params');
       return;
     }
     if (this.gesture.kind === 'connect' && this.gesture.pointerId === event.pointerId) {
@@ -918,6 +1034,24 @@ export class LabController {
       return;
     }
 
+    if (gesture.kind === 'rheostat' && gesture.pointerId === event.pointerId) {
+      this.gesture = { kind: 'none' };
+      const item = this.scene.getItem(gesture.itemId);
+      if (item && item.state.kind === 'circuit' && gesture.moved) {
+        const after = item.state.circuit.params ? { ...item.state.circuit.params } : undefined;
+        if (!sameCircuitParams(gesture.before, after)) {
+          this.stack.execute(
+            new SetCircuitParamsCommand(this.scene, gesture.itemId, gesture.before, after, '调节接入阻值'),
+          );
+        }
+        this.scene.setSelection([gesture.itemId]);
+      }
+      this.refreshPourControl();
+      if (event.pointerType === 'mouse') this.updateHover(this.localPoint(event));
+      else this.setCursor('default');
+      return;
+    }
+
     if (gesture.kind === 'item' && gesture.pointerId === event.pointerId) {
       if (gesture.moved) {
         this.stack.execute(new MoveItemCommand(this.scene, gesture.itemId, gesture.itemStart, gesture.lastValid));
@@ -1004,6 +1138,13 @@ export class LabController {
       this.renderer.hoveredTerminal = terminal.ref;
       this.renderer.hoveredId = terminal.item.id;
       this.setCursor('crosshair');
+      return;
+    }
+    const adjust = this.findAdjustControl(world);
+    if (adjust) {
+      this.renderer.hoveredTerminal = null;
+      this.renderer.hoveredId = adjust.item.id;
+      this.setCursor(adjust.kind === 'resistance-box-dial' ? 'pointer' : 'grab');
       return;
     }
     this.renderer.hoveredTerminal = null;

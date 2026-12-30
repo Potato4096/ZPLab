@@ -6,6 +6,15 @@
 
 ### 新增
 
+- 新增 5 种常见电学器件：电池组（3 V · 0.4 Ω）、发光二极管（≈2 V · 20 mA）、电动机（3 V · 0.6 A，线圈电阻 2 Ω）、滑动变阻器（0–20 Ω · 2 A）与电阻箱（0–9999 Ω），电学元件共 12 种；新增 8 个分层 SVG 素材（`battery-pack` / `led` / `motor` / `motor-rotor` / `rheostat` / `rheostat-slider` / `resistance-box` / `resistance-dial`）及几何与命中常量 `src/electricity/chassis.ts`。
+- 发光二极管按肖克利方程接入 MNA：`DiodeElement` + 牛顿迭代（结电压 pnjlim 限幅、200 次上限、不收敛抛 `CircuitSolveError`），串联电阻展开为阳极电阻与内部节点、并联 1e-8 S 微电导；正向导通发光、反接截止；亮度 = 正向电流 / 参考电流（钳制 0–1）；导出 `diodeJunctionCurrent` / `diodeForwardVoltage`。
+- 电动机求解：线圈电阻参与 MNA，机械功率 `P机 = UI − I²r`，转速按反电动势换算，电源反接时显示「反转 N%」；属性栏新增电流、电压、机械功率与转速读数。
+- 可调电阻：滑动变阻器与电阻箱以 `CircuitState.params.resistanceOhm` 为接入阻值，0 Ω 求解时按 0.01 Ω 处理；新增「接入阻值」读数与电阻格式化 `formatResistanceOhm` / `formatAdjustableResistance`；发光二极管正向电流改用 `formatLedCurrent` 以 mA 显示（保留一位小数）。
+- 元件参数覆盖 `CircuitParams`（电动势、内阻、额定电压、额定功率、阻值、量程）：`src/electricity/params.ts` 提供 `applyCircuitParams`、`sanitizeCircuitParams`、`withResistance`、`adjustableResistanceFraction` 等，只保存用户改过的键、缺省回退物品定义；参数参与求解与规格描述，随通用存档持久化，读取与还原时容错钳制。
+- 左侧属性栏新增元件参数面板（`src/modules/electricity/param-panel.ts`）：按元件显示预设按钮 + 数字输入（电池 / 电池组 / 灯泡 / 电阻 / 电流表 / 电压表）、滑动变阻器滑块、电阻箱四位旋钮与「恢复默认参数」；`src/modules/electricity/presets.ts` 定义可编辑字段与预设（灯泡 2.5 V · 0.75 W / 3.8 V · 1.14 W / 6 V · 3 W、电池组 3 V · 0.4 Ω / 4.5 V · 0.6 Ω / 6 V · 0.8 Ω、定值电阻 5 / 10 / 15 / 20 Ω、电流表 0.6 A / 3 A、电压表 3 V / 15 V 等）；所有改动以 `SetCircuitParamsCommand` 入撤销栈，属性栏与道具栏摘要随生效参数实时更新（`describeCircuitMeta`）。
+- 画布交互：按住滑动变阻器滑片左右拖动可连续调节接入阻值（按 0.1 Ω 取整，一次拖动合并为一步撤销），点击电阻箱旋钮使该位数字 +1（模 10 进位）并支持撤销；悬停滑片 / 旋钮分别显示 `grab` / `pointer` 光标。
+- 动态渲染：发光二极管发光叠层与外发光光晕（新增 `ledGlow` / `ledGlowCore` 亮暗主题配色）、电动机转子按转速旋转、滑动变阻器滑片随阻值移动、电阻箱旋钮按数字旋转。
+- 新增 34 条测试（参数覆盖 9、预设模型 7、MNA 二极管 5、场景求解 8、读数 2、参数命令 1、场景快照 1、器件与素材 1），总计 266 条。
 - 移动端横竖屏适配：竖屏手机（`max-width: 820px` 且 portrait）保持底部横向道具栏；横屏小屏（landscape 且高度 ≤ 540px）切换为 42px 紧凑顶栏 + 右侧 96px 竖向道具栏（道具图标在上、名称在下、可纵向滚动）+ 左上浮层属性栏，实验台占满剩余空间，不再被底部道具栏挤压；顶栏、道具栏、浮层属性栏与存档遮罩适配 `env(safe-area-inset-*)` 刘海安全区。
 - 屏幕比例自适应：`benchFitZoom` 与 `adaptCameraForViewport` 按新旧视口的默认适配缩放之比重算缩放，保持画面中心与相对默认视野的缩放倍数；`mountLab` 监听 `resize / orientationchange`，仅在屏幕方向变化时重算（转回原方向恢复原缩放，地址栏显隐等普通高度变化不改变缩放）。
 - 新增 2 条相机测试（横竖屏切换重新适配与中心不变、保留相对缩放并忽略非法视口），总计 232 条。
@@ -94,6 +103,9 @@
 
 ### 变更
 
+- 小灯泡道具栏摘要由「2.5 V · 0.3 A」改为「2.5 V · 0.75 W」，各电学元件摘要与属性栏「规格」行改为按生效参数动态生成；属性栏扩展区新增「参数」面板（位于「电路」面板之前），未选中或选中不可编辑元件时整块隐藏，并修复 `.sim-panel` 的 `display: flex` 覆盖 `hidden` 导致面板空壳残留的问题。
+- 电学操作提示、画布无障碍说明与无电源引导文案更新：补充拖动变阻器滑片 / 点击电阻箱旋钮调节接入阻值、以及左侧属性栏切换预设或自定义参数的说明。
+- 场景快照的电路状态增加用户可编辑的 `params` 字段并纳入校验与归一；`CircuitState` 新增 `mechanicalPowerW` / `speed` 动态读数（不落盘）。
 - 响应式断点改为方向感知：原 `max-width: 820px` 手机布局改为 `and (orientation: portrait)`，宽度 ≤ 820 的横屏设备改用横屏小屏布局（右侧竖向道具栏）；道具列表在道具栏内纵向滚动（`.lab-palette__items` 增加 `flex: 1 1 auto`）。
 - 属性栏内容块改为不收缩（`.lab-props__body / .lab-props__extra` `flex: none`），高度不足时属性栏整体滚动，修复横屏矮屏下基本信息与电路/力学扩展面板重叠的问题。
 - 修复存档面板因复用 `hintPop` 动画（含 `translate(-50%)`）导致整体左移半宽、不居中的问题，改用新的 `dialogPop` 关键帧。

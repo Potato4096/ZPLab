@@ -6,7 +6,11 @@ export type CircuitElementKind =
   | 'battery'
   | 'switch'
   | 'bulb'
+  | 'led'
+  | 'motor'
   | 'resistor'
+  | 'rheostat'
+  | 'resistance-box'
   | 'ammeter'
   | 'voltmeter'
   | 'wire';
@@ -17,9 +21,9 @@ export interface CircuitSpec {
   voltageV?: number;
   /** 电源内阻、用电器电阻或电表内阻（Ω）；理想导线为 0。 */
   resistanceOhm?: number;
-  /** 用电器额定电压（V）。 */
+  /** 用电器额定电压（V）或电动机额定电压（V）。 */
   ratedVoltageV?: number;
-  /** 用电器额定电流（A）。 */
+  /** 用电器额定电流（A）或电表/发光二极管参考电流（A）。 */
   ratedCurrentA?: number;
   /** 电表量程（电流表为 A，电压表为 V）。 */
   range?: number;
@@ -27,6 +31,32 @@ export interface CircuitSpec {
   terminalSpanCm?: number;
   /** 接线柱中心相对物品中心的纵向偏移（cm，向下为正），缺省 0。 */
   terminalOffsetYCm?: number;
+  /** 可调电阻的阻值范围（Ω）；缺省视为固定电阻。 */
+  minResistanceOhm?: number;
+  maxResistanceOhm?: number;
+  /** 电动机线圈电阻（Ω），用于计算机械功率与发热损耗。 */
+  coilResistanceOhm?: number;
+  /** 发光二极管肖克利模型：反向饱和电流（A）、发射系数与串联电阻（Ω）。 */
+  saturationCurrentA?: number;
+  emissionCoefficient?: number;
+  seriesResistanceOhm?: number;
+}
+
+/**
+ * 单个物品覆盖默认规格的自定义参数（保存在物品状态里，随存档持久化）。
+ * 只保存用户修改过的项，缺省字段回退到物品定义中的规格。
+ */
+export interface CircuitParams {
+  /** 电源电动势（V）。 */
+  voltageV?: number;
+  /** 电源内阻、定值电阻阻值（Ω）或可调电阻当前接入阻值（Ω）。 */
+  resistanceOhm?: number;
+  /** 小灯泡额定电压（V）。 */
+  ratedVoltageV?: number;
+  /** 小灯泡额定功率（W）。 */
+  ratedPowerW?: number;
+  /** 电表量程（电流表 A，电压表 V）。 */
+  range?: number;
 }
 
 export type TerminalId = 'left' | 'right';

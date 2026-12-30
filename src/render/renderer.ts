@@ -232,10 +232,12 @@ export class SceneRenderer {
     ctx.fill();
     ctx.restore();
 
-    // 点亮灯泡的外发光（画在本体下方，避免遮住玻璃与灯丝）
+    // 点亮灯泡与发光二极管的外发光（画在本体下方，避免遮住玻璃、灯丝与透镜）
     const circuitState = item.state.kind === 'circuit' ? item.state.circuit : null;
     if (def.circuit?.kind === 'bulb' && circuitState && (circuitState.brightness ?? 0) > 0.002) {
       this.drawBulbHalo(ctx, item, circuitState.brightness ?? 0);
+    } else if (def.circuit?.kind === 'led' && circuitState && (circuitState.brightness ?? 0) > 0.002) {
+      this.drawLedHalo(ctx, item, circuitState.brightness ?? 0);
     }
 
     // 倾倒目标外框（选中与悬停不再绘制外框）
@@ -356,6 +358,28 @@ export class SceneRenderer {
     glow.addColorStop(0, palette.lampGlowCore);
     glow.addColorStop(0.38, palette.lampGlow);
     glow.addColorStop(1, 'rgba(255, 190, 80, 0)');
+    ctx.fillStyle = glow;
+    ctx.beginPath();
+    ctx.arc(center.x, center.y, radius, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+  }
+
+  /** 发光二极管外发光：透镜中心 (0, -0.42) 处随亮度增强的红色光晕。 */
+  private drawLedHalo(ctx: CanvasRenderingContext2D, item: Item, brightness: number): void {
+    const level = Math.min(1, Math.max(0, brightness));
+    const { camera, viewport, palette } = this;
+    const localY = -0.42;
+    const cos = Math.cos(item.rotation);
+    const sin = Math.sin(item.rotation);
+    const center = camera.worldToScreen(item.x - localY * sin, item.y + localY * cos, viewport);
+    const radius = (2.1 + 1.9 * level) * camera.zoom;
+    ctx.save();
+    ctx.globalAlpha = 0.16 + 0.66 * level;
+    const glow = ctx.createRadialGradient(center.x, center.y, 0, center.x, center.y, radius);
+    glow.addColorStop(0, palette.ledGlowCore);
+    glow.addColorStop(0.4, palette.ledGlow);
+    glow.addColorStop(1, 'rgba(255, 70, 60, 0)');
     ctx.fillStyle = glow;
     ctx.beginPath();
     ctx.arc(center.x, center.y, radius, 0, Math.PI * 2);

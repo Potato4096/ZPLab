@@ -1,0 +1,45 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="-3.6 -2.9 7.2 5.8" width="7.2" height="5.8">
+  <defs>
+    <linearGradient id="motorShell" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="var(--circuit-base-light, #46566b)"/>
+      <stop offset="0.55" stop-color="var(--circuit-base-dark, #222c3a)"/>
+      <stop offset="1" stop-color="var(--circuit-base-dark, #222c3a)"/>
+    </linearGradient>
+    <linearGradient id="motorBase" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="var(--circuit-base-light, #46566b)"/>
+      <stop offset="1" stop-color="var(--circuit-base-dark, #222c3a)"/>
+    </linearGradient>
+    <radialGradient id="motorWindow" cx="0.42" cy="0.34" r="0.75">
+      <stop offset="0" stop-color="#2a3542"/>
+      <stop offset="1" stop-color="#111820"/>
+    </radialGradient>
+  </defs>
+  <g id="base">
+    <!-- 左侧转轴 -->
+    <rect x="-3.42" y="-1.32" width="0.4" height="0.86" rx="0.16" fill="var(--metal-light, #aebdcc)" stroke="var(--metal-stroke, #dfe8f2)" stroke-width="0.08"/>
+    <!-- 机身 -->
+    <rect x="-3.08" y="-2.45" width="6.16" height="3.48" rx="0.6" fill="url(#motorShell)" stroke="var(--circuit-base-stroke, #93a8bf)" stroke-width="0.13"/>
+    <rect x="-3.08" y="-2.45" width="0.46" height="3.48" rx="0.22" fill="var(--metal-light, #aebdcc)" opacity="0.38"/>
+    <rect x="2.62" y="-2.45" width="0.46" height="3.48" rx="0.22" fill="var(--metal-light, #aebdcc)" opacity="0.3"/>
+    <!-- 转子观察窗 -->
+    <circle cx="0" cy="-0.85" r="1.48" fill="url(#motorWindow)" stroke="var(--metal-dark, #5d6e80)" stroke-width="0.14"/>
+    <circle cx="0" cy="-0.85" r="1.31" fill="none" stroke="var(--circuit-base-stroke, #93a8bf)" stroke-width="0.07" opacity="0.55"/>
+    <!-- 铭牌条 -->
+    <rect x="-2.42" y="0.74" width="4.84" height="0.2" rx="0.1" fill="var(--circuit-accent, #f0b545)" opacity="0.92"/>
+    <!-- 底座 -->
+    <rect x="-2.72" y="1.0" width="5.44" height="0.72" rx="0.2" fill="url(#motorBase)" stroke="var(--circuit-base-stroke, #93a8bf)" stroke-width="0.1"/>
+    <!-- 接线柱 -->
+    <rect x="-2.73" y="1.6" width="0.26" height="0.5" rx="0.08" fill="var(--metal-dark, #5d6e80)"/>
+    <rect x="2.47" y="1.6" width="0.26" height="0.5" rx="0.08" fill="var(--metal-dark, #5d6e80)"/>
+    <circle cx="-2.6" cy="2.2" r="0.34" fill="var(--circuit-copper, #e2a45c)" stroke="var(--circuit-copper-dark, #9a6330)" stroke-width="0.1"/>
+    <circle cx="2.6" cy="2.2" r="0.34" fill="var(--circuit-copper, #e2a45c)" stroke="var(--circuit-copper-dark, #9a6330)" stroke-width="0.1"/>
+  </g>
+  <g id="overlay">
+    <rect x="-2.45" y="-2.3" width="4.9" height="0.17" rx="0.085" fill="#ffffff" opacity="0.2"/>
+    <rect x="-2.1" y="1.14" width="4.2" height="0.15" rx="0.075" fill="#ffffff" opacity="0.16"/>
+    <path d="M -1.0 -1.95 A 1.45 1.45 0 0 1 0.3 -2.32" fill="none" stroke="#ffffff" stroke-opacity="0.2" stroke-width="0.1" stroke-linecap="round"/>
+    <circle cx="-2.6" cy="2.09" r="0.08" fill="#ffffff" opacity="0.42"/>
+    <circle cx="2.6" cy="2.09" r="0.08" fill="#ffffff" opacity="0.42"/>
+    <line x1="-0.72" y1="0.84" x2="0.72" y2="0.84" stroke="#ffffff" stroke-opacity="0.32" stroke-width="0.06" stroke-linecap="round"/>
+  </g>
+</svg>

@@ -2,6 +2,7 @@
 
 import { EventBus } from './events';
 import type { Vec2 } from './math';
+import type { CircuitParams } from '../electricity/types';
 
 export type Phase = 'solid' | 'liquid' | 'gas';
 
@@ -27,10 +28,12 @@ export interface WireEnd {
   terminal: 'left' | 'right';
 }
 
-/** 电路元件状态：开关开合、求解器写回的动态读数与导线两端连接。 */
+/** 电路元件状态：开关开合、自定义参数、求解器写回的动态读数与导线两端连接。 */
 export interface CircuitState {
   /** 开关是否闭合（仅开关使用）。 */
   closed?: boolean;
+  /** 用户自定义的元件参数（额定值、阻值、量程等）；缺省回退到物品定义规格。 */
+  params?: CircuitParams;
   /** 用电器亮度 0–1（求解器写入）。 */
   brightness?: number;
   /** 电表读数，单位 A 或 V（求解器写入）。 */
@@ -43,6 +46,10 @@ export interface CircuitState {
   currentA?: number;
   /** 元件吸收的电功率（求解器写入，W）；电池放电时为负。 */
   powerW?: number;
+  /** 电动机输出的机械功率（求解器写入，W）。 */
+  mechanicalPowerW?: number;
+  /** 电动机相对额定转速的比值（求解器写入，负值表示反转）。 */
+  speed?: number;
   /** 导线当前长度（cm，两端点间距）；缺省按物品定义接线柱间距。 */
   lengthCm?: number;
   /** 导线左端连接的元件接线柱；缺省或 null 表示悬空。 */
@@ -60,6 +67,7 @@ export type ItemState =
 
 export function createCircuitState(init: CircuitState = {}): CircuitState {
   const state: CircuitState = { ...init };
+  if (init.params) state.params = { ...init.params };
   if (init.left) state.left = { ...init.left };
   if (init.right) state.right = { ...init.right };
   if (init.waypoints) state.waypoints = init.waypoints.map((point) => ({ x: point.x, y: point.y }));
@@ -235,6 +243,7 @@ export function cloneItemState(state: ItemState): ItemState {
   }
   if (state.kind === 'circuit') {
     const circuit: CircuitState = { ...state.circuit };
+    if (state.circuit.params) circuit.params = { ...state.circuit.params };
     if (state.circuit.left) circuit.left = { ...state.circuit.left };
     if (state.circuit.right) circuit.right = { ...state.circuit.right };
     if (state.circuit.waypoints) {

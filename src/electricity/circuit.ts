@@ -1,28 +1,39 @@
 /**
  * 场景电路求解：把实验台上的电学元件与导线连接映射为节点网表，
- * 调用 MNA 求解器并导出各元件电压、电流、功率、亮度与电表读数。
+ * 调用 MNA 求解器并导出各元件电压、电流、功率、亮度、转速与电表读数。
+ * 每个物品的自定义参数（额定值、阻值、量程等）在求解前合并到元件规格中。
  */
 
 import type { Item, Scene, WireEnd } from '../core/scene';
 import type { ItemDef } from '../data/items';
 import { CircuitSolveError, solveMna, type MnaElement, type MnaSolution } from './mna';
+import { applyCircuitParams, MIN_OPERATING_RESISTANCE_OHM } from './params';
 import type { CircuitElementKind, CircuitSpec, TerminalId } from './types';
+
+const DEFAULT_LED_RATED_CURRENT_A = 0.02;
+const DEFAULT_LED_SATURATION_A = 2e-18;
+const DEFAULT_LED_EMISSION = 1.9;
+const DEFAULT_LED_SERIES_OHM = 8;
 
 export interface CircuitBranchResult {
   itemId: string;
   kind: CircuitElementKind;
   /** 左端电位减右端电位（V）。 */
   voltageV: number;
-  /** 从元件左端子流向右端子的电流（A）；电池为内部从负极到正极的放电电流。 */
+  /** 从元件左端子流向右端子的电流（A）；电池为内部从负极到正极的放电电流，二极管为正向电流。 */
   currentA: number;
   /** 元件吸收的电功率（W）；电池放电时为负（输出功率）。 */
   powerW: number;
-  /** 小灯泡亮度 0–1（实际功率与额定功率之比，超过额定钳制为 1）。 */
+  /** 小灯泡或发光二极管亮度 0–1（实际功率/电流与额定值之比，超过额定钳制为 1）。 */
   brightness?: number;
   /** 电流表读数（A，从“+”流入为正）或电压表读数（V，“+”端电位减“−”端电位）。 */
   meterReading?: number;
   /** 电表读数是否超过量程。 */
   overRange?: boolean;
+  /** 电动机输出的机械功率（W）：电功率减去线圈发热。 */
+  mechanicalPowerW?: number;
+  /** 电动机相对额定转速的比值（求解器输出的稳态模型，负值表示反转）。 */
+  speed?: number;
 }
 
 export interface CircuitSolution {
@@ -39,6 +50,7 @@ export interface CircuitSolution {
 
 interface ActiveElement {
   item: Item;
+  /** 已合并物品自定义参数的生效规格。 */
   spec: CircuitSpec;
 }
 
@@ -55,6 +67,8 @@ interface BranchSpec {
   resistanceOhm?: number;
   /** 电池在 MNA 输入数组中的索引。 */
   sourceIndex?: number;
+  /** 二极管在 MNA 输入数组中的索引。 */
+  diodeIndex?: number;
 }
 
 class DisjointSet {
@@ -105,6 +119,17 @@ function circuitOf(item: Item) {
   return item.state.kind === 'circuit' ? item.state.circuit : null;
 }
 
+/** 提取元件支路电流：电池取电压源支路电流，二极管取牛顿解出的正向电流，其余按 U/R。 */
+function branchCurrentOf(branch: BranchSpec, voltageV: number, solution: MnaSolution): number {
+  if (branch.kind === 'battery') {
+    return branch.sourceIndex !== undefined ? (solution.sourceCurrents[branch.sourceIndex] ?? 0) : 0;
+  }
+  if (branch.kind === 'led') {
+    return branch.diodeIndex !== undefined ? (solution.diodeCurrents[branch.diodeIndex] ?? 0) : 0;
+  }
+  return voltageV / (branch.resistanceOhm ?? 1);
+}
+
 /**
  * 求解当前场景中的电路。导线两端分别连接两个元件接线柱时把两端节点并接；
  * 闭合开关视为短路，断开开关视为开路；导线与开关本身不产生支路结果。
@@ -113,8 +138,9 @@ export function solveSceneCircuit(scene: Scene, defs: Readonly<Record<string, It
   const active: ActiveElement[] = [];
   for (const item of scene.listItems()) {
     const def = defs[item.defId];
-    const spec = def?.circuit;
-    if (spec) active.push({ item, spec });
+    const base = def?.circuit;
+    if (!base) continue;
+    active.push({ item, spec: applyCircuitParams(base, circuitOf(item)?.params) });
   }
 
   const dsu = new DisjointSet();
@@ -215,7 +241,38 @@ export function solveSceneCircuit(scene: Scene, defs: Readonly<Record<string, It
       continue;
     }
 
-    const resistanceOhm = spec.resistanceOhm;
+    if (spec.kind === 'led') {
+      const diodeIndex = mnaElements.length;
+      mnaElements.push({
+        kind: 'diode',
+        anode: nodeLeft,
+        cathode: nodeRight,
+        saturationA: spec.saturationCurrentA ?? DEFAULT_LED_SATURATION_A,
+        emissionCoefficient: spec.emissionCoefficient ?? DEFAULT_LED_EMISSION,
+        seriesResistanceOhm: spec.seriesResistanceOhm ?? DEFAULT_LED_SERIES_OHM,
+      });
+      branchSpecs.push({
+        itemId: item.id,
+        kind: spec.kind,
+        nodeLeft,
+        nodeRight,
+        leftKey,
+        rightKey,
+        spec,
+        diodeIndex,
+      });
+      continue;
+    }
+
+    let resistanceOhm = spec.resistanceOhm;
+    if (spec.kind === 'rheostat' || spec.kind === 'resistance-box') {
+      // 可调电阻允许调到 0 Ω：求解时用极小工作阻值代替，避免 0 Ω 电阻
+      const raw = spec.resistanceOhm;
+      resistanceOhm =
+        raw !== undefined && Number.isFinite(raw) && raw > 0
+          ? raw
+          : MIN_OPERATING_RESISTANCE_OHM;
+    }
     if (resistanceOhm === undefined || !Number.isFinite(resistanceOhm) || resistanceOhm <= 0) continue;
     mnaElements.push({ kind: 'resistor', a: nodeLeft, b: nodeRight, resistanceOhm });
     branchSpecs.push({
@@ -243,16 +300,25 @@ export function solveSceneCircuit(scene: Scene, defs: Readonly<Record<string, It
 
   const branches: CircuitBranchResult[] = branchSpecs.map((branch) => {
     const voltageV = solution.nodeVoltages[branch.nodeLeft] - solution.nodeVoltages[branch.nodeRight];
-    const currentA =
-      branch.kind === 'battery'
-        ? (branch.sourceIndex !== undefined ? (solution.sourceCurrents[branch.sourceIndex] ?? 0) : 0)
-        : voltageV / (branch.resistanceOhm ?? 1);
+    const currentA = branchCurrentOf(branch, voltageV, solution);
     const powerW = voltageV * currentA;
     const result: CircuitBranchResult = { itemId: branch.itemId, kind: branch.kind, voltageV, currentA, powerW };
     if (branch.kind === 'bulb') {
       const ratedPowerW = (branch.spec.ratedVoltageV ?? 0) * (branch.spec.ratedCurrentA ?? 0);
       const brightness = ratedPowerW > 0 ? Math.min(1, Math.max(0, powerW) / ratedPowerW) : 0;
       result.brightness = brightness;
+    } else if (branch.kind === 'led') {
+      const ratedCurrentA = branch.spec.ratedCurrentA ?? DEFAULT_LED_RATED_CURRENT_A;
+      result.brightness =
+        ratedCurrentA > 0 ? Math.min(1, Math.max(0, currentA) / ratedCurrentA) : 0;
+    } else if (branch.kind === 'motor') {
+      const coilResistanceOhm = Math.max(0, branch.spec.coilResistanceOhm ?? 0);
+      result.mechanicalPowerW = Math.max(0, powerW - currentA * currentA * coilResistanceOhm);
+      const ratedVoltageV = branch.spec.ratedVoltageV ?? 0;
+      const ratedCurrentA = branch.spec.ratedCurrentA ?? 0;
+      const ratedBackEmf = ratedVoltageV - ratedCurrentA * coilResistanceOhm;
+      const backEmf = voltageV - currentA * coilResistanceOhm;
+      result.speed = ratedBackEmf > 1e-9 ? backEmf / ratedBackEmf : 0;
     } else if (branch.kind === 'ammeter' || branch.kind === 'voltmeter') {
       const reading = branch.kind === 'ammeter' ? -currentA : -voltageV;
       result.meterReading = reading;
@@ -281,11 +347,8 @@ function assignWireCurrents(
     injection.set(key, (injection.get(key) ?? 0) + value);
   };
   for (const branch of branches) {
-    const currentA =
-      branch.kind === 'battery'
-        ? (branch.sourceIndex !== undefined ? (solution.sourceCurrents[branch.sourceIndex] ?? 0) : 0)
-        : (solution.nodeVoltages[branch.nodeLeft] - solution.nodeVoltages[branch.nodeRight]) /
-          (branch.resistanceOhm ?? 1);
+    const voltageV = solution.nodeVoltages[branch.nodeLeft] - solution.nodeVoltages[branch.nodeRight];
+    const currentA = branchCurrentOf(branch, voltageV, solution);
     // 支路约定电流从元件左端流向右端：对左端是流出（注入为负），对右端是流入（注入为正）
     addInjection(branch.leftKey, -currentA);
     addInjection(branch.rightKey, currentA);

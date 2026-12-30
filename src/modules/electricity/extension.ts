@@ -14,6 +14,7 @@ import {
 } from '../../electricity/wire';
 import type { SceneRenderer } from '../../render/renderer';
 import type { LabExtension, LabExtensionContext } from '../types';
+import { createCircuitParamPanel } from './param-panel';
 
 const CURRENT_DOT_EPS = 0.002;
 
@@ -52,6 +53,8 @@ function applySolutionToScene(
       brightness: branch?.brightness,
       reading: branch?.meterReading,
       overRange: branch?.overRange,
+      mechanicalPowerW: branch?.mechanicalPowerW,
+      speed: branch?.speed,
     };
     let didChange = false;
     if (!nearlyEqual(circuit.voltageV, next.voltageV)) {
@@ -76,6 +79,14 @@ function applySolutionToScene(
     }
     if ((circuit.overRange ?? false) !== (next.overRange ?? false)) {
       circuit.overRange = next.overRange;
+      didChange = true;
+    }
+    if (!nearlyEqual(circuit.mechanicalPowerW, next.mechanicalPowerW)) {
+      setOptional(circuit as unknown as Record<string, unknown>, 'mechanicalPowerW', next.mechanicalPowerW);
+      didChange = true;
+    }
+    if (!nearlyEqual(circuit.speed, next.speed)) {
+      setOptional(circuit as unknown as Record<string, unknown>, 'speed', next.speed);
       didChange = true;
     }
     if (didChange) changed.push(item.id);
@@ -207,6 +218,7 @@ export function createElectricityExtension(ctx: LabExtensionContext): LabExtensi
     throw new Error('电学扩展属性栏初始化失败');
   }
   ctx.propsExtra.hidden = false;
+  const paramPanel = createCircuitParamPanel(ctx);
 
   let latest: CircuitSolution | null = null;
   let solving = false;
@@ -272,6 +284,7 @@ export function createElectricityExtension(ctx: LabExtensionContext): LabExtensi
       // 求解由场景事件驱动；本扩展无需逐帧推进
     },
     destroy(): void {
+      paramPanel.destroy();
       removeOverlay();
       for (const off of offs) off();
       ctx.propsExtra.replaceChildren();

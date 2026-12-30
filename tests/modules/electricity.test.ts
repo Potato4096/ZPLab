@@ -1,7 +1,15 @@
 import ammeterSource from '../../src/assets/shapes/ammeter.svg?raw';
+import batteryPackSource from '../../src/assets/shapes/battery-pack.svg?raw';
 import batterySource from '../../src/assets/shapes/battery.svg?raw';
 import bulbSource from '../../src/assets/shapes/bulb.svg?raw';
+import ledSource from '../../src/assets/shapes/led.svg?raw';
+import motorRotorSource from '../../src/assets/shapes/motor-rotor.svg?raw';
+import motorSource from '../../src/assets/shapes/motor.svg?raw';
+import resistanceBoxSource from '../../src/assets/shapes/resistance-box.svg?raw';
+import resistanceDialSource from '../../src/assets/shapes/resistance-dial.svg?raw';
 import resistorSource from '../../src/assets/shapes/resistor.svg?raw';
+import rheostatSliderSource from '../../src/assets/shapes/rheostat-slider.svg?raw';
+import rheostatSource from '../../src/assets/shapes/rheostat.svg?raw';
 import switchClosedSource from '../../src/assets/shapes/switch-closed.svg?raw';
 import switchSource from '../../src/assets/shapes/switch.svg?raw';
 import voltmeterSource from '../../src/assets/shapes/voltmeter.svg?raw';
@@ -9,18 +17,35 @@ import wireSource from '../../src/assets/shapes/wire.svg?raw';
 import type { Item } from '../../src/core/scene';
 import { ITEM_DEFS } from '../../src/data/items';
 import { MODULES } from '../../src/data/modules';
-import { describeCircuitSpec, getTerminals, terminalWorldPosition } from '../../src/electricity/spec';
+import {
+  RESISTANCE_BOX_DIALS,
+  resistanceBoxDigits,
+  rheostatKnobX,
+} from '../../src/electricity/chassis';
+import { describeCircuitMeta, describeCircuitSpec, getTerminals, terminalWorldPosition } from '../../src/electricity/spec';
 import { ELECTRICITY_DEFS, ELECTRICITY_PALETTE } from '../../src/modules/electricity/items';
 
 const SOURCES: Record<string, string> = {
   ammeter: ammeterSource,
   battery: batterySource,
+  'battery-pack': batteryPackSource,
   bulb: bulbSource,
+  led: ledSource,
+  motor: motorSource,
   resistor: resistorSource,
+  rheostat: rheostatSource,
+  'resistance-box': resistanceBoxSource,
   switch: switchSource,
   'switch-closed': switchClosedSource,
   voltmeter: voltmeterSource,
   wire: wireSource,
+};
+
+/** 独立的分层动态部件素材（不直接作为物品外形）。 */
+const PART_SOURCES: Record<string, string> = {
+  'motor-rotor': motorRotorSource,
+  'rheostat-slider': rheostatSliderSource,
+  'resistance-dial': resistanceDialSource,
 };
 
 function viewBoxSize(source: string): [number, number] {
@@ -46,7 +71,8 @@ describe('电学模块物品', () => {
       expect(def?.meta).toBeTruthy();
       expect(def?.category).toBe('circuit');
       expect(def?.categoryLabel).toBe('电路元件');
-      expect(def?.circuit?.kind).toBe(id);
+      // 电池组与干电池共用 battery 元件类型，其余与 id 同名
+      expect(def?.circuit?.kind).toBe(id === 'battery-pack' ? 'battery' : id);
     }
   });
 
@@ -64,6 +90,26 @@ describe('电学模块物品', () => {
       expect(width).toBeCloseTo(def.widthCm, 5);
       expect(height).toBeCloseTo(def.heightCm, 5);
     }
+  });
+
+  it('动态部件素材均为分层 SVG，且与几何常量对齐', () => {
+    for (const [name, source] of Object.entries(PART_SOURCES)) {
+      expect(source, `缺少部件素材：${name}`).toContain('id="base"');
+      expect(source).toContain('id="overlay"');
+      expect(source).toContain('var(--');
+    }
+    // 滑片素材与电阻箱旋钮素材关于原点对称，按中心摆放即可对齐导轨与表盘
+    expect(viewBoxSize(rheostatSliderSource)[0]).toBeCloseTo(1.9, 5);
+    expect(viewBoxSize(rheostatSliderSource)[1]).toBeCloseTo(2.7, 5);
+    expect(viewBoxSize(resistanceDialSource)).toEqual([1, 1]);
+    expect(viewBoxSize(motorRotorSource)[0]).toBeCloseTo(2.5, 5);
+    // 电阻箱四个表盘在素材面板范围内的水平位置与 chassis 常量一致
+    expect(RESISTANCE_BOX_DIALS.map((dial) => dial.place)).toEqual([1000, 100, 10, 1]);
+    expect(resistanceBoxDigits(2705)).toEqual([2, 7, 0, 5]);
+    expect(resistanceBoxDigits(10000)).toEqual([9, 9, 9, 9]);
+    expect(rheostatKnobX(0)).toBeCloseTo(-3.55, 8);
+    expect(rheostatKnobX(1)).toBeCloseTo(3.55, 8);
+    expect(rheostatKnobX(0.5)).toBeCloseTo(0, 8);
   });
 
   it('开关闭合素材与断开素材尺寸一致且同样分层', () => {
@@ -87,7 +133,38 @@ describe('电学模块物品', () => {
     expect(bulb?.circuit?.ratedCurrentA).toBe(0.3);
     expect(bulb?.circuit?.resistanceOhm).toBeCloseTo(2.5 / 0.3, 6);
     expect(bulb?.meta).toContain('2.5 V');
-    expect(bulb?.meta).toContain('0.3 A');
+    expect(bulb?.meta).toContain('0.75 W');
+
+    const batteryPack = ELECTRICITY_DEFS['battery-pack'];
+    expect(batteryPack?.circuit?.kind).toBe('battery');
+    expect(batteryPack?.circuit?.voltageV).toBe(3);
+    expect(batteryPack?.circuit?.resistanceOhm).toBe(0.4);
+    expect(batteryPack?.meta).toContain('3 V');
+    expect(batteryPack?.meta).toContain('0.4 Ω');
+
+    const led = ELECTRICITY_DEFS.led;
+    expect(led?.circuit?.kind).toBe('led');
+    expect(led?.circuit?.ratedCurrentA).toBe(0.02);
+    expect(led?.meta).toContain('20 mA');
+
+    const motor = ELECTRICITY_DEFS.motor;
+    expect(motor?.circuit?.kind).toBe('motor');
+    expect(motor?.circuit?.ratedVoltageV).toBe(3);
+    expect(motor?.circuit?.ratedCurrentA).toBe(0.6);
+    expect(motor?.circuit?.coilResistanceOhm).toBe(2);
+    expect(motor?.meta).toContain('3 V');
+
+    const rheostat = ELECTRICITY_DEFS.rheostat;
+    expect(rheostat?.circuit?.kind).toBe('rheostat');
+    expect(rheostat?.circuit?.minResistanceOhm).toBe(0);
+    expect(rheostat?.circuit?.maxResistanceOhm).toBe(20);
+    expect(rheostat?.circuit?.resistanceOhm).toBe(10);
+
+    const resistanceBox = ELECTRICITY_DEFS['resistance-box'];
+    expect(resistanceBox?.circuit?.kind).toBe('resistance-box');
+    expect(resistanceBox?.circuit?.minResistanceOhm).toBe(0);
+    expect(resistanceBox?.circuit?.maxResistanceOhm).toBe(9999);
+    expect(resistanceBox?.circuit?.resistanceOhm).toBe(10);
 
     const resistor = ELECTRICITY_DEFS.resistor;
     expect(resistor?.circuit?.resistanceOhm).toBe(10);
@@ -133,15 +210,22 @@ describe('电学模块物品', () => {
     }
   });
 
-  it('电池与电表接线柱标注极性：左负右正，其余无标注', () => {
-    for (const id of ['battery', 'ammeter', 'voltmeter']) {
+  it('电池与电表接线柱标注极性：左负右正；发光二极管左正右负；其余无标注', () => {
+    for (const id of ['battery', 'battery-pack', 'ammeter', 'voltmeter']) {
       const def = ELECTRICITY_DEFS[id];
       if (!def) continue;
       const [left, right] = getTerminals(def);
       expect(left?.label).toBe('−');
       expect(right?.label).toBe('+');
     }
-    for (const id of ['switch', 'bulb', 'resistor', 'wire']) {
+    const led = ELECTRICITY_DEFS.led;
+    expect(led).toBeDefined();
+    if (led) {
+      const [left, right] = getTerminals(led);
+      expect(left?.label).toBe('+');
+      expect(right?.label).toBe('−');
+    }
+    for (const id of ['switch', 'bulb', 'motor', 'resistor', 'rheostat', 'resistance-box', 'wire']) {
       const def = ELECTRICITY_DEFS[id];
       if (!def) continue;
       expect(getTerminals(def).map((terminal) => terminal.label)).toEqual(['', '']);
@@ -180,15 +264,32 @@ describe('电学模块物品', () => {
       return def ? describeCircuitSpec(def).map((row) => `${row.label}:${row.value}`) : [];
     };
     expect(rows('battery')).toEqual(['电动势:1.5 V', '内阻:0.2 Ω']);
+    expect(rows('battery-pack')).toEqual(['电动势:3 V', '内阻:0.4 Ω']);
     expect(rows('switch')).toEqual(['触点:单刀单掷']);
-    expect(rows('bulb')).toEqual(['额定电压:2.5 V', '额定电流:0.3 A', '灯丝电阻:8.33 Ω']);
+    expect(rows('bulb')).toEqual(['额定电压:2.5 V', '额定功率:0.75 W', '额定电流:0.3 A', '灯丝电阻:8.33 Ω']);
+    expect(rows('led')).toEqual(['正向压降:≈ 1.97 V', '参考电流:0.02 A（达到时亮度 100%）']);
+    expect(rows('motor')).toEqual(['额定电压:3 V', '额定电流:0.6 A', '线圈电阻:2 Ω']);
     expect(rows('resistor')).toEqual(['阻值:10 Ω']);
+    expect(rows('rheostat')).toEqual(['阻值范围:0–20 Ω', '允许电流:2 A']);
+    expect(rows('resistance-box')).toEqual(['阻值范围:0–9999 Ω']);
     expect(rows('ammeter')).toEqual(['量程:0.6 A', '内阻:0.05 Ω']);
     expect(rows('voltmeter')).toEqual(['量程:3 V', '内阻:10 kΩ']);
     expect(rows('wire')).toEqual(['电阻:≈ 0 Ω']);
     const glassRod = ITEM_DEFS['glass-rod'];
     expect(glassRod).toBeDefined();
     if (glassRod) expect(describeCircuitSpec(glassRod)).toEqual([]);
+  });
+
+  it('规格摘要随自定义参数变化，未修改时显示默认规格', () => {
+    const bulb = ELECTRICITY_DEFS.bulb;
+    const battery = ELECTRICITY_DEFS.battery;
+    const resistor = ELECTRICITY_DEFS.resistor;
+    const ammeter = ELECTRICITY_DEFS.ammeter;
+    expect(bulb && describeCircuitMeta(bulb)).toBe('2.5 V · 0.75 W');
+    expect(bulb && describeCircuitMeta(bulb, { ratedVoltageV: 3.8, ratedPowerW: 1.14 })).toBe('3.8 V · 1.14 W');
+    expect(battery && describeCircuitMeta(battery, { voltageV: 4.5, resistanceOhm: 0.6 })).toBe('4.5 V · 内阻 0.6 Ω');
+    expect(resistor && describeCircuitMeta(resistor, { resistanceOhm: 15 })).toBe('15 Ω');
+    expect(ammeter && describeCircuitMeta(ammeter, { range: 3 })).toBe('量程 3 A');
   });
 
   it('主页模块清单中电学板块已开放并指向独立页面', () => {

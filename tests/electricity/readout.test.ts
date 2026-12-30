@@ -1,6 +1,6 @@
 import { createCircuitState, Scene } from '../../src/core/scene';
 import type { CircuitSolution } from '../../src/electricity/circuit';
-import { formatAmpere, formatMeterReading, formatVolt, formatWatt } from '../../src/electricity/format';
+import { formatAmpere, formatLedCurrent, formatMeterReading, formatVolt, formatWatt } from '../../src/electricity/format';
 import { describeCircuitRuntime } from '../../src/electricity/spec';
 import { summarizeCircuit } from '../../src/electricity/summary';
 import { ELECTRICITY_DEFS } from '../../src/modules/electricity/items';
@@ -23,6 +23,10 @@ describe('电学读数格式', () => {
     expect(formatAmpere(0.15)).toBe('0.15 A');
     expect(formatAmpere(-0.152)).toBe('-0.15 A');
     expect(formatAmpere(0.005)).toBe('5.0 mA');
+    expect(formatLedCurrent(0)).toBe('0.0 mA');
+    expect(formatLedCurrent(0.0101)).toBe('10.1 mA');
+    expect(formatLedCurrent(0.02)).toBe('20.0 mA');
+    expect(formatLedCurrent(1.5)).toBe('1.50 A');
     expect(formatVolt(1.5)).toBe('1.50 V');
     expect(formatVolt(-0)).toBe('0.00 V');
     expect(formatWatt(0.18)).toBe('0.18 W');
@@ -188,5 +192,89 @@ describe('属性栏电路实时读数', () => {
       describeCircuitRuntime(item, scene, ELECTRICITY_DEFS).map((row) => `${row.label}:${row.value}`);
     expect(rows(resistor)).toEqual(['电流:0.15 A', '电压:1.48 V']);
     expect(rows(voltmeter)).toEqual(['读数:1.48 V']);
+  });
+});
+
+describe('新增电学元件的实时读数', () => {
+  const rowsOf = (item: Parameters<typeof describeCircuitRuntime>[0], scene: Scene) =>
+    describeCircuitRuntime(item, scene, ELECTRICITY_DEFS).map((row) => `${row.label}:${row.value}`);
+
+  it('发光二极管与电动机的读数行，反转时标注反转比例', () => {
+    const scene = new Scene();
+    const led = scene.addItem({
+      defId: 'led',
+      x: 0,
+      y: 0,
+      state: {
+        kind: 'circuit',
+        circuit: createCircuitState({ voltageV: 1.95, currentA: 0.006, powerW: 0.0117, brightness: 0.3 }),
+      },
+    });
+    const motor = scene.addItem({
+      defId: 'motor',
+      x: 10,
+      y: 0,
+      state: {
+        kind: 'circuit',
+        circuit: createCircuitState({
+          voltageV: 2.78,
+          currentA: 0.556,
+          powerW: 1.546,
+          mechanicalPowerW: 0.927,
+          speed: 0.927,
+        }),
+      },
+    });
+    const reversed = scene.addItem({
+      defId: 'motor',
+      x: 20,
+      y: 0,
+      state: {
+        kind: 'circuit',
+        circuit: createCircuitState({
+          voltageV: -2.78,
+          currentA: -0.556,
+          powerW: 1.546,
+          mechanicalPowerW: 0.927,
+          speed: -0.5,
+        }),
+      },
+    });
+    expect(rowsOf(led, scene)).toEqual(['正向电流:6.0 mA', '亮度:30%']);
+    expect(rowsOf(motor, scene)).toEqual(['电流:0.56 A', '电压:2.78 V', '机械功率:0.93 W', '转速:93%']);
+    expect(rowsOf(reversed, scene)).toEqual(['电流:0.56 A', '电压:2.78 V', '机械功率:0.93 W', '转速:反转 50%']);
+  });
+
+  it('可调电阻显示当前接入阻值，未自定义时显示默认阻值', () => {
+    const scene = new Scene();
+    const rheostat = scene.addItem({
+      defId: 'rheostat',
+      x: 0,
+      y: 0,
+      state: {
+        kind: 'circuit',
+        circuit: createCircuitState({ voltageV: 1.82, currentA: 0.148, powerW: 0.269 }),
+      },
+    });
+    if (rheostat.state.kind === 'circuit') rheostat.state.circuit.params = { resistanceOhm: 12.3 };
+    const box = scene.addItem({
+      defId: 'resistance-box',
+      x: 10,
+      y: 0,
+      state: {
+        kind: 'circuit',
+        circuit: createCircuitState({ voltageV: 2.705, currentA: 0.001, powerW: 0.0027 }),
+      },
+    });
+    if (box.state.kind === 'circuit') box.state.circuit.params = { resistanceOhm: 2705 };
+    const defaultBox = scene.addItem({
+      defId: 'resistance-box',
+      x: 20,
+      y: 0,
+      state: { kind: 'circuit', circuit: createCircuitState() },
+    });
+    expect(rowsOf(rheostat, scene)).toEqual(['接入阻值:12.3 Ω', '电流:0.15 A']);
+    expect(rowsOf(box, scene)).toEqual(['接入阻值:2705 Ω', '电流:1.0 mA']);
+    expect(rowsOf(defaultBox, scene)).toEqual(['接入阻值:10 Ω']);
   });
 });

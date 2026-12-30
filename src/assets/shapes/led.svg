@@ -1,0 +1,41 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="-2.6 -3.0 5.2 6.0" width="5.2" height="6.0">
+  <defs>
+    <radialGradient id="ledLens" cx="0.36" cy="0.28" r="0.82">
+      <stop offset="0" stop-color="#ffb0a2"/>
+      <stop offset="0.45" stop-color="#ef5a4c"/>
+      <stop offset="1" stop-color="#a6261f"/>
+    </radialGradient>
+    <linearGradient id="ledFlange" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#f07364"/>
+      <stop offset="1" stop-color="#b12b24"/>
+    </linearGradient>
+  </defs>
+  <g id="base">
+    <!-- 引脚：左正（长脚），右负（短脚） -->
+    <path d="M -0.52 0.4 L -0.52 1.88 Q -0.52 2.22 -0.92 2.32 L -1.5 2.46" fill="none" stroke="var(--metal-light, #aebdcc)" stroke-width="0.16" stroke-linecap="round"/>
+    <path d="M 0.52 0.4 L 0.52 1.78 Q 0.52 2.1 0.92 2.21 L 1.5 2.38" fill="none" stroke="var(--metal-dark, #5d6e80)" stroke-width="0.15" stroke-linecap="round"/>
+    <path d="M 0.34 1.28 H 0.7" fill="none" stroke="var(--metal-dark, #5d6e80)" stroke-width="0.13" stroke-linecap="round"/>
+    <circle cx="-2" cy="2.55" r="0.34" fill="var(--circuit-copper, #e2a45c)" stroke="var(--circuit-copper-dark, #9a6330)" stroke-width="0.1"/>
+    <circle cx="2" cy="2.55" r="0.34" fill="var(--circuit-copper, #e2a45c)" stroke="var(--circuit-copper-dark, #9a6330)" stroke-width="0.1"/>
+    <!-- 环氧树脂透镜 -->
+    <path d="M -1.16 0.4 L -1.45 -0.45 A 1.45 1.45 0 0 1 1.45 -0.45 L 1.16 0.4 Z" fill="url(#ledLens)" stroke="#7e1d18" stroke-width="0.1" stroke-linejoin="round"/>
+    <rect x="-1.6" y="0.24" width="3.2" height="0.38" rx="0.19" fill="url(#ledFlange)" stroke="#7e1d18" stroke-width="0.08"/>
+    <rect x="-1.12" y="0.58" width="2.24" height="0.24" rx="0.1" fill="#9c241e" stroke="#7e1d18" stroke-width="0.06"/>
+  </g>
+  <g id="overlay">
+    <!-- 内部支架与芯片（透过透镜隐约可见） -->
+    <path d="M -0.42 0.28 L -0.42 -0.32 L 0.36 -0.32 L 0.36 0.28" fill="none" stroke="var(--circuit-copper-dark, #9a6330)" stroke-width="0.12" opacity="0.45"/>
+    <rect x="-0.26" y="-0.62" width="0.34" height="0.34" rx="0.06" fill="var(--circuit-copper-dark, #9a6330)" opacity="0.5"/>
+    <path d="M -0.42 0.1 L -0.52 0.4 M 0.36 0.1 L 0.52 0.4" fill="none" stroke="var(--circuit-copper-dark, #9a6330)" stroke-width="0.08" opacity="0.4"/>
+    <!-- 透镜高光 -->
+    <path d="M -1.02 -0.86 A 1.28 1.28 0 0 1 -0.18 -1.68" fill="none" stroke="#ffffff" stroke-opacity="0.55" stroke-width="0.19" stroke-linecap="round"/>
+    <circle cx="-0.94" cy="-0.66" r="0.11" fill="#ffffff" opacity="0.38"/>
+    <ellipse cx="0.55" cy="-1.42" rx="0.42" ry="0.12" fill="#ffffff" opacity="0.2" transform="rotate(28 0.55 -1.42)"/>
+    <!-- 极性标记 -->
+    <path d="M -1.62 1.5 H -1.18 M -1.4 1.28 V 1.72" fill="none" stroke="var(--circuit-accent, #f0b545)" stroke-width="0.11" stroke-linecap="round"/>
+    <path d="M 1.18 1.5 H 1.62" fill="none" stroke="var(--circuit-accent, #f0b545)" stroke-width="0.11" stroke-linecap="round"/>
+    <circle cx="-2" cy="2.44" r="0.08" fill="#ffffff" opacity="0.42"/>
+    <circle cx="2" cy="2.44" r="0.08" fill="#ffffff" opacity="0.42"/>
+    <line x1="-1.3" y1="0.36" x2="1.3" y2="0.36" stroke="#ffffff" stroke-opacity="0.24" stroke-width="0.07" stroke-linecap="round"/>
+  </g>
+</svg>

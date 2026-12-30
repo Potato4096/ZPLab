@@ -1,0 +1,47 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="-5.2 -3.1 10.4 6.2" width="10.4" height="6.2">
+  <defs>
+    <linearGradient id="boxShell" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="var(--circuit-base-light, #46566b)"/>
+      <stop offset="0.6" stop-color="var(--circuit-base-dark, #222c3a)"/>
+      <stop offset="1" stop-color="var(--circuit-base-dark, #222c3a)"/>
+    </linearGradient>
+  </defs>
+  <g id="base">
+    <rect x="-4.95" y="-2.95" width="9.9" height="5.6" rx="0.5" fill="url(#boxShell)" stroke="var(--circuit-base-stroke, #93a8bf)" stroke-width="0.14"/>
+    <!-- 面板 -->
+    <rect x="-4.55" y="-2.58" width="9.1" height="2.34" rx="0.3" fill="var(--porcelain-light, #f4f7fa)" stroke="var(--porcelain-stroke, #e8eef4)" stroke-width="0.12"/>
+    <!-- 四个旋钮表盘 -->
+    <g>
+      <circle cx="-3" cy="-0.95" r="0.72" fill="var(--porcelain-light, #ffffff)" stroke="var(--porcelain-stroke, #7c8a99)" stroke-width="0.09"/>
+      <circle cx="-3" cy="-0.95" r="0.55" fill="none" stroke="var(--porcelain-stroke, #7c8a99)" stroke-width="0.17" stroke-dasharray="0.09 0.255" transform="rotate(-90 -3 -0.95)"/>
+      <circle cx="-1" cy="-0.95" r="0.72" fill="var(--porcelain-light, #ffffff)" stroke="var(--porcelain-stroke, #7c8a99)" stroke-width="0.09"/>
+      <circle cx="-1" cy="-0.95" r="0.55" fill="none" stroke="var(--porcelain-stroke, #7c8a99)" stroke-width="0.17" stroke-dasharray="0.09 0.255" transform="rotate(-90 -1 -0.95)"/>
+      <circle cx="1" cy="-0.95" r="0.72" fill="var(--porcelain-light, #ffffff)" stroke="var(--porcelain-stroke, #7c8a99)" stroke-width="0.09"/>
+      <circle cx="1" cy="-0.95" r="0.55" fill="none" stroke="var(--porcelain-stroke, #7c8a99)" stroke-width="0.17" stroke-dasharray="0.09 0.255" transform="rotate(-90 1 -0.95)"/>
+      <circle cx="3" cy="-0.95" r="0.72" fill="var(--porcelain-light, #ffffff)" stroke="var(--porcelain-stroke, #7c8a99)" stroke-width="0.09"/>
+      <circle cx="3" cy="-0.95" r="0.55" fill="none" stroke="var(--porcelain-stroke, #7c8a99)" stroke-width="0.17" stroke-dasharray="0.09 0.255" transform="rotate(-90 3 -0.95)"/>
+    </g>
+    <!-- 位权标注 -->
+    <g font-family="ui-sans-serif, system-ui, sans-serif" font-size="0.42" font-weight="600" fill="#4c5d70" text-anchor="middle">
+      <text x="-3" y="0.16">×1000</text>
+      <text x="-1" y="0.16">×100</text>
+      <text x="1" y="0.16">×10</text>
+      <text x="3" y="0.16">×1</text>
+    </g>
+    <!-- 铭牌 -->
+    <rect x="-2.55" y="0.86" width="5.1" height="0.86" rx="0.22" fill="var(--circuit-base-dark, #222c3a)" opacity="0.55" stroke="var(--circuit-base-stroke, #93a8bf)" stroke-width="0.07"/>
+    <text x="0" y="1.43" text-anchor="middle" font-family="ui-sans-serif, system-ui, sans-serif" font-size="0.46" font-weight="600" fill="var(--metal-stroke, #dfe8f2)" opacity="0.9">电阻箱 · 0–9999 Ω</text>
+    <!-- 接线柱 -->
+    <circle cx="-4" cy="1.35" r="0.46" fill="var(--circuit-base-dark, #222c3a)" opacity="0.65"/>
+    <circle cx="-4" cy="1.35" r="0.35" fill="var(--circuit-copper, #e2a45c)" stroke="var(--circuit-copper-dark, #9a6330)" stroke-width="0.1"/>
+    <circle cx="4" cy="1.35" r="0.46" fill="var(--circuit-base-dark, #222c3a)" opacity="0.65"/>
+    <circle cx="4" cy="1.35" r="0.35" fill="var(--circuit-copper, #e2a45c)" stroke="var(--circuit-copper-dark, #9a6330)" stroke-width="0.1"/>
+  </g>
+  <g id="overlay">
+    <rect x="-4.75" y="-2.82" width="9.5" height="0.18" rx="0.09" fill="#ffffff" opacity="0.2"/>
+    <rect x="-4.4" y="-2.44" width="8.8" height="0.13" rx="0.065" fill="#ffffff" opacity="0.4"/>
+    <line x1="-2.3" y1="1.0" x2="2.3" y2="1.0" stroke="#ffffff" stroke-opacity="0.18" stroke-width="0.06" stroke-linecap="round"/>
+    <circle cx="-4" cy="1.24" r="0.08" fill="#ffffff" opacity="0.42"/>
+    <circle cx="4" cy="1.24" r="0.08" fill="#ffffff" opacity="0.42"/>
+  </g>
+</svg>

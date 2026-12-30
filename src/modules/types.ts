@@ -1,5 +1,6 @@
 /** 学科模块契约：每个板块是独立 HTML 页面，页面入口脚本静态引入本模块。 */
 
+import type { CommandStack } from '../core/command';
 import type { Scene } from '../core/scene';
 import type { ItemDef } from '../data/items';
 import type { SceneRenderer } from '../render/renderer';
@@ -47,6 +48,8 @@ export interface LabExtensionContext {
   toolbar: HTMLElement;
   /** 左侧属性栏底部的常驻扩展容器，不随选中物品信息重绘。 */
   propsExtra: HTMLElement;
+  /** 实验台命令栈；扩展内的参数调整等操作通过它入栈，以支持撤销与重做。 */
+  commandStack: CommandStack;
 }
 
 export interface LabExtension {
