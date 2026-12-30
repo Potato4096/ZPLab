@@ -14,10 +14,12 @@ Engine 引擎层       ┌ 力学求解器
                    └ 热学求解器
 Core 内核           固定时间步循环、事件总线、单位、命令/撤销栈、相机
 Render 渲染层       Canvas 2D 绘制，唯一直接操作画布的层
-Storage 存储层      IndexedDB（场景/模板）、localStorage（设置）
+Storage 存储层      场景快照与存档服务（IndexedDB → localStorage → 内存）、设置（localStorage）、云存档只读目录
 ```
 
-依赖方向只能自上而下：`ui → interaction/render → 各模块引擎 → chem/core`。`core` 与 `chem` 不依赖 DOM，可直接做单元测试。
+依赖方向只能自上而下：`ui → interaction/render → 各模块引擎 → chem/core`。`core` 与 `chem` 不依赖 DOM，可直接做单元测试；`storage` 的序列化、校验与存档服务同样无 DOM 依赖（`src/storage/`）。
+
+实验台统一由异步 `mountLab(host, config)` 挂载：`LabConfig` 只携带 `moduleId`、道具定义、操作提示等静态配置，不接收初始场景；所有板块的实验台都以空的 `Scene` 开始，用户从右侧道具栏自由添加物品。
 
 ## 2. 坐标与单位
 
@@ -62,7 +64,7 @@ interface ContainerState {
 
 ### 3.3 事件
 
-内核提供类型化事件总线，常用事件：`item:add`、`item:remove`、`item:move`、`pointer:down`、`pointer:up`、`pour`、`chem:react`、`selection:change`。模块间只通过事件与公共接口通信。
+内核提供类型化事件总线，常用事件：`item:add`、`item:remove`、`item:move`、`item:change`、`scene:clear`、`pointer:down`、`pointer:up`、`pour`、`chem:react`、`selection:change`。模块间只通过事件与公共接口通信。
 
 ## 4. 时间步与更新顺序
 
@@ -114,7 +116,7 @@ interface ContainerState {
 
 - **页面划分**：根目录 `index.html` 是主页；每个开放的板块有同级的独立 HTML（`inorganic.html`、`mechanics.html`、`electricity.html`），各自拥有独立标题、描述与入口脚本，可以单独访问、刷新和分享。
 - **主页**：`src/main.ts` 只初始化主题并渲染板块卡片（`src/ui/home.ts`），卡片是指向对应板块 HTML 的普通链接（`href="./<page>"`）；主页不加载任何板块代码。未开放的板块渲染为不可点击的「筹备中」卡片。
-- **板块页面**：每个板块的入口脚本在 `src/entries/<id>.ts`，静态引入本板块模块、共享样式与 `src/ui/module-page.ts`。`startModulePage()` 负责初始化主题与主题切换事件委托、设置页面标题、等待 `module.preload()` 预加载素材、把 `module.create()` 挂载到 `#app`；素材或模块加载失败时显示错误提示与返回主页链接。实验台左上角「板块」按钮通过整页跳转到 `index.html` 返回主页。
+- **板块页面**：每个板块的入口脚本在 `src/entries/<id>.ts`，静态引入本板块模块、共享样式与 `src/ui/module-page.ts`。`startModulePage()` 负责初始化主题与主题切换事件委托、设置页面标题、等待 `module.preload()` 预加载素材、等待 `module.create()`（可返回 Promise）完成实验台挂载；素材或模块加载失败时显示错误提示与返回主页链接。实验台左上角「板块」按钮通过整页跳转到 `index.html` 返回主页。
 - **主题与状态**：所有 HTML 都带同一段首屏前内联脚本，读取 `localStorage['zplab:settings']` 并设置根元素 `data-theme` 与 `color-scheme`，避免闪烁；页面间通过本地设置保持亮暗主题。板块之间不共享运行时状态，切换页面即整页跳转。
 - **模块清单**：`src/data/modules.ts` 只保存轻量元信息与页面文件名 `page`，不引入模块实现。`vite.config.ts` 据此为 `rollupOptions.input` 收集主页与各板块 HTML 入口。
 - **加载与分包**：构建后每个板块页面只加载自己的入口 chunk 与共享运行时（`module-page`、主题与样式），主页不会下载任何板块代码；同一板块的素材由 `preload()` 在挂载前预加载。
@@ -127,10 +129,17 @@ interface ContainerState {
 - 器皿 SVG 的 `viewBox` 与物品包围盒一致（cm），内部分 `base` / `overlay` 两层并在 `<defs>` 中声明内腔 `#cavity`；加载器按主题替换配色变量后预解码为图像缓存，渲染层只叠合图层并绘制动态液体。
 - 新增物品造型只需添加与 `ItemShape` 同名的 SVG 文件（如开关闭合态 `switch-closed.svg` 由后续渲染按状态选用）；独立于物品形状的叠加素材按名取用，如导线两端按路径切线方向旋转绘制的接线夹 `wire-clip.svg`；图标与物品素材均为自绘，来源登记在 `docs/CREDITS.md`。
 
-## 8. 存储
+## 8. 存储与实验存档
 
-- 设置类小数据存 `localStorage`；场景与自定义模板存 IndexedDB，统一带 `schemaVersion` 以便迁移。
+- 设置类小数据存 `localStorage`（如主题 `zplab:settings`）；实验存档统一由 `src/storage/` 管理，所有持久化结构都带 `schemaVersion`，读取时容错解析、损坏或旧版本数据忽略而非报错。
 - 不使用 cookies 存储实验数据。首版不提供云同步，分享通过本地导出/导入完成。
+- **统一存档格式**：`SavedScene { items: SavedItem[], view?: SavedView }`（`SAVE_SCHEMA_VERSION = 1`，`src/storage/scene-snapshot.ts`）。`serializeScene(scene, view?)` 只保留用户可编辑状态——容器完整保留；电路只保留 `closed / lengthCm / left / right / waypoints`，剔除求解器写回的亮度、读数、功率等动态量；`parseSavedScene` 逐条校验（重复 id、非法数值、非法状态、容器缺容量或温度、内容物非法相态或负摩尔数、导线弯折点非有限数等一律过滤）；`restoreScene(scene, saved, defs)` 清空后按快照还原、跳过未知 `defId` 并按物品定义归一状态，返回 `{ added, skipped }`。
+- **存档记录**：`StoredSave { id, moduleId, kind: 'auto' | 'local', name, schemaVersion, savedAt, scene }`（`src/storage/save-store.ts`）。`kind: 'auto'` 为「通用存档」，每个板块固定一条 `auto:<moduleId>`；`kind: 'local'` 为本地存档，id 以 `local:` 开头，支持保存、按时间倒序列出、读取与删除（`removeLocalSave` 拒绝删除非 `local:` 记录）。
+- **存储降级**：`openSaveStore()` 依次尝试 `IndexedDbSaveStore`（库 `zplab-saves`，对象仓库 `saves`，`keyPath: id`，索引 `moduleId`）→ `LocalStorageSaveStore`（键 `zplab:saves:v1`，外层 `{ schemaVersion, records }`，写入前探测可写）→ `MemorySaveStore`（`persistent = false`，仅本次会话有效，面板给出提示）。
+- **自动保存**：`SceneAutoSaver`（`src/storage/auto-save.ts`）监听场景 `item:add / item:remove / item:move / item:change` 与 `scene:clear`，500 ms 防抖后写入通用存档；写操作串行排队，失败置 `error` 状态不抛出；载入存档期间 `suspend()` 暂停，`flush()` 立即落盘（页面隐藏 / 离开时调用），`dispose()` 停止监听并落盘未保存改动。`LabController` 提供 `getView / setView / snapshot / restore` 以随存档恢复相机视野。
+- **云存档**：`CloudSave { id, moduleId, title, description, scene }`（`src/storage/cloud-saves.ts`）与本地存档共用 `SavedScene`；目录 `CLOUD_SAVES` 随站点构建只读提供（当前为空），按板块过滤；读取云存档只加载到实验台并标记来源，用户保存后由 `saveCloudAsLocal` 转为本地存档。决策见 [ADR 0004](adr/0004-实验存档与云存档.md)。
+- **界面**：`src/ui/save-panel.ts` 的 `createSavePanel` 负责存档面板（通用存档状态与来源、保存为本地存档、本地存档列表、云存档列表、清空当前实验台）；`mountLab` 在启动时读取通用存档并恢复，清空实验台经 `ClearSceneCommand` 入撤销栈。
+- **新增物品状态时**：需在 `serializeScene` 中明确保留哪些字段、在 `parseSavedScene` 中校验、在 `restoreScene` 的 `stateForDef` 中给出缺省状态的归一规则。
 
 ## 9. 实现状态
 
@@ -153,4 +162,5 @@ interface ContainerState {
 | 电学接线交互、开关切换与动态渲染 | 已完成（`src/electricity/wire.ts`、`src/modules/electricity/extension.ts`、`src/render/shapes.ts`、`src/render/renderer.ts`） |
 | 导线自由轨迹、弯折编辑与两端拉伸 | 已完成（`src/electricity/wire.ts`、`src/interaction/lab-controller.ts`、`src/render/renderer.ts`、`src/assets/shapes/wire-clip.svg`） |
 | 导线绘制轨迹平滑修整（重采样、限幅高斯平滑、近似直线拉直） | 已完成（`src/electricity/wire.ts` 的 `resamplePolyline`、`smoothPolyline` 接入 `trailToWaypoints`，预览与成品共用） |
-| 本地存档、PWA 离线 | 待办 |
+| 空实验台与通用存档、本地存档、云存档目录（自动保存、存档面板、清空实验台） | 已完成（`src/storage/`、`src/ui/save-panel.ts`、`src/ui/lab.ts`、`ClearSceneCommand`、ADR 0004） |
+| 课程预设云存档内容接入、PWA 离线 | 待办 |

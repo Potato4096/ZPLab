@@ -3,6 +3,7 @@ import { createCircuitState, createContainerState, Scene, type Item } from '../.
 import { liquidMolesForVolume } from '../../src/data/substances';
 import {
   AddItemCommand,
+  ClearSceneCommand,
   EditWireCommand,
   MoveItemCommand,
   PourCommand,
@@ -100,6 +101,48 @@ describe('场景命令', () => {
     stack.undo();
     const restored = scene.getItem(item.id);
     expect(restored?.state).toEqual({ kind: 'circuit', circuit: { closed: true, reading: 0.3 } });
+  });
+
+  it('ClearSceneCommand 清空全部物品，撤销按原 id 与状态恢复，重做再次清空', () => {
+    const scene = new Scene();
+    const beaker = scene.addItem({
+      defId: 'beaker',
+      x: 1,
+      y: 2,
+      z: 1,
+      state: {
+        kind: 'container',
+        container: createContainerState({
+          capacityMl: 500,
+          contents: [{ substanceId: 'water', moles: liquidMolesForVolume('water', 120), phase: 'liquid' }],
+        }),
+      },
+    });
+    const wire = scene.addItem({
+      defId: 'wire',
+      x: 8,
+      y: 3,
+      state: { kind: 'circuit', circuit: createCircuitState({ lengthCm: 12, waypoints: [{ x: 2, y: 4 }] }) },
+    });
+    scene.setSelection([beaker.id, wire.id]);
+    const stack = new CommandStack();
+    stack.execute(new ClearSceneCommand(scene));
+    expect(scene.size).toBe(0);
+    expect(scene.getSelectedIds()).toEqual([]);
+
+    stack.undo();
+    expect(scene.size).toBe(2);
+    expect(scene.getItem(beaker.id)).toMatchObject({ x: 1, y: 2, z: 1 });
+    const beakerState = scene.getItem(beaker.id)?.state;
+    if (beakerState?.kind === 'container') expect(liquidVolumeMl(beakerState.container)).toBeCloseTo(120, 6);
+    const wireState = scene.getItem(wire.id)?.state;
+    expect(wireState).toEqual({
+      kind: 'circuit',
+      circuit: { lengthCm: 12, waypoints: [{ x: 2, y: 4 }] },
+    });
+
+    stack.redo();
+    expect(scene.size).toBe(0);
   });
 
   it('MoveItemCommand 执行与撤销恢复坐标', () => {

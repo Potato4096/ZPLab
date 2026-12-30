@@ -44,7 +44,7 @@ export async function startModulePage(moduleId: string, moduleDefinition: LabMod
     const root = document.createElement('div');
     root.className = 'lab-host';
     host.append(root);
-    moduleDefinition.create(root, {
+    await moduleDefinition.create(root, {
       onExit: () => {
         window.location.href = HOME_PAGE;
       },

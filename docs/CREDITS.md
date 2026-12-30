@@ -8,7 +8,7 @@
 | --- | --- | --- | --- | --- |
 | ZPLab 站点图标 | `public/favicon.svg` | ZPLab contributors | MIT | 手写 SVG，烧杯造型的扎啤杯，自绘 |
 | 实验器皿与学科元件造型 | `src/assets/shapes/*.svg` | ZPLab contributors | MIT | 自绘 SVG：10 种器皿、6 件力学器材与 8 个电学元件素材（含开关闭合态、导线接线夹 `wire-clip.svg`），按主题语义配色变量与内腔分层编写 |
-| 界面图标 | `src/assets/icons/*.svg` | ZPLab contributors | MIT | 自绘 SVG 线框图标，`currentColor` 描边，覆盖工具栏、模拟播放控制、主题与板块入口 |
+| 界面图标 | `src/assets/icons/*.svg` | ZPLab contributors | MIT | 自绘 SVG 线框图标，`currentColor` 描边，覆盖工具栏、模拟播放控制、主题、板块入口与存档（`save.svg` 软盘、`close.svg` 叉号） |
 
 ## 音频
 

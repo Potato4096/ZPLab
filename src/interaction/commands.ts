@@ -31,6 +31,24 @@ export class AddItemCommand implements Command {
   }
 }
 
+/** 清空实验台：保存全部物品快照，撤销时按原顺序与 id 恢复。 */
+export class ClearSceneCommand implements Command {
+  readonly label = '清空实验台';
+  private readonly snapshot: Item[];
+
+  constructor(private readonly scene: Scene) {
+    this.snapshot = scene.listItems().map(cloneItem);
+  }
+
+  execute(): void {
+    this.scene.clear();
+  }
+
+  undo(): void {
+    for (const item of this.snapshot) this.scene.addItem(cloneItem(item));
+  }
+}
+
 export class RemoveItemCommand implements Command {
   readonly label = '移除物品';
   private readonly snapshot: Item;

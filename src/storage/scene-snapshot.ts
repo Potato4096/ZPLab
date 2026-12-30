@@ -1,0 +1,258 @@
+/**
+ * 场景快照：把实验台物品序列化为可写入存储的纯数据，并在读取时校验、还原。
+ * 存档只保存物品的摆放与「静态」状态（容器内容物、开关开合、导线连接与弯折），
+ * 不保存求解器写回的动态读数；快照里的 id 原样保留，导线两端的引用因此不会断裂。
+ */
+
+import {
+  cloneItemState,
+  createCircuitState,
+  createContainerState,
+  type CircuitState,
+  type ContentEntry,
+  type ItemInit,
+  type ItemState,
+  type Scene,
+  type WireEnd,
+} from '../core/scene';
+import type { ItemDef } from '../data/items';
+
+/** 存档数据结构版本；字段变更导致不兼容时递增，并在读取时做迁移。 */
+export const SAVE_SCHEMA_VERSION = 1;
+
+/** 相机视野快照，与渲染层的相机视图结构兼容。 */
+export interface SavedView {
+  centerX: number;
+  centerY: number;
+  zoom: number;
+}
+
+export interface SavedItem {
+  id: string;
+  defId: string;
+  x: number;
+  y: number;
+  rotation: number;
+  z: number;
+  state: ItemState;
+}
+
+export interface SavedScene {
+  items: SavedItem[];
+  view?: SavedView;
+}
+
+export interface RestoreResult {
+  /** 成功还原的物品数。 */
+  added: number;
+  /** 因物品定义不存在或数据损坏而被跳过的物品数。 */
+  skipped: number;
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
+function finiteNumber(value: unknown): number | null {
+  return typeof value === 'number' && Number.isFinite(value) ? value : null;
+}
+
+function normalizeView(raw: unknown): SavedView | undefined {
+  if (!isRecord(raw)) return undefined;
+  const centerX = finiteNumber(raw.centerX);
+  const centerY = finiteNumber(raw.centerY);
+  const zoom = finiteNumber(raw.zoom);
+  if (centerX === null || centerY === null || zoom === null || zoom <= 0) return undefined;
+  return { centerX, centerY, zoom };
+}
+
+function parseWireEnd(raw: unknown): WireEnd | null {
+  if (!isRecord(raw)) return null;
+  const { itemId, terminal } = raw;
+  if (typeof itemId !== 'string' || itemId.length === 0) return null;
+  if (terminal !== 'left' && terminal !== 'right') return null;
+  return { itemId, terminal };
+}
+
+function parseContainer(raw: unknown): ItemState | null {
+  if (!isRecord(raw)) return null;
+  const capacityMl = finiteNumber(raw.capacityMl);
+  const tempK = finiteNumber(raw.tempK);
+  if (capacityMl === null || capacityMl <= 0 || tempK === null || tempK <= 0) return null;
+  if (!Array.isArray(raw.contents)) return null;
+  const rawVolume = finiteNumber(raw.volumeMl);
+  const volumeMl = rawVolume !== null && rawVolume > 0 ? rawVolume : capacityMl;
+  const contents: ContentEntry[] = [];
+  for (const entry of raw.contents) {
+    if (!isRecord(entry)) continue;
+    const { substanceId, phase } = entry;
+    const moles = finiteNumber(entry.moles);
+    if (typeof substanceId !== 'string' || substanceId.length === 0) continue;
+    if (moles === null || moles < 0) continue;
+    if (phase !== 'solid' && phase !== 'liquid' && phase !== 'gas') continue;
+    contents.push({ substanceId, moles, phase });
+  }
+  return {
+    kind: 'container',
+    container: {
+      capacityMl,
+      volumeMl,
+      contents,
+      tempK,
+      sealed: raw.sealed === true,
+    },
+  };
+}
+
+function parseCircuit(raw: unknown): ItemState | null {
+  if (!isRecord(raw)) return null;
+  const circuit: CircuitState = {};
+  if (typeof raw.closed === 'boolean') circuit.closed = raw.closed;
+  const lengthCm = finiteNumber(raw.lengthCm);
+  if (lengthCm !== null && lengthCm > 0) circuit.lengthCm = lengthCm;
+  const left = parseWireEnd(raw.left);
+  if (left) circuit.left = left;
+  const right = parseWireEnd(raw.right);
+  if (right) circuit.right = right;
+  if (Array.isArray(raw.waypoints)) {
+    const waypoints: NonNullable<CircuitState['waypoints']> = [];
+    for (const entry of raw.waypoints) {
+      if (!isRecord(entry)) continue;
+      const x = finiteNumber(entry.x);
+      const y = finiteNumber(entry.y);
+      if (x !== null && y !== null) waypoints.push({ x, y });
+    }
+    if (waypoints.length > 0) circuit.waypoints = waypoints;
+  }
+  return { kind: 'circuit', circuit };
+}
+
+function parseState(raw: unknown): ItemState | null {
+  if (!isRecord(raw)) return null;
+  switch (raw.kind) {
+    case 'container':
+      return parseContainer(raw.container);
+    case 'circuit':
+      return parseCircuit(raw.circuit);
+    case 'plain':
+      return { kind: 'plain' };
+    default:
+      return null;
+  }
+}
+
+/** 校验并规范化未知来源（存储、导入、云存档）的场景快照；结构不合法时返回 null。 */
+export function parseSavedScene(raw: unknown): SavedScene | null {
+  if (!isRecord(raw) || !Array.isArray(raw.items)) return null;
+  const items: SavedItem[] = [];
+  const seen = new Set<string>();
+  for (const entry of raw.items) {
+    if (!isRecord(entry)) continue;
+    const { id, defId } = entry;
+    if (typeof id !== 'string' || id.length === 0 || seen.has(id)) continue;
+    if (typeof defId !== 'string' || defId.length === 0) continue;
+    const x = finiteNumber(entry.x);
+    const y = finiteNumber(entry.y);
+    if (x === null || y === null) continue;
+    const rotation = finiteNumber(entry.rotation) ?? 0;
+    const z = finiteNumber(entry.z) ?? 0;
+    const state = parseState(entry.state);
+    if (!state) continue;
+    seen.add(id);
+    items.push({ id, defId, x, y, rotation, z, state });
+  }
+  const saved: SavedScene = { items };
+  const view = normalizeView(raw.view);
+  if (view) saved.view = view;
+  return saved;
+}
+
+/** 深拷贝一份场景快照（不共享内部数组与状态对象）。 */
+export function cloneSavedScene(scene: SavedScene): SavedScene {
+  return parseSavedScene(scene) ?? { items: [] };
+}
+
+/** 把当前场景物品序列化为纯数据；view 为可选的相机视野。 */
+export function serializeScene(scene: Scene, view?: SavedView): SavedScene {
+  const items: SavedItem[] = scene.listItems().map((item) => ({
+    id: item.id,
+    defId: item.defId,
+    x: item.x,
+    y: item.y,
+    rotation: item.rotation,
+    z: item.z,
+    state: serializeState(item.state),
+  }));
+  const saved: SavedScene = { items };
+  const normalizedView = normalizeView(view);
+  if (normalizedView) saved.view = normalizedView;
+  return saved;
+}
+
+/** 状态序列化：容器完整保留；电路只保留用户状态，剔除求解器写回的动态读数。 */
+function serializeState(state: ItemState): ItemState {
+  if (state.kind === 'container') {
+    const cloned = cloneItemState(state);
+    return cloned.kind === 'container' ? cloned : { kind: 'container', container: createContainerState() };
+  }
+  if (state.kind === 'circuit') {
+    const source = state.circuit;
+    const circuit: CircuitState = {};
+    if (typeof source.closed === 'boolean') circuit.closed = source.closed;
+    if (typeof source.lengthCm === 'number' && Number.isFinite(source.lengthCm)) circuit.lengthCm = source.lengthCm;
+    if (source.left) circuit.left = { itemId: source.left.itemId, terminal: source.left.terminal };
+    if (source.right) circuit.right = { itemId: source.right.itemId, terminal: source.right.terminal };
+    if (source.waypoints && source.waypoints.length > 0) {
+      circuit.waypoints = source.waypoints.map((point) => ({ x: point.x, y: point.y }));
+    }
+    return { kind: 'circuit', circuit };
+  }
+  return { kind: 'plain' };
+}
+
+/** 按物品定义规范化状态类型，避免存档里的状态与定义错配。 */
+function stateForDef(state: ItemState, def: ItemDef): ItemState {
+  if (def.capacityMl !== undefined) {
+    if (state.kind !== 'container') {
+      return { kind: 'container', container: createContainerState({ capacityMl: def.capacityMl }) };
+    }
+    return {
+      kind: 'container',
+      container: { ...state.container, contents: state.container.contents.map((entry) => ({ ...entry })) },
+    };
+  }
+  if (def.circuit) {
+    return state.kind === 'circuit' ? { kind: 'circuit', circuit: createCircuitState(state.circuit) } : { kind: 'circuit', circuit: createCircuitState() };
+  }
+  return { kind: 'plain' };
+}
+
+/** 清空场景并按快照还原物品；缺少定义的物品被跳过并在结果里计数。 */
+export function restoreScene(scene: Scene, saved: SavedScene, defs: Readonly<Record<string, ItemDef>>): RestoreResult {
+  scene.clear();
+  let added = 0;
+  let skipped = 0;
+  for (const item of saved.items) {
+    const def = defs[item.defId];
+    if (!def) {
+      skipped += 1;
+      continue;
+    }
+    const init: ItemInit = {
+      id: item.id,
+      defId: item.defId,
+      x: item.x,
+      y: item.y,
+      rotation: item.rotation,
+      z: item.z,
+      state: stateForDef(item.state, def),
+    };
+    try {
+      scene.addItem(init);
+      added += 1;
+    } catch {
+      skipped += 1;
+    }
+  }
+  return { added, skipped };
+}

@@ -13,6 +13,13 @@ export interface ScreenPoint {
   y: number;
 }
 
+/** 相机视图快照：用于存档保存与恢复实验台视野。 */
+export interface CameraView {
+  centerX: number;
+  centerY: number;
+  zoom: number;
+}
+
 export const DEFAULT_PX_PER_CM = 10;
 export const MIN_PX_PER_CM = 2.5;
 export const MAX_PX_PER_CM = 48;
@@ -23,6 +30,21 @@ export class Camera {
   centerY = 0;
   /** 缩放：每厘米对应多少 CSS 像素。 */
   zoom = DEFAULT_PX_PER_CM;
+
+  /** 导出当前视图快照。 */
+  snapshot(): CameraView {
+    return { centerX: this.centerX, centerY: this.centerY, zoom: this.zoom };
+  }
+
+  /** 恢复视图快照；非法数值被忽略，缩放会钳制在允许范围内。 */
+  restore(view: CameraView): void {
+    if (!Number.isFinite(view.centerX) || !Number.isFinite(view.centerY) || !Number.isFinite(view.zoom) || view.zoom <= 0) {
+      return;
+    }
+    this.centerX = view.centerX;
+    this.centerY = view.centerY;
+    this.zoom = clamp(view.zoom, MIN_PX_PER_CM, MAX_PX_PER_CM);
+  }
 
   worldToScreen(wx: number, wy: number, viewport: ViewportSize): ScreenPoint {
     return {

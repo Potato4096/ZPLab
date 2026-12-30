@@ -19,7 +19,8 @@ export interface LabModuleHandle {
 export interface LabModule {
   /** 进入板块前调用，用于提前加载本模块所需素材。 */
   preload?(): Promise<void>;
-  create(host: HTMLElement, context: LabModuleContext): LabModuleHandle;
+  /** 挂载实验台；允许异步完成（如读取浏览器里的通用存档后再展示）。 */
+  create(host: HTMLElement, context: LabModuleContext): LabModuleHandle | Promise<LabModuleHandle>;
 }
 
 export interface ModuleManifest {

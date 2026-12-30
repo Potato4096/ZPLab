@@ -1,0 +1,308 @@
+import { Scene, createCircuitState, createContainerState } from '../../src/core/scene';
+import { ITEM_DEFS } from '../../src/data/items';
+import { ELECTRICITY_DEFS } from '../../src/modules/electricity/items';
+import {
+  SAVE_SCHEMA_VERSION,
+  cloneSavedScene,
+  parseSavedScene,
+  restoreScene,
+  serializeScene,
+  type SavedScene,
+} from '../../src/storage/scene-snapshot';
+
+const DEFS = { ...ITEM_DEFS, ...ELECTRICITY_DEFS };
+
+function roundTrip(saved: SavedScene): SavedScene {
+  const parsed = parseSavedScene(JSON.parse(JSON.stringify(saved)));
+  expect(parsed).not.toBeNull();
+  return parsed as SavedScene;
+}
+
+describe('场景快照序列化与还原', () => {
+  it('空场景序列化为零物品，并保留合法视野', () => {
+    const scene = new Scene();
+    const saved = serializeScene(scene, { centerX: 3, centerY: -4, zoom: 12 });
+    expect(saved.items).toEqual([]);
+    expect(saved.view).toEqual({ centerX: 3, centerY: -4, zoom: 12 });
+    expect(parseSavedScene(saved)).toEqual(saved);
+
+    // 非法视野被丢弃，不影响场景本身
+    expect(serializeScene(scene, { centerX: Number.NaN, centerY: 0, zoom: 10 }).view).toBeUndefined();
+    expect(serializeScene(scene, { centerX: 0, centerY: 0, zoom: 0 }).view).toBeUndefined();
+  });
+
+  it('容器与电路状态完整往返，动态读数不写入快照，导线连接与弯折保持', () => {
+    const scene = new Scene();
+    const beaker = scene.addItem({
+      defId: 'beaker',
+      x: -12,
+      y: 4,
+      rotation: 0.2,
+      z: 2,
+      state: {
+        kind: 'container',
+        container: createContainerState({
+          capacityMl: 500,
+          volumeMl: 500,
+          tempK: 305.5,
+          sealed: true,
+          contents: [
+            { substanceId: 'water', moles: 5, phase: 'liquid' },
+            { substanceId: 'salt', moles: 0.2, phase: 'solid' },
+          ],
+        }),
+      },
+    });
+    const sw = scene.addItem({
+      defId: 'switch',
+      x: -6,
+      y: -4,
+      state: {
+        kind: 'circuit',
+        circuit: createCircuitState({
+          closed: true,
+          brightness: 0.8,
+          reading: 0.3,
+          overRange: true,
+          voltageV: 1.5,
+          currentA: 0.2,
+          powerW: 0.3,
+        }),
+      },
+    });
+    const battery = scene.addItem({
+      defId: 'battery',
+      x: 4,
+      y: -4,
+      state: { kind: 'circuit', circuit: createCircuitState() },
+    });
+    const wire = scene.addItem({
+      defId: 'wire',
+      x: 0,
+      y: 6,
+      state: {
+        kind: 'circuit',
+        circuit: createCircuitState({
+          lengthCm: 17.5,
+          left: { itemId: sw.id, terminal: 'right' },
+          right: { itemId: battery.id, terminal: 'left' },
+          waypoints: [
+            { x: -2, y: 9 },
+            { x: 1, y: 11 },
+          ],
+          currentA: 0.1,
+          voltageV: 0,
+          powerW: 0,
+        }),
+      },
+    });
+
+    const saved = roundTrip(serializeScene(scene, { centerX: 1, centerY: 2, zoom: 8 }));
+    expect(saved.items.map((item) => item.id)).toEqual([sw.id, battery.id, wire.id, beaker.id]);
+
+    const savedWire = saved.items.find((item) => item.id === wire.id);
+    expect(savedWire?.state).toEqual({
+      kind: 'circuit',
+      circuit: {
+        lengthCm: 17.5,
+        left: { itemId: sw.id, terminal: 'right' },
+        right: { itemId: battery.id, terminal: 'left' },
+        waypoints: [
+          { x: -2, y: 9 },
+          { x: 1, y: 11 },
+        ],
+      },
+    });
+    const savedSwitch = saved.items.find((item) => item.id === sw.id);
+    expect(savedSwitch?.state).toEqual({ kind: 'circuit', circuit: { closed: true } });
+    const savedBeaker = saved.items.find((item) => item.id === beaker.id);
+    expect(savedBeaker?.state).toEqual({
+      kind: 'container',
+      container: {
+        capacityMl: 500,
+        volumeMl: 500,
+        tempK: 305.5,
+        sealed: true,
+        contents: [
+          { substanceId: 'water', moles: 5, phase: 'liquid' },
+          { substanceId: 'salt', moles: 0.2, phase: 'solid' },
+        ],
+      },
+    });
+
+    const restoredScene = new Scene();
+    // 先放一件旧物品，确认还原前会清空场景
+    restoredScene.addItem({ defId: 'glass-rod', x: 50, y: 50 });
+    restoredScene.setSelection([restoredScene.listItems()[0]?.id ?? '']);
+    const result = restoreScene(restoredScene, saved, DEFS);
+    expect(result).toEqual({ added: 4, skipped: 0 });
+    expect(restoredScene.size).toBe(4);
+    expect(restoredScene.getSelectedIds()).toEqual([]);
+    expect(restoredScene.getItem(battery.id)).toMatchObject({ x: 4, y: -4 });
+    expect(restoredScene.getItem(beaker.id)).toMatchObject({ x: -12, y: 4, rotation: 0.2, z: 2 });
+    const restoredWire = restoredScene.getItem(wire.id);
+    expect(restoredWire?.state).toEqual(savedWire?.state);
+    const restoredSwitch = restoredScene.getItem(sw.id);
+    expect(restoredSwitch?.state).toEqual({ kind: 'circuit', circuit: { closed: true } });
+  });
+
+  it('缺少定义的物品被跳过，状态类型与定义不匹配时按定义归一', () => {
+    const saved = parseSavedScene({
+      items: [
+        { id: 'w1', defId: 'unknown-device', x: 0, y: 0, rotation: 0, z: 0, state: { kind: 'plain' } },
+        {
+          id: 'c1',
+          defId: 'beaker',
+          x: 1,
+          y: 2,
+          rotation: 0,
+          z: 0,
+          state: { kind: 'circuit', circuit: { closed: true } },
+        },
+        {
+          id: 's1',
+          defId: 'switch',
+          x: 3,
+          y: 4,
+          rotation: 0,
+          z: 0,
+          state: { kind: 'plain' },
+        },
+        {
+          id: 'g1',
+          defId: 'glass-rod',
+          x: 5,
+          y: 6,
+          rotation: 0,
+          z: 0,
+          state: { kind: 'circuit', circuit: { closed: false } },
+        },
+      ],
+    });
+    expect(saved).not.toBeNull();
+    if (!saved) return;
+    const scene = new Scene();
+    const result = restoreScene(scene, saved, DEFS);
+    expect(result).toEqual({ added: 3, skipped: 1 });
+    expect(scene.getItem('w1')).toBeUndefined();
+
+    const container = scene.getItem('c1');
+    expect(container?.state.kind).toBe('container');
+    if (container?.state.kind === 'container') {
+      expect(container.state.container.capacityMl).toBe(500);
+      expect(container.state.container.contents).toEqual([]);
+    }
+    const sw = scene.getItem('s1');
+    expect(sw?.state.kind).toBe('circuit');
+    if (sw?.state.kind === 'circuit') expect(sw.state.circuit).toEqual({});
+    const rod = scene.getItem('g1');
+    expect(rod?.state).toEqual({ kind: 'plain' });
+  });
+
+  it('解析时过滤损坏条目、重复 id 与非法视野', () => {
+    expect(parseSavedScene(null)).toBeNull();
+    expect(parseSavedScene([])).toBeNull();
+    expect(parseSavedScene({ items: 'no' })).toBeNull();
+
+    const parsed = parseSavedScene({
+      items: [
+        null,
+        { id: '', defId: 'beaker', x: 0, y: 0, state: { kind: 'plain' } },
+        { id: 'a', defId: '', x: 0, y: 0, state: { kind: 'plain' } },
+        { id: 'b', defId: 'beaker', x: Number.NaN, y: 0, state: { kind: 'plain' } },
+        { id: 'c', defId: 'beaker', x: 0, y: 0, state: { kind: 'weird' } },
+        { id: 'd', defId: 'glass-rod', x: 1, y: 2, rotation: Number.NaN, z: Number.NaN, state: { kind: 'plain' } },
+        { id: 'd', defId: 'glass-rod', x: 9, y: 9, state: { kind: 'plain' } },
+      ],
+      view: { centerX: 0, centerY: 0, zoom: -1 },
+    });
+    expect(parsed).not.toBeNull();
+    expect(parsed?.items).toHaveLength(1);
+    expect(parsed?.items[0]).toMatchObject({ id: 'd', x: 1, y: 2, rotation: 0, z: 0 });
+    expect(parsed?.view).toBeUndefined();
+
+    // 容器条目缺少必要字段或内容物不合法时丢弃该条目
+    const badContainer = parseSavedScene({
+      items: [
+        { id: 'x', defId: 'beaker', x: 0, y: 0, state: { kind: 'container', container: { capacityMl: -1 } } },
+        {
+          id: 'y',
+          defId: 'beaker',
+          x: 0,
+          y: 0,
+          state: {
+            kind: 'container',
+            container: {
+              capacityMl: 500,
+              tempK: 300,
+              contents: [
+                { substanceId: 'water', moles: -1, phase: 'liquid' },
+                { substanceId: 'salt', moles: 0.1, phase: 'plasma' },
+                { substanceId: 'salt', moles: 'x', phase: 'solid' },
+              ],
+            },
+          },
+        },
+        {
+          id: 'z',
+          defId: 'wire',
+          x: 0,
+          y: 0,
+          state: { kind: 'circuit', circuit: { waypoints: [{ x: 1, y: 2 }, { x: 'bad', y: 2 }] } },
+        },
+      ],
+    });
+    expect(badContainer?.items.map((item) => item.id)).toEqual(['y', 'z']);
+    const y = badContainer?.items[0];
+    if (y?.state.kind === 'container') {
+      expect(y.state.container.contents).toEqual([]);
+      expect(y.state.container.volumeMl).toBe(500);
+    }
+    const z = badContainer?.items[1];
+    if (z?.state.kind === 'circuit') expect(z.state.circuit.waypoints).toEqual([{ x: 1, y: 2 }]);
+  });
+
+  it('cloneSavedScene 深拷贝状态与弯折点，修改副本不影响原快照', () => {
+    const original: SavedScene = {
+      items: [
+        {
+          id: 'w',
+          defId: 'wire',
+          x: 0,
+          y: 0,
+          rotation: 0,
+          z: 0,
+          state: {
+            kind: 'circuit',
+            circuit: {
+              lengthCm: 10,
+              left: { itemId: 'a', terminal: 'right' },
+              waypoints: [{ x: 1, y: 2 }],
+            },
+          },
+        },
+      ],
+      view: { centerX: 1, centerY: 2, zoom: 10 },
+    };
+    const copy = cloneSavedScene(original);
+    expect(copy).toEqual(original);
+    copy.view && (copy.view.zoom = 20);
+    const copyItem = copy.items[0];
+    if (copyItem?.state.kind === 'circuit') {
+      copyItem.state.circuit.lengthCm = 99;
+      copyItem.state.circuit.left && (copyItem.state.circuit.left.terminal = 'left');
+      copyItem.state.circuit.waypoints?.push({ x: 9, y: 9 });
+    }
+    expect(original.view?.zoom).toBe(10);
+    const originalItem = original.items[0];
+    if (originalItem?.state.kind === 'circuit') {
+      expect(originalItem.state.circuit.lengthCm).toBe(10);
+      expect(originalItem.state.circuit.left?.terminal).toBe('right');
+      expect(originalItem.state.circuit.waypoints).toEqual([{ x: 1, y: 2 }]);
+    }
+  });
+
+  it('序列化产生的快照带有当前 schema 版本常量可供存储层校验', () => {
+    expect(SAVE_SCHEMA_VERSION).toBe(1);
+  });
+});

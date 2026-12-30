@@ -28,11 +28,12 @@ import {
   wirePlacement,
   type WireEditSnapshot,
 } from '../electricity/wire';
-import type { Camera, ScreenPoint, ViewportSize } from '../render/camera';
+import type { Camera, CameraView, ScreenPoint, ViewportSize } from '../render/camera';
 import { fitBenchView, MAX_PX_PER_CM, MIN_PX_PER_CM } from '../render/camera';
 import type { SceneRenderer } from '../render/renderer';
 import {
   AddItemCommand,
+  ClearSceneCommand,
   EditWireCommand,
   MoveItemCommand,
   PourCommand,
@@ -147,6 +148,8 @@ export class LabController {
   private gesture: Gesture = { kind: 'none' };
   private pourControlState: PourControl | null = null;
   private readonly eventOffs: Array<() => void> = [];
+  /** 存档面板等模态层打开时暂停画布键盘快捷键。 */
+  private keyboardEnabled = true;
 
   constructor(options: LabControllerOptions) {
     this.canvas = options.canvas;
@@ -282,6 +285,34 @@ export class LabController {
 
   fitView(): void {
     fitBenchView(this.camera, this.viewport);
+  }
+
+  /** 导出当前相机视野，供存档保存。 */
+  getView(): CameraView {
+    return this.camera.snapshot();
+  }
+
+  /** 恢复存档中的相机视野（非法值会被忽略）。 */
+  setView(view: CameraView): void {
+    this.camera.restore(view);
+  }
+
+  /** 打开或关闭画布快捷键（存档面板等模态界面打开时关闭）。 */
+  setKeyboardEnabled(enabled: boolean): void {
+    this.keyboardEnabled = enabled;
+  }
+
+  /** 清空实验台，作为一条可撤销的命令执行。 */
+  clearAll(): void {
+    if (this.gesture.kind !== 'none') return;
+    if (this.scene.size === 0) return;
+    this.stack.execute(new ClearSceneCommand(this.scene));
+    this.renderer.hoveredId = null;
+    this.renderer.draggingId = null;
+    this.renderer.hoveredTerminal = null;
+    this.renderer.connectTarget = null;
+    this.renderer.wireDraft = null;
+    this.refreshPourControl();
   }
 
   removeSelected(): void {
@@ -1010,6 +1041,7 @@ export class LabController {
   };
 
   private readonly onKeyDown = (event: KeyboardEvent): void => {
+    if (!this.keyboardEnabled) return;
     const target = event.target as HTMLElement | null;
     if (target && (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.isContentEditable)) return;
 

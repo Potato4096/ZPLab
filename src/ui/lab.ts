@@ -1,4 +1,4 @@
-/** 通用实验台界面：顶部工具栏、左侧属性栏、Canvas 舞台与右侧道具栏。 */
+/** 通用实验台界面：顶部工具栏、左侧属性栏、Canvas 舞台、右侧道具栏与存档面板。 */
 
 import { CommandStack } from '../core/command';
 import { FixedStepLoop } from '../core/loop';
@@ -11,11 +11,18 @@ import { LabController } from '../interaction/lab-controller';
 import { Camera, fitBenchView } from '../render/camera';
 import { SceneRenderer } from '../render/renderer';
 import { drawDefPreview } from '../render/shapes';
+import { SceneAutoSaver } from '../storage/auto-save';
+import { listCloudSaves } from '../storage/cloud-saves';
+import { openSaveStore, readAutoSave } from '../storage/save-store';
+import { restoreScene, serializeScene, type RestoreResult, type SavedScene } from '../storage/scene-snapshot';
 import type { LabExtensionFactory } from '../modules/types';
 import { ICON } from './icons';
+import { createSavePanel, type SavePanelHandle } from './save-panel';
 import { getTheme, onThemeChange } from './theme';
 
 export interface LabConfig {
+  /** 板块 id，用于区分各板块的通用存档与本地存档。 */
+  moduleId: string;
   title: string;
   subject: string;
   /** 右侧道具栏展示的物品 defId 顺序。 */
@@ -26,7 +33,6 @@ export interface LabConfig {
   hints?: readonly (readonly [string, string])[];
   /** 画布无障碍说明。 */
   canvasLabel?: string;
-  createInitialScene(scene: Scene): void;
   /** 可选：为实验台挂载模块专属扩展（播放控制、属性栏读数、画布叠加层等）。 */
   extension?: LabExtensionFactory;
   onExit(): void;
@@ -44,7 +50,7 @@ const DEFAULT_HINTS: readonly (readonly [string, string])[] = [
 ];
 
 const DEFAULT_CANVAS_LABEL =
-  '实验台画布：拖动摆放物品，空白处拖动平移，滚轮或双指缩放，选中容器靠近另一容器后向上拖动上方图标控制倾斜角度与倒出量';
+  '实验台画布：从右侧道具栏添加物品，拖动摆放；空白处拖动平移，滚轮或双指缩放，选中容器靠近另一容器后向上拖动上方图标控制倾斜角度与倒出量；场景会自动保存为通用存档';
 
 function escapeHtml(value: string): string {
   return value
@@ -54,7 +60,7 @@ function escapeHtml(value: string): string {
     .replace(/"/g, '&quot;');
 }
 
-export function mountLab(host: HTMLElement, config: LabConfig): LabHandle {
+export async function mountLab(host: HTMLElement, config: LabConfig): Promise<LabHandle> {
   const defs = config.defs ?? ITEM_DEFS;
   const paletteDefs = config.palette
     .map((id) => defs[id])
@@ -90,6 +96,9 @@ export function mountLab(host: HTMLElement, config: LabConfig): LabHandle {
           <button class="tool-btn" type="button" data-action="fit" title="适应屏幕 (0)" aria-label="适应屏幕">
             ${ICON.fit}<span class="tool-label">适应</span>
           </button>
+          <button class="tool-btn" type="button" data-action="saves" title="存档（自动保存）" aria-label="打开存档">
+            ${ICON.save}<span class="tool-label">存档</span>
+          </button>
           <span class="lab-ext-toolbar"></span>
           <span class="tool-divider" aria-hidden="true"></span>
           <button class="tool-btn tool-btn--icon" type="button" data-action="theme-toggle" title="切换亮暗主题" aria-label="切换亮暗主题">${ICON.sun}</button>
@@ -103,12 +112,17 @@ export function mountLab(host: HTMLElement, config: LabConfig): LabHandle {
         </aside>
         <main class="lab-stage">
           <canvas class="lab-canvas" tabindex="0" aria-label="${escapeHtml(config.canvasLabel ?? DEFAULT_CANVAS_LABEL)}"></canvas>
+          <div class="lab-empty" data-empty-hint role="note" hidden>
+            <p class="lab-empty__title">实验台是空的</p>
+            <p class="lab-empty__text">从右侧道具栏选择器材添加到实验台，自由开始实验；改动会自动保存为通用存档。</p>
+          </div>
           <div class="lab-hint" aria-hidden="true">
             ${(config.hints ?? DEFAULT_HINTS)
               .map(([key, text]) => `<span><kbd>${escapeHtml(key)}</kbd> ${escapeHtml(text)}</span>`)
-              .join("")}
+              .join('')}
           </div>
           <div class="lab-pour-hint" hidden role="status" aria-live="polite"></div>
+          <div class="lab-toast" data-toast role="status" aria-live="polite" hidden></div>
         </main>
         <aside class="lab-palette-panel" aria-label="实验道具">
           <div class="lab-palette__head">
@@ -131,6 +145,7 @@ export function mountLab(host: HTMLElement, config: LabConfig): LabHandle {
           </div>
         </aside>
       </div>
+      <div class="save-layer" data-save-layer hidden></div>
     </div>
   `;
 
@@ -138,10 +153,15 @@ export function mountLab(host: HTMLElement, config: LabConfig): LabHandle {
   const canvas = host.querySelector<HTMLCanvasElement>('.lab-canvas');
   const props = host.querySelector<HTMLElement>('.lab-props');
   const propsBody = host.querySelector<HTMLElement>('.lab-props__body');
-  if (!root || !canvas || !props || !propsBody) throw new Error('实验台界面初始化失败');
+  const saveLayer = host.querySelector<HTMLElement>('.save-layer');
+  const emptyHint = host.querySelector<HTMLElement>('[data-empty-hint]');
+  const toastEl = host.querySelector<HTMLElement>('[data-toast]');
+  if (!root || !canvas || !props || !propsBody || !saveLayer || !emptyHint || !toastEl) {
+    throw new Error('实验台界面初始化失败');
+  }
 
+  // 所有板块的实验台都从空场景开始；若存在通用存档，稍后自动恢复。
   const scene = new Scene();
-  config.createInitialScene(scene);
 
   const camera = new Camera();
   const renderer = new SceneRenderer(canvas, scene, camera, defs);
@@ -231,11 +251,33 @@ export function mountLab(host: HTMLElement, config: LabConfig): LabHandle {
     `;
   };
 
+  const updateEmptyState = (): void => {
+    emptyHint.hidden = scene.size > 0;
+  };
+
+  let toastTimer: ReturnType<typeof setTimeout> | null = null;
+  const showToast = (message: string): void => {
+    toastEl.textContent = message;
+    toastEl.hidden = false;
+    if (toastTimer !== null) clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => {
+      toastTimer = null;
+      toastEl.hidden = true;
+    }, 2800);
+  };
+
   scene.events.on('selection:change', updatePropsPanel);
   scene.events.on('item:add', updatePropsPanel);
   scene.events.on('item:remove', updatePropsPanel);
   scene.events.on('item:change', updatePropsPanel);
+  scene.events.on('item:add', updateEmptyState);
+  scene.events.on('item:remove', updateEmptyState);
+  scene.events.on('scene:clear', updateEmptyState);
   updatePropsPanel();
+  updateEmptyState();
+
+  let savePanel: SavePanelHandle | null = null;
+  let saver: SceneAutoSaver | null = null;
 
   const onClick = (event: MouseEvent): void => {
     const target = event.target as HTMLElement | null;
@@ -271,6 +313,9 @@ export function mountLab(host: HTMLElement, config: LabConfig): LabHandle {
         break;
       case 'fit':
         controller.fitView();
+        break;
+      case 'saves':
+        void savePanel?.open();
         break;
       case 'remove-selected':
         controller.removeSelected();
@@ -332,7 +377,85 @@ export function mountLab(host: HTMLElement, config: LabConfig): LabHandle {
       lastZoomText = zoomText;
     }
   };
+
+  // 存档系统：打开仓库并恢复本板块的通用存档（没有通用存档时保持空实验台）
+  const store = await openSaveStore();
+  const autoRecord = await readAutoSave(store, config.moduleId);
+  if (autoRecord) {
+    const restored = restoreScene(scene, autoRecord.scene, defs);
+    if (autoRecord.scene.view) controller.setView(autoRecord.scene.view);
+    else fitBenchView(camera, renderer.viewport);
+    scene.setSelection([]);
+    commandStack.clear();
+    renderer.render();
+    updatePropsPanel();
+    updateEmptyState();
+    if (restored.skipped > 0) showToast(`已恢复通用存档，跳过 ${restored.skipped} 件未知物品`);
+  }
   updateChrome();
+
+  const applySceneData = (saved: SavedScene): RestoreResult => {
+    saver?.suspend();
+    let result: RestoreResult;
+    try {
+      result = restoreScene(scene, saved, defs);
+      scene.setSelection([]);
+      commandStack.clear();
+      renderer.hoveredId = null;
+      renderer.draggingId = null;
+      renderer.hoveredTerminal = null;
+      renderer.connectTarget = null;
+      renderer.wireDraft = null;
+      if (saved.view) controller.setView(saved.view);
+      else fitBenchView(camera, renderer.viewport);
+      updatePropsPanel();
+      updateEmptyState();
+      renderer.render();
+    } finally {
+      saver?.resume();
+    }
+    void saver?.flush();
+    return result;
+  };
+
+  const cloudSaves = listCloudSaves(config.moduleId);
+  savePanel = createSavePanel({
+    layer: saveLayer,
+    moduleId: config.moduleId,
+    store,
+    cloudSaves,
+    captureScene: () => serializeScene(scene, controller.getView()),
+    applyScene: applySceneData,
+    clearBench: () => controller.clearAll(),
+    getAutoState: () => saver?.getState() ?? { status: 'idle', savedAt: null },
+    notify: showToast,
+    onOpenChange: (open) => {
+      controller.setKeyboardEnabled(!open);
+      if (!open) canvas.focus({ preventScroll: true });
+    },
+  });
+
+  saver = new SceneAutoSaver({
+    scene,
+    moduleId: config.moduleId,
+    store,
+    capture: () => serializeScene(scene, controller.getView()),
+    initialSavedAt: autoRecord?.savedAt ?? null,
+    onState: (state) => savePanel?.setAutoState(state),
+  });
+  saver.start();
+  // 面板创建时自动保存器尚未就绪，这里把恢复自存档的初始保存状态同步给面板
+  savePanel.setAutoState(saver.getState());
+
+  // 页面隐藏或离开前立即保存一次，缩小最后一次改动丢失的窗口
+  const onPageHide = (): void => {
+    void saver?.flush();
+  };
+  const onVisibilityChange = (): void => {
+    if (document.visibilityState === 'hidden') void saver?.flush();
+  };
+  window.addEventListener('pagehide', onPageHide);
+  document.addEventListener('visibilitychange', onVisibilityChange);
 
   const loop = new FixedStepLoop({
     fixedDt: 1 / 60,
@@ -353,6 +476,13 @@ export function mountLab(host: HTMLElement, config: LabConfig): LabHandle {
       if (destroyed) return;
       destroyed = true;
       offTheme();
+      window.removeEventListener('pagehide', onPageHide);
+      document.removeEventListener('visibilitychange', onVisibilityChange);
+      savePanel?.destroy();
+      savePanel = null;
+      void saver?.dispose();
+      saver = null;
+      if (toastTimer !== null) clearTimeout(toastTimer);
       extension?.destroy();
       loop.stop();
       controller.destroy();
