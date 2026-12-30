@@ -1,0 +1,57 @@
+import blockSource from '../../src/assets/shapes/block.svg?raw';
+import cartSource from '../../src/assets/shapes/cart.svg?raw';
+import hookWeightSource from '../../src/assets/shapes/hook-weight.svg?raw';
+import inclineSource from '../../src/assets/shapes/incline.svg?raw';
+import rulerSource from '../../src/assets/shapes/ruler.svg?raw';
+import springSource from '../../src/assets/shapes/spring.svg?raw';
+import {
+  INCLINE_ANGLE_RAD,
+  MECHANICS_DEFS,
+  MECHANICS_PALETTE,
+} from '../../src/modules/mechanics/items';
+
+const SOURCES: Record<string, string> = {
+  block: blockSource,
+  cart: cartSource,
+  'hook-weight': hookWeightSource,
+  incline: inclineSource,
+  ruler: rulerSource,
+  spring: springSource,
+};
+
+describe('力学模块物品', () => {
+  it('道具栏顺序与物品定义一一对应', () => {
+    expect(new Set(MECHANICS_PALETTE).size).toBe(MECHANICS_PALETTE.length);
+    expect([...MECHANICS_PALETTE].sort()).toEqual(Object.keys(MECHANICS_DEFS).sort());
+    for (const id of MECHANICS_PALETTE) {
+      const def = MECHANICS_DEFS[id];
+      expect(def).toBeDefined();
+      expect(def?.id).toBe(id);
+      expect(def?.name.length).toBeGreaterThan(0);
+      expect(def?.meta).toBeTruthy();
+    }
+  });
+
+  it('每件器材都有分层 SVG 素材，且素材尺寸与物品定义一致', () => {
+    for (const id of MECHANICS_PALETTE) {
+      const def = MECHANICS_DEFS[id];
+      expect(def).toBeDefined();
+      if (!def) continue;
+      const source = SOURCES[def.shape];
+      expect(source, `缺少素材：${def.shape}`).toBeTruthy();
+      expect(source).toContain('id="base"');
+      expect(source).toContain('id="overlay"');
+      expect(source).toContain('var(--');
+      const match = /viewBox="([^"]+)"/.exec(source ?? '');
+      expect(match, `${def.shape} 缺少 viewBox`).not.toBeNull();
+      const [, , width, height] = (match?.[1] ?? '').trim().split(/\s+/).map(Number);
+      expect(width).toBeCloseTo(def.widthCm, 5);
+      expect(height).toBeCloseTo(def.heightCm, 5);
+    }
+  });
+
+  it('斜面倾角与素材坡面高宽比一致', () => {
+    expect(INCLINE_ANGLE_RAD).toBeCloseTo(Math.atan2(10, 18), 8);
+    expect((INCLINE_ANGLE_RAD * 180) / Math.PI).toBeGreaterThan(28);
+  });
+});

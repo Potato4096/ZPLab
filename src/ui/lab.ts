@@ -5,7 +5,7 @@ import { FixedStepLoop } from '../core/loop';
 import { Scene } from '../core/scene';
 import { kelvinToCelsius } from '../core/units';
 import { describeLiquids, fillFraction, formatMl } from '../chem/container';
-import { getItemDef, ITEM_DEFS, type ItemDef } from '../data/items';
+import { ITEM_DEFS, type ItemDef } from '../data/items';
 import { LabController } from '../interaction/lab-controller';
 import { Camera, fitBenchView } from '../render/camera';
 import { SceneRenderer } from '../render/renderer';
@@ -18,6 +18,12 @@ export interface LabConfig {
   subject: string;
   /** 右侧道具栏展示的物品 defId 顺序。 */
   palette: readonly string[];
+  /** 本模块的物品定义表；缺省使用内置化学器皿定义。 */
+  defs?: Readonly<Record<string, ItemDef>>;
+  /** 画布底部操作提示（[按键, 说明]），缺省为化学倾倒提示。 */
+  hints?: readonly (readonly [string, string])[];
+  /** 画布无障碍说明。 */
+  canvasLabel?: string;
   createInitialScene(scene: Scene): void;
   onExit(): void;
 }
@@ -25,6 +31,16 @@ export interface LabConfig {
 export interface LabHandle {
   destroy(): void;
 }
+
+const DEFAULT_HINTS: readonly (readonly [string, string])[] = [
+  ['拖动', '移动物品'],
+  ['空白拖动', '平移'],
+  ['滚轮 / 双指', '缩放'],
+  ['向上拖动水滴图标', '控制倾斜与倒出量'],
+];
+
+const DEFAULT_CANVAS_LABEL =
+  '实验台画布：拖动摆放物品，空白处拖动平移，滚轮或双指缩放，选中容器靠近另一容器后向上拖动上方图标控制倾斜角度与倒出量';
 
 function escapeHtml(value: string): string {
   return value
@@ -35,8 +51,9 @@ function escapeHtml(value: string): string {
 }
 
 export function mountLab(host: HTMLElement, config: LabConfig): LabHandle {
+  const defs = config.defs ?? ITEM_DEFS;
   const paletteDefs = config.palette
-    .map((id) => getItemDef(id))
+    .map((id) => defs[id])
     .filter((def): def is ItemDef => def !== undefined);
 
   host.innerHTML = `
@@ -79,12 +96,11 @@ export function mountLab(host: HTMLElement, config: LabConfig): LabHandle {
           <div class="lab-props__body" aria-live="polite"></div>
         </aside>
         <main class="lab-stage">
-          <canvas class="lab-canvas" tabindex="0" aria-label="实验台画布：拖动摆放物品，空白处拖动平移，滚轮或双指缩放，选中容器靠近另一容器后向上拖动上方图标控制倾斜角度与倒出量"></canvas>
+          <canvas class="lab-canvas" tabindex="0" aria-label="${escapeHtml(config.canvasLabel ?? DEFAULT_CANVAS_LABEL)}"></canvas>
           <div class="lab-hint" aria-hidden="true">
-            <span><kbd>拖动</kbd> 移动物品</span>
-            <span><kbd>空白拖动</kbd> 平移</span>
-            <span><kbd>滚轮 / 双指</kbd> 缩放</span>
-            <span><kbd>向上拖动水滴图标</kbd> 控制倾斜与倒出量</span>
+            ${(config.hints ?? DEFAULT_HINTS)
+              .map(([key, text]) => `<span><kbd>${escapeHtml(key)}</kbd> ${escapeHtml(text)}</span>`)
+              .join("")}
           </div>
           <div class="lab-pour-hint" hidden role="status" aria-live="polite"></div>
         </main>
@@ -101,7 +117,7 @@ export function mountLab(host: HTMLElement, config: LabConfig): LabHandle {
                 <canvas class="palette-item__icon" aria-hidden="true"></canvas>
                 <span class="palette-item__text">
                   <span class="palette-item__name">${escapeHtml(def.name)}</span>
-                  <span class="palette-item__meta">${def.capacityMl ? `${def.capacityMl} mL` : escapeHtml(def.categoryLabel)}</span>
+                  <span class="palette-item__meta">${escapeHtml(def.meta ?? (def.capacityMl ? `${def.capacityMl} mL` : def.categoryLabel))}</span>
                 </span>
               </button>`,
               )
@@ -122,16 +138,16 @@ export function mountLab(host: HTMLElement, config: LabConfig): LabHandle {
   config.createInitialScene(scene);
 
   const camera = new Camera();
-  const renderer = new SceneRenderer(canvas, scene, camera, ITEM_DEFS);
+  const renderer = new SceneRenderer(canvas, scene, camera, defs);
   renderer.setTheme(getTheme());
   const commandStack = new CommandStack(120);
-  const controller = new LabController({ canvas, renderer, scene, camera, commandStack, defs: ITEM_DEFS });
+  const controller = new LabController({ canvas, renderer, scene, camera, commandStack, defs });
 
   // 道具栏预览图（来自已预加载的器皿素材，随主题切换重绘）
   const drawPalettePreviews = (): void => {
     const theme = getTheme();
     for (const button of host.querySelectorAll<HTMLButtonElement>('.palette-item')) {
-      const def = getItemDef(button.dataset.def ?? '');
+      const def = defs[button.dataset.def ?? ''];
       const preview = button.querySelector<HTMLCanvasElement>('canvas');
       if (def && preview) drawDefPreview(preview, def, 36, theme);
     }
@@ -150,7 +166,7 @@ export function mountLab(host: HTMLElement, config: LabConfig): LabHandle {
   const updatePropsPanel = (): void => {
     const selected = scene.getSelectedItems();
     const item = selected.length === 1 ? selected[0] : undefined;
-    const def = item ? getItemDef(item.defId) : undefined;
+    const def = item ? defs[item.defId] : undefined;
     if (!item || !def) {
       props.classList.add('is-empty');
       propsBody.innerHTML = `
@@ -173,6 +189,7 @@ export function mountLab(host: HTMLElement, config: LabConfig): LabHandle {
       <dl class="info-stats">
         <div><dt>类别</dt><dd>${escapeHtml(def.categoryLabel)}</dd></div>
         <div><dt>尺寸</dt><dd>${def.widthCm} × ${def.heightCm} cm</dd></div>
+        ${def.meta ? `<div><dt>规格</dt><dd>${escapeHtml(def.meta)}</dd></div>` : ''}
         ${
           container
             ? `<div><dt>当前液体</dt><dd>${escapeHtml(describeLiquids(container))}</dd></div>
@@ -260,7 +277,7 @@ export function mountLab(host: HTMLElement, config: LabConfig): LabHandle {
         pourHintEl.innerHTML = '';
       } else {
         const target = scene.getItem(pour.targetId);
-        const targetDef = target ? getItemDef(target.defId) : undefined;
+        const targetDef = target ? defs[target.defId] : undefined;
         const targetName = escapeHtml(targetDef?.name ?? '容器');
         if (pour.amountMl === null) {
           pourHintEl.innerHTML = `按住上方图标向上拖动，向 <strong>${targetName}</strong> 倾倒（最多 ${escapeHtml(formatMl(pour.maxMl))} mL；拉得越高，倾斜越大、倒得越多）`;

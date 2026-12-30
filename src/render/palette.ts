@@ -11,6 +11,13 @@ export interface ShapePalette {
   porcelainLight: string;
   porcelainDark: string;
   porcelainStroke: string;
+  /** 力学器材：木料、金属与描边。 */
+  woodLight: string;
+  woodDark: string;
+  woodStroke: string;
+  metalLight: string;
+  metalDark: string;
+  metalStroke: string;
 }
 
 export interface ScenePalette extends ShapePalette {
@@ -65,6 +72,12 @@ const DARK: ScenePalette = {
   porcelainLight: '#f4f7fa',
   porcelainDark: '#b9c5d1',
   porcelainStroke: '#e8eef4',
+  woodLight: '#c9a06c',
+  woodDark: '#8f6b43',
+  woodStroke: '#e6c79d',
+  metalLight: '#aebdcc',
+  metalDark: '#5d6e80',
+  metalStroke: '#dfe8f2',
 };
 
 const LIGHT: ScenePalette = {
@@ -96,6 +109,12 @@ const LIGHT: ScenePalette = {
   porcelainLight: '#ffffff',
   porcelainDark: '#d8e0e8',
   porcelainStroke: '#7c8a99',
+  woodLight: '#e2bd8a',
+  woodDark: '#a97b48',
+  woodStroke: '#6f5231',
+  metalLight: '#d7e0e9',
+  metalDark: '#7d8ea0',
+  metalStroke: '#46576a',
 };
 
 const PALETTES: Record<Theme, ScenePalette> = { dark: DARK, light: LIGHT };

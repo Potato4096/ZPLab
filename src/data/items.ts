@@ -1,6 +1,6 @@
 /** 物品定义目录。物品的外观尺寸以厘米为单位，与真实实验器皿大致一致。 */
 
-export type ItemShape =
+export type GlassShape =
   | 'beaker'
   | 'flask'
   | 'graduated-cylinder'
@@ -11,7 +11,10 @@ export type ItemShape =
   | 'evaporating-dish'
   | 'alcohol-lamp'
   | 'glass-rod';
-export type ItemCategory = 'glassware' | 'porcelain' | 'heating' | 'tool';
+
+/** 物品造型名：器皿使用内置玻璃/瓷质造型，其他学科模块可放入同名 SVG 扩展。 */
+export type ItemShape = GlassShape | (string & {});
+export type ItemCategory = 'glassware' | 'porcelain' | 'heating' | 'tool' | 'mechanics' | 'measure';
 
 export interface ItemDef {
   id: string;
@@ -26,6 +29,8 @@ export interface ItemDef {
   heightCm: number;
   /** 可盛装物品的容量（mL）。 */
   capacityMl?: number;
+  /** 道具栏与属性栏展示的补充规格，如“质量 1 kg”。 */
+  meta?: string;
 }
 
 export const ITEM_DEFS: Readonly<Record<string, ItemDef>> = {

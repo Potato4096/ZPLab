@@ -5,7 +5,7 @@ import type { ItemShape } from '../data/items';
 type Profile = (t: number) => number;
 
 /** 各形状在归一化高度 t（0 底部，1 顶部）处的相对半径系数。 */
-const PROFILES: Record<ItemShape, Profile> = {
+const PROFILES: Record<string, Profile> = {
   // 直筒容器：截面积处处相同
   beaker: () => 1,
   'test-tube': () => 1,
@@ -35,7 +35,7 @@ const SAMPLES = 128;
 const curves = new Map<ItemShape, number[]>();
 
 function buildCurve(shape: ItemShape): number[] {
-  const profile = PROFILES[shape];
+  const profile = PROFILES[shape] ?? ((t: number) => t);
   const curve: number[] = [0];
   let total = 0;
   // 区间中点采样，累计体积（截面积正比于半径平方）

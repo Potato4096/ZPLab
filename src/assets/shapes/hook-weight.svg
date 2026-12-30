@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="-1.5 -2 3 4" width="3" height="4">
+  <g id="base">
+    <circle cx="0" cy="-1.5" r="0.32" fill="none" stroke="var(--metal-stroke, #dfe8f2)" stroke-width="0.16"/>
+    <rect x="-0.18" y="-1.22" width="0.36" height="0.42" fill="var(--metal-dark, #5d6e80)" stroke="var(--metal-stroke, #dfe8f2)" stroke-width="0.1"/>
+    <path d="M -0.82 -0.78 L -1.06 1.0 Q -1.06 1.4 -0.66 1.4 L 0.66 1.4 Q 1.06 1.4 1.06 1.0 L 0.82 -0.78 Z" fill="var(--metal-light, #aebdcc)" stroke="var(--metal-stroke, #dfe8f2)" stroke-width="0.14" stroke-linejoin="round"/>
+  </g>
+  <g id="overlay">
+    <ellipse cx="0" cy="-0.78" rx="0.82" ry="0.19" fill="var(--metal-dark, #5d6e80)" stroke="var(--metal-stroke, #dfe8f2)" stroke-width="0.12"/>
+    <rect x="-0.46" y="-0.5" width="0.2" height="1.55" rx="0.1" fill="#ffffff" fill-opacity="0.32"/>
+    <line x1="0.52" y1="-0.45" x2="0.66" y2="1.08" stroke="#000000" stroke-opacity="0.16" stroke-width="0.12" stroke-linecap="round"/>
+    <circle cx="0" cy="-1.5" r="0.14" fill="none" stroke="var(--metal-stroke, #dfe8f2)" stroke-width="0.05" opacity="0.7"/>
+  </g>
+</svg>

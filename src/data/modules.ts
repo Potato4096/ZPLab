@@ -24,7 +24,8 @@ export const MODULES: readonly ModuleManifest[] = [
     tagline: '斜面 · 弹簧 · 碰撞',
     description: '在实验台上摆放斜面、弹簧与滑块，观察受力、运动与能量如何按牛顿定律演化。',
     icon: 'mechanics',
-    status: 'planned',
+    status: 'available',
+    load: () => import('../modules/mechanics'),
   },
   {
     id: 'electricity',

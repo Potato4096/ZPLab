@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="-4 -2.3 8 4.6" width="8" height="4.6">
+  <g id="base">
+    <circle cx="-2.15" cy="1.5" r="0.68" fill="var(--metal-dark, #5d6e80)" stroke="var(--metal-stroke, #dfe8f2)" stroke-width="0.14"/>
+    <circle cx="2.15" cy="1.5" r="0.68" fill="var(--metal-dark, #5d6e80)" stroke="var(--metal-stroke, #dfe8f2)" stroke-width="0.14"/>
+    <rect x="-3.55" y="-2.05" width="7.1" height="2.5" rx="0.5" fill="var(--metal-light, #aebdcc)" stroke="var(--metal-stroke, #dfe8f2)" stroke-width="0.16"/>
+    <rect x="-3.25" y="-1.93" width="6.5" height="0.3" rx="0.15" fill="var(--wood-light, #c9a06c)" opacity="0.92"/>
+  </g>
+  <g id="overlay">
+    <line x1="-3.05" y1="0.2" x2="3.05" y2="0.2" stroke="#ffffff" stroke-opacity="0.28" stroke-width="0.1" stroke-linecap="round"/>
+    <circle cx="-2.15" cy="1.5" r="0.26" fill="var(--metal-light, #aebdcc)" stroke="var(--metal-stroke, #dfe8f2)" stroke-width="0.08"/>
+    <circle cx="2.15" cy="1.5" r="0.26" fill="var(--metal-light, #aebdcc)" stroke="var(--metal-stroke, #dfe8f2)" stroke-width="0.08"/>
+    <path d="M -3.05 1.5 A 0.9 0.9 0 0 1 -2.72 0.86" fill="none" stroke="#ffffff" stroke-opacity="0.3" stroke-width="0.08" stroke-linecap="round"/>
+  </g>
+</svg>
