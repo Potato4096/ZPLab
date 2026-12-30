@@ -1,7 +1,8 @@
 /** 电路元件的端子布局与规格描述（无 DOM，可单元测试）。 */
 
-import type { Item } from '../core/scene';
+import type { Item, Scene, WireEnd } from '../core/scene';
 import type { ItemDef } from '../data/items';
+import { formatAmpere, formatMeterReading, formatVolt, formatWatt } from './format';
 import type { CircuitElementKind, Terminal } from './types';
 
 const DEFAULT_TERMINAL_MARGIN_CM = 0.6;
@@ -76,6 +77,68 @@ export function describeCircuitSpec(def: ItemDef): Array<{ label: string; value:
       break;
     case 'wire':
       push('电阻', '≈ 0 Ω');
+      break;
+  }
+  return rows;
+}
+
+function describeWireEnd(scene: Scene, defs: Readonly<Record<string, ItemDef>>, end: WireEnd | null | undefined): string {
+  if (!end) return '未连接';
+  const target = scene.getItem(end.itemId);
+  const def = target ? defs[target.defId] : undefined;
+  if (!target || !def?.circuit || def.circuit.kind === 'wire') return '未连接';
+  const terminal = getTerminals(def).find((entry) => entry.id === end.terminal);
+  if (!terminal) return '未连接';
+  const suffix = terminal.label ? ` ${terminal.label}` : end.terminal === 'left' ? ' 左端' : ' 右端';
+  return `${def.name}${suffix}`;
+}
+
+/** 属性栏展示的电路实时读数（来自求解器写回的状态）与导线连接情况。 */
+export function describeCircuitRuntime(
+  item: Item,
+  scene: Scene,
+  defs: Readonly<Record<string, ItemDef>>,
+): Array<{ label: string; value: string }> {
+  const def = defs[item.defId];
+  const spec = def?.circuit;
+  const state = item.state.kind === 'circuit' ? item.state.circuit : null;
+  if (!spec || !state) return [];
+  const rows: Array<{ label: string; value: string }> = [];
+  const push = (label: string, value: string): void => {
+    rows.push({ label, value });
+  };
+  const hasBranch =
+    typeof state.voltageV === 'number' && typeof state.currentA === 'number' && typeof state.powerW === 'number';
+  switch (spec.kind) {
+    case 'battery':
+      if (hasBranch) {
+        push('端电压', formatVolt(Math.abs(state.voltageV as number)));
+        push('电流', formatAmpere(Math.abs(state.currentA as number)));
+        push('输出功率', formatWatt(Math.max(0, -(state.powerW as number))));
+      }
+      break;
+    case 'switch':
+      push('状态', state.closed ? '闭合' : '断开');
+      break;
+    case 'bulb':
+      if (hasBranch) {
+        push('实际功率', formatWatt(Math.max(0, state.powerW as number)));
+        push('亮度', `${Math.round((state.brightness ?? 0) * 100)}%`);
+      }
+      break;
+    case 'resistor':
+      if (hasBranch) {
+        push('电流', formatAmpere(Math.abs(state.currentA as number)));
+        push('电压', formatVolt(Math.abs(state.voltageV as number)));
+      }
+      break;
+    case 'ammeter':
+    case 'voltmeter':
+      push('读数', formatMeterReading(spec.kind, state.reading ?? 0, state.overRange ?? false));
+      break;
+    case 'wire':
+      push('左端', describeWireEnd(scene, defs, state.left));
+      push('右端', describeWireEnd(scene, defs, state.right));
       break;
   }
   return rows;

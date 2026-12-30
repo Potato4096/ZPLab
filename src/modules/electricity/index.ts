@@ -3,6 +3,7 @@
 import { mountLab } from '../../ui/lab';
 import { preloadShapeAssets } from '../../render/shape-assets';
 import { createCircuitState, type Scene } from '../../core/scene';
+import { createElectricityExtension } from './extension';
 import { ELECTRICITY_DEFS, ELECTRICITY_PALETTE } from './items';
 import type { LabModule, LabModuleContext, LabModuleHandle } from '../types';
 
@@ -33,13 +34,14 @@ export function create(host: HTMLElement, context: LabModuleContext): LabModuleH
     defs: ELECTRICITY_DEFS,
     createInitialScene,
     hints: [
-      ['拖动', '摆放元件'],
-      ['点击元件', '查看规格'],
-      ['空白拖动', '平移'],
-      ['滚轮 / 双指', '缩放'],
+      ['拖动接线柱到另一接线柱', '连接导线'],
+      ['拖动导线悬空端', '接到接线柱上'],
+      ['点击开关', '切换通断'],
+      ['空白拖动 / 滚轮', '平移 / 缩放'],
     ],
     canvasLabel:
-      '电学实验台画布：拖动摆放干电池、开关、小灯泡、定值电阻、电流表、电压表与导线；点击元件在左侧查看规格；空白处拖动平移，滚轮或双指缩放',
+      '电学实验台画布：从元件接线柱拖到另一接线柱连接导线，拖动导线悬空端头接到接线柱，点击开关切换通断；选中导线或元件可在左侧查看读数与连接；空白处拖动平移，滚轮或双指缩放',
+    extension: createElectricityExtension,
     onExit: () => context.onExit(),
   });
 }

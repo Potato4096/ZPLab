@@ -21,11 +21,11 @@ export const ELECTRICITY_DEFS: Readonly<Record<string, ItemDef>> = {
     name: '开关',
     category: 'circuit',
     categoryLabel: '电路元件',
-    description: '单刀单掷开关，初始处于断开状态；接入电路后切换通断即可控制电流。',
+    description: '单刀单掷开关，初始处于断开状态；接入电路后点击开关即可切换通断、控制电流。',
     shape: 'switch',
     widthCm: 8,
     heightCm: 3.4,
-    meta: '单刀单掷 · 断开',
+    meta: '单刀单掷',
     circuit: { kind: 'switch', terminalSpanCm: 6.8, terminalOffsetYCm: 0.2 },
   },
   bulb: {

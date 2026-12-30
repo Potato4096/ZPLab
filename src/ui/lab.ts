@@ -5,7 +5,7 @@ import { FixedStepLoop } from '../core/loop';
 import { Scene } from '../core/scene';
 import { kelvinToCelsius } from '../core/units';
 import { describeLiquids, fillFraction, formatMl } from '../chem/container';
-import { describeCircuitSpec } from '../electricity/spec';
+import { describeCircuitRuntime, describeCircuitSpec } from '../electricity/spec';
 import { ITEM_DEFS, type ItemDef } from '../data/items';
 import { LabController } from '../interaction/lab-controller';
 import { Camera, fitBenchView } from '../render/camera';
@@ -206,6 +206,13 @@ export function mountLab(host: HTMLElement, config: LabConfig): LabHandle {
         ${
           def.circuit
             ? describeCircuitSpec(def)
+                .map((row) => `<div><dt>${escapeHtml(row.label)}</dt><dd>${escapeHtml(row.value)}</dd></div>`)
+                .join('')
+            : ''
+        }
+        ${
+          def.circuit
+            ? describeCircuitRuntime(item, scene, defs)
                 .map((row) => `<div><dt>${escapeHtml(row.label)}</dt><dd>${escapeHtml(row.value)}</dd></div>`)
                 .join('')
             : ''

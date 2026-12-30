@@ -30,6 +30,10 @@ export interface ShapePalette {
   circuitBlack: string;
   lampGlass: string;
   lampFilament: string;
+  /** 灯泡光晕（外圈与灯丝核心）与电流动画光点。 */
+  lampGlow: string;
+  lampGlowCore: string;
+  currentDot: string;
 }
 
 export interface ScenePalette extends ShapePalette {
@@ -120,6 +124,9 @@ const DARK: ScenePalette = {
   circuitBlack: '#232c37',
   lampGlass: 'rgba(190, 225, 250, 0.2)',
   lampFilament: '#c2955f',
+  lampGlow: 'rgba(255, 186, 76, 0.42)',
+  lampGlowCore: 'rgba(255, 242, 196, 0.96)',
+  currentDot: '#ffe28f',
 };
 
 const LIGHT: ScenePalette = {
@@ -177,6 +184,9 @@ const LIGHT: ScenePalette = {
   circuitBlack: '#2f3a48',
   lampGlass: 'rgba(140, 185, 225, 0.22)',
   lampFilament: '#8a6a45',
+  lampGlow: 'rgba(255, 170, 40, 0.36)',
+  lampGlowCore: 'rgba(255, 250, 222, 0.96)',
+  currentDot: '#fff6d4',
 };
 
 const PALETTES: Record<Theme, ScenePalette> = { dark: DARK, light: LIGHT };

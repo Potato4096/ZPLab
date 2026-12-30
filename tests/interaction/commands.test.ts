@@ -1,8 +1,17 @@
 import { CommandStack } from '../../src/core/command';
 import { createCircuitState, createContainerState, Scene, type Item } from '../../src/core/scene';
 import { liquidMolesForVolume } from '../../src/data/substances';
-import { AddItemCommand, MoveItemCommand, PourCommand, RemoveItemCommand } from '../../src/interaction/commands';
+import {
+  AddItemCommand,
+  EditWireCommand,
+  MoveItemCommand,
+  PourCommand,
+  RemoveItemCommand,
+  ToggleSwitchCommand,
+} from '../../src/interaction/commands';
 import { liquidVolumeMl } from '../../src/chem/container';
+import { captureWireEdit, connectWireEnd, getWireVisual } from '../../src/electricity/wire';
+import { ELECTRICITY_DEFS } from '../../src/modules/electricity/items';
 
 describe('场景命令', () => {
   it('AddItemCommand 使用确定 id，可撤销与重做', () => {
@@ -180,5 +189,94 @@ describe('场景命令', () => {
     const targetState = scene.getItem(target.id)?.state;
     if (sourceState?.kind === 'container') expect(liquidVolumeMl(sourceState.container)).toBeCloseTo(70, 6);
     if (targetState?.kind === 'container') expect(liquidVolumeMl(targetState.container)).toBeCloseTo(30, 6);
+  });
+});
+
+describe('电路命令', () => {
+  it('ToggleSwitchCommand 切换开关并支持撤销重做', () => {
+    const scene = new Scene();
+    const sw = scene.addItem({
+      defId: 'switch',
+      x: 0,
+      y: 0,
+      state: { kind: 'circuit', circuit: createCircuitState({ closed: false }) },
+    });
+    const reasons: string[] = [];
+    scene.events.on('item:change', ({ reason }) => reasons.push(reason));
+    const stack = new CommandStack();
+    stack.execute(new ToggleSwitchCommand(scene, sw.id));
+    expect(scene.getItem(sw.id)?.state.kind === 'circuit' && scene.getItem(sw.id)?.state).toMatchObject({
+      kind: 'circuit',
+      circuit: { closed: true },
+    });
+    stack.undo();
+    expect(scene.getItem(sw.id)?.state.kind === 'circuit' && scene.getItem(sw.id)?.state).toMatchObject({
+      kind: 'circuit',
+      circuit: { closed: false },
+    });
+    stack.redo();
+    expect(scene.getItem(sw.id)?.state.kind === 'circuit' && scene.getItem(sw.id)?.state).toMatchObject({
+      kind: 'circuit',
+      circuit: { closed: true },
+    });
+    expect(reasons).toEqual(['switch', 'switch', 'switch']);
+  });
+
+  it('EditWireCommand 记录接线前后快照，撤销重做恢复位置、长度与两端连接', () => {
+    const scene = new Scene();
+    const battery = scene.addItem({
+      defId: 'battery',
+      x: 0,
+      y: 0,
+      state: { kind: 'circuit', circuit: createCircuitState() },
+    });
+    const wire = scene.addItem({
+      defId: 'wire',
+      x: 10,
+      y: 10,
+      state: { kind: 'circuit', circuit: createCircuitState() },
+    });
+    const def = ELECTRICITY_DEFS.wire;
+    expect(def).toBeDefined();
+    if (!def) return;
+    const before = captureWireEdit(wire);
+    expect(before).not.toBeNull();
+    if (!before) return;
+    connectWireEnd(scene, ELECTRICITY_DEFS, wire, def, 'left', { itemId: battery.id, terminal: 'right' });
+    const after = captureWireEdit(wire);
+    expect(after).not.toBeNull();
+    if (!after) return;
+
+    // 命令执行时应用接线后的状态（模拟交互松手时提交），撤销时恢复接线前快照
+    const stack = new CommandStack();
+    stack.execute(new EditWireCommand(scene, wire.id, before, after));
+    const wired = scene.getItem(wire.id);
+    expect(wired).toBeDefined();
+    if (!wired) return;
+    expect(wired.state.kind === 'circuit' && wired.state.circuit.left).toEqual({
+      itemId: battery.id,
+      terminal: 'right',
+    });
+    let visual = getWireVisual(scene, ELECTRICITY_DEFS, wired, def);
+    expect(visual.left.x).toBeCloseTo(3.4, 8);
+
+    stack.undo();
+    const undone = scene.getItem(wire.id);
+    expect(undone).toBeDefined();
+    if (!undone) return;
+    expect(undone.x).toBe(10);
+    expect(undone.y).toBe(10);
+    expect(undone.state.kind === 'circuit' && undone.state.circuit.left).toBeNull();
+    visual = getWireVisual(scene, ELECTRICITY_DEFS, undone, def);
+    expect(visual.left.x).toBeCloseTo(4.55, 8);
+
+    // 修改命令快照的外部对象不应影响重做结果
+    if (after.left) after.left.itemId = 'tampered';
+    stack.redo();
+    const redone = scene.getItem(wire.id);
+    expect(redone?.state.kind === 'circuit' && redone.state.kind === 'circuit' && redone.state.circuit.left).toEqual({
+      itemId: battery.id,
+      terminal: 'right',
+    });
   });
 });

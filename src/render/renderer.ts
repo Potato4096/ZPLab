@@ -6,9 +6,13 @@ import type { Theme } from '../core/theme';
 import { formatMl } from '../chem/container';
 import { cloneContainerState, pourLiquid } from '../chem/pour';
 import { ITEM_DEFS, type ItemDef } from '../data/items';
+import { formatMeterReading } from '../electricity/format';
+import type { TerminalRef, WireDraft } from '../electricity/types';
+import { getWireVisual } from '../electricity/wire';
 import { getPourBadgeLayout, type PourControl } from '../interaction/pour-badge';
 import { Camera, type ViewportSize } from './camera';
 import { getScenePalette, type ScenePalette } from './palette';
+import { getShapeArt } from './shape-assets';
 import { drawItemShape } from './shapes';
 
 const FONT_STACK = 'ui-sans-serif, system-ui, -apple-system, "Segoe UI", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif';
@@ -31,6 +35,12 @@ export class SceneRenderer {
   pourControl: PourControl | null = null;
   /** 指针悬停在倾倒图标上。 */
   hoveredPourBadge = false;
+  /** 指针悬停的元件接线柱（鼠标未按下时）。 */
+  hoveredTerminal: TerminalRef | null = null;
+  /** 拖拽接线或导线端头时命中的有效目标接线柱。 */
+  connectTarget: TerminalRef | null = null;
+  /** 从接线柱起拖新导线时的预览线；为 null 表示未在接线。 */
+  wireDraft: WireDraft | null = null;
 
   private readonly ctx: CanvasRenderingContext2D | null;
   private cssWidth = 0;
@@ -185,6 +195,10 @@ export class SceneRenderer {
     const def = this.defs[item.defId];
     if (!def) return;
     const { camera, viewport } = this;
+    if (def.circuit?.kind === 'wire') {
+      this.drawWireItem(ctx, item, def);
+      return;
+    }
     const p = camera.worldToScreen(item.x, item.y, viewport);
     const dragging = this.draggingId === item.id;
     const control = this.pourControl;
@@ -217,6 +231,12 @@ export class SceneRenderer {
     ctx.arc(0, 0, radiusX, 0, Math.PI * 2);
     ctx.fill();
     ctx.restore();
+
+    // 点亮灯泡的外发光（画在本体下方，避免遮住玻璃与灯丝）
+    const circuitState = item.state.kind === 'circuit' ? item.state.circuit : null;
+    if (def.circuit?.kind === 'bulb' && circuitState && (circuitState.brightness ?? 0) > 0.002) {
+      this.drawBulbHalo(ctx, item, circuitState.brightness ?? 0);
+    }
 
     // 倾倒目标外框（选中与悬停不再绘制外框）
     if (pourTarget) {
@@ -252,6 +272,99 @@ export class SceneRenderer {
     const lift = dragging ? 1.025 : 1;
     ctx.scale(camera.zoom * lift, camera.zoom * lift);
     drawItemShape(ctx, def, state, this.theme, rotation);
+    ctx.restore();
+
+    if ((def.circuit?.kind === 'ammeter' || def.circuit?.kind === 'voltmeter') && circuitState) {
+      this.drawMeterReadout(ctx, p, def, circuitState.reading ?? 0, circuitState.overRange === true);
+    }
+  }
+
+  /** 导线：按当前两端点（连接端吸附接线柱）绘制可伸缩的线缆素材。 */
+  private drawWireItem(ctx: CanvasRenderingContext2D, item: Item, def: ItemDef): void {
+    const { camera, viewport, palette } = this;
+    const visual = getWireVisual(this.scene, this.defs, item, def);
+    const a = camera.worldToScreen(visual.left.x, visual.left.y, viewport);
+    const b = camera.worldToScreen(visual.right.x, visual.right.y, viewport);
+    if (Math.hypot(b.x - a.x, b.y - a.y) < 0.5) return;
+
+    // 接触阴影：沿导线下方偏移的柔和暗线
+    ctx.save();
+    ctx.strokeStyle = palette.shadowMid;
+    ctx.lineWidth = Math.max(3, 0.42 * camera.zoom);
+    ctx.lineCap = 'round';
+    ctx.beginPath();
+    ctx.moveTo(a.x, a.y + 0.32 * camera.zoom);
+    ctx.lineTo(b.x, b.y + 0.32 * camera.zoom);
+    ctx.stroke();
+    ctx.restore();
+
+    const art = getShapeArt(def.shape, this.theme);
+    if (!art) return;
+    const span = def.circuit?.terminalSpanCm ?? Math.max(0.8, def.widthCm - 1.2);
+    const drawWidth = def.widthCm * (visual.length / span);
+    ctx.save();
+    ctx.translate((a.x + b.x) / 2, (a.y + b.y) / 2);
+    ctx.rotate(Math.atan2(b.y - a.y, b.x - a.x));
+    ctx.scale(camera.zoom, camera.zoom);
+    ctx.drawImage(art.base, -drawWidth / 2, -def.heightCm / 2, drawWidth, def.heightCm);
+    ctx.drawImage(art.overlay, -drawWidth / 2, -def.heightCm / 2, drawWidth, def.heightCm);
+    ctx.restore();
+  }
+
+  /** 小灯泡外发光：随亮度增强的径向光晕。 */
+  private drawBulbHalo(ctx: CanvasRenderingContext2D, item: Item, brightness: number): void {
+    const level = Math.min(1, Math.max(0, brightness));
+    const { camera, viewport, palette } = this;
+    const localY = -1.2;
+    const cos = Math.cos(item.rotation);
+    const sin = Math.sin(item.rotation);
+    const center = camera.worldToScreen(item.x - localY * sin, item.y + localY * cos, viewport);
+    const radius = (2.7 + 2.4 * level) * camera.zoom;
+    ctx.save();
+    ctx.globalAlpha = 0.15 + 0.7 * level;
+    const glow = ctx.createRadialGradient(center.x, center.y, 0, center.x, center.y, radius);
+    glow.addColorStop(0, palette.lampGlowCore);
+    glow.addColorStop(0.38, palette.lampGlow);
+    glow.addColorStop(1, 'rgba(255, 190, 80, 0)');
+    ctx.fillStyle = glow;
+    ctx.beginPath();
+    ctx.arc(center.x, center.y, radius, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+  }
+
+  /** 电表下方的读数标签（屏幕像素尺寸，缩放时保持可读）。 */
+  private drawMeterReadout(
+    ctx: CanvasRenderingContext2D,
+    center: { x: number; y: number },
+    def: ItemDef,
+    reading: number,
+    overRange: boolean,
+  ): void {
+    const kind = def.circuit?.kind;
+    if (kind !== 'ammeter' && kind !== 'voltmeter') return;
+    const text = formatMeterReading(kind, reading, overRange);
+    const palette = this.palette;
+    const vp = this.viewport;
+    ctx.save();
+    ctx.font = `600 11px ${FONT_STACK}`;
+    const textWidth = ctx.measureText(text).width;
+    const pillWidth = Math.max(48, textWidth + 16);
+    const pillHeight = 21;
+    const offsetY = (def.heightCm / 2 + 0.85) * this.camera.zoom;
+    const cx = Math.min(vp.width - pillWidth / 2 - 6, Math.max(pillWidth / 2 + 6, center.x));
+    const cy = Math.min(vp.height - 14, Math.max(14, center.y + offsetY));
+    ctx.beginPath();
+    ctx.roundRect(cx - pillWidth / 2, cy - pillHeight / 2, pillWidth, pillHeight, 10.5);
+    ctx.fillStyle = palette.pourBadgeLabelBg;
+    ctx.fill();
+    ctx.strokeStyle = overRange ? palette.circuitRed : palette.pourBadgeLabelBorder;
+    ctx.lineWidth = 1;
+    ctx.stroke();
+    ctx.fillStyle = overRange ? palette.circuitRed : palette.pourBadgeLabelText;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(text, cx, cy + 0.5);
     ctx.restore();
   }
 

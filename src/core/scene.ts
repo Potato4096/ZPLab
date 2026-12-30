@@ -35,6 +35,16 @@ export interface CircuitState {
   brightness?: number;
   /** 电表读数，单位 A 或 V（求解器写入）。 */
   reading?: number;
+  /** 电表读数是否超过量程（求解器写入）。 */
+  overRange?: boolean;
+  /** 元件两端电压（左端电位减右端电位，求解器写入，V）。 */
+  voltageV?: number;
+  /** 从左端流向右端的电流（求解器写入，A）；电池为放电电流。 */
+  currentA?: number;
+  /** 元件吸收的电功率（求解器写入，W）；电池放电时为负。 */
+  powerW?: number;
+  /** 导线当前长度（cm，两端点间距）；缺省按物品定义接线柱间距。 */
+  lengthCm?: number;
   /** 导线左端连接的元件接线柱；缺省或 null 表示悬空。 */
   left?: WireEnd | null;
   /** 导线右端连接的元件接线柱；缺省或 null 表示悬空。 */

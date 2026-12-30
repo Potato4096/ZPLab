@@ -3,6 +3,7 @@
 import type { Command } from '../core/command';
 import { cloneItemState, type ContainerState, type Item, type ItemInit, type Scene } from '../core/scene';
 import { cloneContainerState, pourLiquid } from '../chem/pour';
+import { applyWireEdit, type WireEditSnapshot } from '../electricity/wire';
 
 function cloneItem(item: Item): Item {
   return { ...item, state: cloneItemState(item.state) };
@@ -118,4 +119,71 @@ export class PourCommand implements Command {
   undo(): void {
     this.apply(this.sourceBefore, this.targetBefore);
   }
+}
+
+/** 切换开关开合；闭合并联电路、改变读数与亮度都由场景求解器重新计算。 */
+export class ToggleSwitchCommand implements Command {
+  readonly label = '切换开关';
+  private readonly before: boolean;
+  private readonly after: boolean;
+
+  constructor(
+    private readonly scene: Scene,
+    private readonly itemId: string,
+  ) {
+    const item = scene.getItem(itemId);
+    this.before = item?.state.kind === 'circuit' && item.state.circuit.closed === true;
+    this.after = !this.before;
+  }
+
+  private apply(closed: boolean): void {
+    const item = this.scene.getItem(this.itemId);
+    if (!item || item.state.kind !== 'circuit') return;
+    item.state.circuit.closed = closed;
+    this.scene.notifyItemChanged(this.itemId, 'switch');
+  }
+
+  execute(): void {
+    this.apply(this.after);
+  }
+
+  undo(): void {
+    this.apply(this.before);
+  }
+}
+
+/** 导线接线或拖动端头：保存前后快照，撤销/重做可完整恢复连接与几何。 */
+export class EditWireCommand implements Command {
+  readonly label = '调整导线';
+  private readonly before: WireEditSnapshot;
+  private readonly after: WireEditSnapshot;
+
+  constructor(
+    private readonly scene: Scene,
+    private readonly wireId: string,
+    before: WireEditSnapshot,
+    after: WireEditSnapshot,
+  ) {
+    this.before = cloneWireSnapshot(before);
+    this.after = cloneWireSnapshot(after);
+  }
+
+  execute(): void {
+    applyWireEdit(this.scene, this.wireId, this.after);
+  }
+
+  undo(): void {
+    applyWireEdit(this.scene, this.wireId, this.before);
+  }
+}
+
+function cloneWireSnapshot(snapshot: WireEditSnapshot): WireEditSnapshot {
+  return {
+    x: snapshot.x,
+    y: snapshot.y,
+    rotation: snapshot.rotation,
+    lengthCm: snapshot.lengthCm,
+    left: snapshot.left ? { ...snapshot.left } : null,
+    right: snapshot.right ? { ...snapshot.right } : null,
+  };
 }

@@ -33,6 +33,8 @@ export interface CircuitSolution {
   nodeVoltages: number[];
   /** 各元件结果，按场景物品顺序排列；开关与导线不产生支路结果。 */
   branches: CircuitBranchResult[];
+  /** 每根导线从左端流向右端的电流（A），供电流动画与读数使用；求解失败时为空对象。 */
+  wireCurrents: Record<string, number>;
 }
 
 interface ActiveElement {
@@ -45,6 +47,9 @@ interface BranchSpec {
   kind: CircuitElementKind;
   nodeLeft: number;
   nodeRight: number;
+  /** 元件左右接线柱对应的网表顶点键，用于把支路电流分配到导线。 */
+  leftKey: string;
+  rightKey: string;
   spec: CircuitSpec;
   /** 电阻类元件的阻值。 */
   resistanceOhm?: number;
@@ -113,10 +118,14 @@ export function solveSceneCircuit(scene: Scene, defs: Readonly<Record<string, It
   }
 
   const dsu = new DisjointSet();
+  const vertexKeys: string[] = [];
   for (const entry of active) {
     if (entry.spec.kind === 'wire') continue;
-    dsu.add(terminalKey(entry.item.id, 'left'));
-    dsu.add(terminalKey(entry.item.id, 'right'));
+    for (const side of ['left', 'right'] as const) {
+      const key = terminalKey(entry.item.id, side);
+      dsu.add(key);
+      vertexKeys.push(key);
+    }
   }
 
   // 导线：两端都指向有效元件端子时并接两点；仅一端悬空的导线不导通
@@ -129,20 +138,35 @@ export function solveSceneCircuit(scene: Scene, defs: Readonly<Record<string, It
     if (end.terminal !== 'left' && end.terminal !== 'right') return null;
     return terminalKey(target.id, end.terminal);
   };
+  interface ConductorEdge {
+    itemId: string;
+    kind: 'wire' | 'switch';
+    /** 导线左端 / 开关左端接线柱顶点。 */
+    from: string;
+    /** 导线右端 / 开关右端接线柱顶点。 */
+    to: string;
+  }
+  const conductorEdges: ConductorEdge[] = [];
   for (const entry of active) {
     if (entry.spec.kind !== 'wire') continue;
     const state = circuitOf(entry.item);
     if (!state) continue;
     const a = resolveWireEnd(state.left);
     const b = resolveWireEnd(state.right);
-    if (a && b) dsu.union(a, b);
+    if (a && b) {
+      dsu.union(a, b);
+      conductorEdges.push({ itemId: entry.item.id, kind: 'wire', from: a, to: b });
+    }
   }
 
-  // 闭合开关：两端并接为同一节点
+  // 闭合开关：两端并接为同一节点，同时作为导体边参与电流分配
   for (const entry of active) {
     if (entry.spec.kind !== 'switch') continue;
     if (circuitOf(entry.item)?.closed === true) {
-      dsu.union(terminalKey(entry.item.id, 'left'), terminalKey(entry.item.id, 'right'));
+      const leftKey = terminalKey(entry.item.id, 'left');
+      const rightKey = terminalKey(entry.item.id, 'right');
+      dsu.union(leftKey, rightKey);
+      conductorEdges.push({ itemId: entry.item.id, kind: 'switch', from: leftKey, to: rightKey });
     }
   }
 
@@ -162,8 +186,10 @@ export function solveSceneCircuit(scene: Scene, defs: Readonly<Record<string, It
   for (const entry of active) {
     const { item, spec } = entry;
     if (spec.kind === 'wire' || spec.kind === 'switch') continue;
-    const nodeLeft = nodeFor(terminalKey(item.id, 'left'));
-    const nodeRight = nodeFor(terminalKey(item.id, 'right'));
+    const leftKey = terminalKey(item.id, 'left');
+    const rightKey = terminalKey(item.id, 'right');
+    const nodeLeft = nodeFor(leftKey);
+    const nodeRight = nodeFor(rightKey);
 
     if (spec.kind === 'battery') {
       if (spec.voltageV === undefined || !Number.isFinite(spec.voltageV)) continue;
@@ -176,14 +202,32 @@ export function solveSceneCircuit(scene: Scene, defs: Readonly<Record<string, It
         voltageV: spec.voltageV,
         internalResistanceOhm,
       });
-      branchSpecs.push({ itemId: item.id, kind: spec.kind, nodeLeft, nodeRight, spec, sourceIndex });
+      branchSpecs.push({
+        itemId: item.id,
+        kind: spec.kind,
+        nodeLeft,
+        nodeRight,
+        leftKey,
+        rightKey,
+        spec,
+        sourceIndex,
+      });
       continue;
     }
 
     const resistanceOhm = spec.resistanceOhm;
     if (resistanceOhm === undefined || !Number.isFinite(resistanceOhm) || resistanceOhm <= 0) continue;
     mnaElements.push({ kind: 'resistor', a: nodeLeft, b: nodeRight, resistanceOhm });
-    branchSpecs.push({ itemId: item.id, kind: spec.kind, nodeLeft, nodeRight, spec, resistanceOhm });
+    branchSpecs.push({
+      itemId: item.id,
+      kind: spec.kind,
+      nodeLeft,
+      nodeRight,
+      leftKey,
+      rightKey,
+      spec,
+      resistanceOhm,
+    });
   }
 
   const nodeCount = nodeByRoot.size;
@@ -192,7 +236,7 @@ export function solveSceneCircuit(scene: Scene, defs: Readonly<Record<string, It
     solution = solveMna(nodeCount, mnaElements);
   } catch (error) {
     if (error instanceof CircuitSolveError) {
-      return { ok: false, error: error.message, nodeCount, nodeVoltages: [], branches: [] };
+      return { ok: false, error: error.message, nodeCount, nodeVoltages: [], branches: [], wireCurrents: {} };
     }
     throw error;
   }
@@ -217,5 +261,94 @@ export function solveSceneCircuit(scene: Scene, defs: Readonly<Record<string, It
     return result;
   });
 
-  return { ok: true, nodeCount, nodeVoltages: solution.nodeVoltages, branches };
+  const wireCurrents = assignWireCurrents(vertexKeys, conductorEdges, branchSpecs, solution);
+  return { ok: true, nodeCount, nodeVoltages: solution.nodeVoltages, branches, wireCurrents };
+}
+
+/**
+ * 把支路电流分配到导线：
+ * 以导线与闭合开关为边在接线柱顶点上建生成森林；非树边（并联冗余导线）电流记 0，
+ * 树边电流由子树注入电流之和确定，再按导线左→右方向给出正负号。
+ */
+function assignWireCurrents(
+  vertexKeys: readonly string[],
+  edges: readonly { itemId: string; kind: 'wire' | 'switch'; from: string; to: string }[],
+  branches: readonly BranchSpec[],
+  solution: MnaSolution,
+): Record<string, number> {
+  const injection = new Map<string, number>();
+  const addInjection = (key: string, value: number): void => {
+    injection.set(key, (injection.get(key) ?? 0) + value);
+  };
+  for (const branch of branches) {
+    const currentA =
+      branch.kind === 'battery'
+        ? (branch.sourceIndex !== undefined ? (solution.sourceCurrents[branch.sourceIndex] ?? 0) : 0)
+        : (solution.nodeVoltages[branch.nodeLeft] - solution.nodeVoltages[branch.nodeRight]) /
+          (branch.resistanceOhm ?? 1);
+    // 支路约定电流从元件左端流向右端：对左端是流出（注入为负），对右端是流入（注入为正）
+    addInjection(branch.leftKey, -currentA);
+    addInjection(branch.rightKey, currentA);
+  }
+
+  interface AdjEntry {
+    to: string;
+    edgeIndex: number;
+  }
+  const adjacency = new Map<string, AdjEntry[]>();
+  for (const key of vertexKeys) adjacency.set(key, []);
+  edges.forEach((edge, edgeIndex) => {
+    if (edge.from === edge.to) return;
+    adjacency.get(edge.from)?.push({ to: edge.to, edgeIndex });
+    adjacency.get(edge.to)?.push({ to: edge.from, edgeIndex });
+  });
+
+  const visited = new Set<string>();
+  const parent = new Map<string, string | null>();
+  const order: string[] = [];
+  const treeEdge = new Map<number, { parent: string; child: string }>();
+  for (const root of vertexKeys) {
+    if (visited.has(root)) continue;
+    visited.add(root);
+    parent.set(root, null);
+    const queue: string[] = [root];
+    for (let head = 0; head < queue.length; head += 1) {
+      const current = queue[head];
+      if (current === undefined) continue;
+      order.push(current);
+      for (const entry of adjacency.get(current) ?? []) {
+        if (visited.has(entry.to)) continue;
+        visited.add(entry.to);
+        parent.set(entry.to, current);
+        treeEdge.set(entry.edgeIndex, { parent: current, child: entry.to });
+        queue.push(entry.to);
+      }
+    }
+  }
+
+  const subtreeInjection = new Map<string, number>();
+  for (const key of order) subtreeInjection.set(key, injection.get(key) ?? 0);
+  for (let i = order.length - 1; i >= 0; i -= 1) {
+    const node = order[i];
+    if (node === undefined) continue;
+    const p = parent.get(node);
+    if (p !== null && p !== undefined) {
+      subtreeInjection.set(p, (subtreeInjection.get(p) ?? 0) + (subtreeInjection.get(node) ?? 0));
+    }
+  }
+
+  const currents: Record<string, number> = {};
+  edges.forEach((edge, edgeIndex) => {
+    if (edge.kind !== 'wire') return;
+    let value = 0;
+    const tree = treeEdge.get(edgeIndex);
+    if (tree) {
+      // 从父节点流向子节点的电流等于子树总注入的相反数
+      const parentToChild = -(subtreeInjection.get(tree.child) ?? 0);
+      if (tree.parent === edge.from && tree.child === edge.to) value = parentToChild;
+      else if (tree.parent === edge.to && tree.child === edge.from) value = -parentToChild;
+    }
+    currents[edge.itemId] = Math.abs(value) < 1e-12 ? 0 : value;
+  });
+  return currents;
 }

@@ -29,6 +29,19 @@ export interface CircuitSpec {
 
 export type TerminalId = 'left' | 'right';
 
+/** 指向某个元件接线柱的引用（导线端点、接线手势与高亮目标共用）。 */
+export interface TerminalRef {
+  itemId: string;
+  terminal: TerminalId;
+}
+
+/** 拖拽接线时的预览导线数据（世界坐标，cm）。 */
+export interface WireDraft {
+  from: TerminalRef;
+  pointer: { x: number; y: number };
+  target: TerminalRef | null;
+}
+
 export interface Terminal {
   id: TerminalId;
   /** 接线柱相对物品中心的局部坐标（cm）。 */

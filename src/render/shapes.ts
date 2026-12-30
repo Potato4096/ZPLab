@@ -9,6 +9,7 @@ import { fillFraction, liquidEntries } from '../chem/container';
 import type { ItemDef, ItemShape } from '../data/items';
 import { getSubstanceVisual } from '../data/substances';
 import { fillToLevel, tiltedLiquidLevel } from './liquid-level';
+import { getShapePalette } from './palette';
 import { getShapeArt, type ShapeCavity } from './shape-assets';
 
 interface Rgb {
@@ -147,6 +148,74 @@ function paintTiltedLiquid(
   }
 }
 
+/** 灯泡点亮时的玻璃内发光与灯丝高亮（叠加在素材之上，随亮度增强）。 */
+function drawBulbGlow(ctx: CanvasRenderingContext2D, brightness: number, theme: Theme): void {
+  const level = Math.min(1, Math.max(0, brightness));
+  if (level <= 0.002) return;
+  const palette = getShapePalette(theme);
+  ctx.save();
+  const glow = ctx.createRadialGradient(0, -1.2, 0.08, 0, -1.2, 2.05);
+  glow.addColorStop(0, palette.lampGlowCore);
+  glow.addColorStop(0.45, palette.lampGlow);
+  glow.addColorStop(1, 'rgba(255, 200, 90, 0)');
+  ctx.globalAlpha = 0.2 + 0.8 * level;
+  ctx.fillStyle = glow;
+  ctx.beginPath();
+  ctx.arc(0, -1.2, 2.05, 0, Math.PI * 2);
+  ctx.fill();
+
+  // 灯丝附近的高亮折线
+  ctx.globalAlpha = level;
+  ctx.strokeStyle = palette.lampGlowCore;
+  ctx.lineWidth = 0.13;
+  ctx.lineCap = 'round';
+  ctx.lineJoin = 'round';
+  ctx.beginPath();
+  ctx.moveTo(-0.32, -0.62);
+  ctx.lineTo(-0.12, -0.98);
+  ctx.lineTo(0.1, -0.58);
+  ctx.lineTo(0.34, -0.96);
+  ctx.stroke();
+  ctx.restore();
+}
+
+/** 电流表 / 电压表指针：按读数占量程比例在 ±52° 刻度范围内偏转。 */
+function drawMeterNeedle(
+  ctx: CanvasRenderingContext2D,
+  reading: number,
+  range: number,
+  overRange: boolean,
+  theme: Theme,
+): void {
+  const palette = getShapePalette(theme);
+  const ratio = range > 0 ? reading / range : 0;
+  const clamped = Math.max(-1.06, Math.min(1.06, ratio));
+  const angle = clamped * ((52 * Math.PI) / 180);
+  ctx.save();
+  // 指针转轴与素材表盘刻度圆心一致
+  ctx.translate(0, 1.15);
+  ctx.rotate(angle);
+  ctx.strokeStyle = palette.circuitRed;
+  ctx.globalAlpha = overRange ? 1 : 0.92;
+  ctx.lineWidth = overRange ? 0.1 : 0.08;
+  ctx.lineCap = 'round';
+  ctx.beginPath();
+  ctx.moveTo(0, 0.14);
+  ctx.lineTo(0, -2.2);
+  ctx.stroke();
+  ctx.restore();
+
+  ctx.save();
+  ctx.beginPath();
+  ctx.arc(0, 1.15, 0.17, 0, Math.PI * 2);
+  ctx.fillStyle = palette.metalDark;
+  ctx.fill();
+  ctx.strokeStyle = palette.metalStroke;
+  ctx.lineWidth = 0.05;
+  ctx.stroke();
+  ctx.restore();
+}
+
 /** 在已变换到物品本地坐标（原点居中、单位 cm）的画布上绘制物品。 */
 export function drawItemShape(
   ctx: CanvasRenderingContext2D,
@@ -155,10 +224,28 @@ export function drawItemShape(
   theme: Theme,
   rotationRad = 0,
 ): void {
-  const art = getShapeArt(def.shape, theme);
+  const spec = def.circuit;
+  const circuit = state.kind === 'circuit' ? state.circuit : null;
+
+  // 开关按开合状态选用断开/闭合素材
+  let shapeName = def.shape;
+  if (spec?.kind === 'switch' && circuit?.closed === true) {
+    shapeName = 'switch-closed';
+  }
+  const art = getShapeArt(shapeName, theme) ?? getShapeArt(def.shape, theme);
   if (!art) return;
   const halfW = def.widthCm / 2;
   const halfH = def.heightCm / 2;
+
+  // 导线：素材沿长度方向拉伸到当前两端点间距（默认等于标称接线柱间距）
+  if (spec?.kind === 'wire') {
+    const span = spec.terminalSpanCm ?? Math.max(0.8, def.widthCm - 1.2);
+    const length = circuit?.lengthCm && circuit.lengthCm > 0 ? circuit.lengthCm : span;
+    const drawWidth = def.widthCm * (length / span);
+    ctx.drawImage(art.base, -drawWidth / 2, -halfH, drawWidth, def.heightCm);
+    ctx.drawImage(art.overlay, -drawWidth / 2, -halfH, drawWidth, def.heightCm);
+    return;
+  }
 
   ctx.drawImage(art.base, -halfW, -halfH, def.widthCm, def.heightCm);
 
@@ -178,6 +265,12 @@ export function drawItemShape(
   }
 
   ctx.drawImage(art.overlay, -halfW, -halfH, def.widthCm, def.heightCm);
+
+  if (spec?.kind === 'bulb' && circuit) {
+    drawBulbGlow(ctx, circuit.brightness ?? 0, theme);
+  } else if ((spec?.kind === 'ammeter' || spec?.kind === 'voltmeter') && circuit) {
+    drawMeterNeedle(ctx, circuit.reading ?? 0, spec.range ?? 1, circuit.overRange === true, theme);
+  }
 }
 
 /** 在道具栏的小画布上绘制物品预览图（使用预加载的 SVG 素材）。 */

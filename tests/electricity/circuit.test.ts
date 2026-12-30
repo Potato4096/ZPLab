@@ -270,6 +270,92 @@ describe('场景电路求解', () => {
     expect(solution.nodeVoltages).toEqual([]);
   });
 
+
+  it('串联回路中每根导线电流大小等于回路电流，方向与接线方向一致', () => {
+    const scene = new Scene();
+    const battery = addComponent(scene, 'battery');
+    const sw = addComponent(scene, 'switch', { closed: true });
+    const bulb = addComponent(scene, 'bulb');
+    const ammeter = addComponent(scene, 'ammeter');
+    const w1 = addWire(scene, [battery.id, 'right'], [sw.id, 'left']);
+    const w2 = addWire(scene, [sw.id, 'right'], [bulb.id, 'left']);
+    const w3 = addWire(scene, [bulb.id, 'right'], [ammeter.id, 'right']);
+    const w4 = addWire(scene, [ammeter.id, 'left'], [battery.id, 'left']);
+    const solution = solveSceneCircuit(scene, DEFS);
+    const expectedI = 1.5 / (R_BULB + R_AMMETER + R_BATTERY);
+    expect(solution.ok).toBe(true);
+    for (const wire of [w1, w2, w3, w4]) {
+      expect(solution.wireCurrents[wire.id]).toBeCloseTo(expectedI, 9);
+    }
+
+    // 开关断开后回路无电流，所有导线电流为 0
+    if (sw.state.kind === 'circuit') sw.state.circuit.closed = false;
+    const open = solveSceneCircuit(scene, DEFS);
+    for (const wire of [w1, w2, w3, w4]) {
+      expect(open.wireCurrents[wire.id]).toBeCloseTo(0, 12);
+    }
+  });
+
+  it('并联电路中干路导线电流为支路之和，支路导线电流按各自支路分配', () => {
+    const scene = new Scene();
+    const battery = addComponent(scene, 'battery');
+    const r1 = addComponent(scene, 'resistor');
+    const r2 = addComponent(scene, 'resistor');
+    const mainPositive = addWire(scene, [battery.id, 'right'], [r1.id, 'left']);
+    const ret1 = addWire(scene, [r1.id, 'right'], [battery.id, 'left']);
+    const branch2 = addWire(scene, [r1.id, 'left'], [r2.id, 'left']);
+    const ret2 = addWire(scene, [r2.id, 'right'], [battery.id, 'left']);
+    const solution = solveSceneCircuit(scene, DEFS);
+    expect(solution.ok).toBe(true);
+    const total = 1.5 / (R_BATTERY + 5);
+    const each = total / 2;
+    // 主路：电池正极 → r1 左端，电流等于总电流
+    expect(solution.wireCurrents[mainPositive.id]).toBeCloseTo(total, 9);
+    // 两条回线都从用电器右端（高电位）回到电池负极（低电位），与“左→右”接线方向一致
+    expect(solution.wireCurrents[ret1.id]).toBeCloseTo(each, 9);
+    expect(solution.wireCurrents[ret2.id]).toBeCloseTo(each, 9);
+    // 分支导线：r1 左端流向 r2 左端，电流为一条支路电流
+    expect(solution.wireCurrents[branch2.id]).toBeCloseTo(each, 9);
+  });
+
+  it('反接导线方向时电流符号随之取反，短接导线承载全部短路电流', () => {
+    const scene = new Scene();
+    const battery = addComponent(scene, 'battery');
+    const resistor = addComponent(scene, 'resistor');
+    const forward = addWire(scene, [battery.id, 'right'], [resistor.id, 'left']);
+    // 反向接线：左端接电池负极，右端接电阻右端；实际电流从右流向左
+    const backward = addWire(scene, [battery.id, 'left'], [resistor.id, 'right']);
+    const solution = solveSceneCircuit(scene, DEFS);
+    const expectedI = 1.5 / (10 + R_BATTERY);
+    expect(solution.wireCurrents[forward.id]).toBeCloseTo(expectedI, 9);
+    expect(solution.wireCurrents[backward.id]).toBeCloseTo(-expectedI, 9);
+
+    const shortScene = new Scene();
+    const cell = addComponent(shortScene, 'battery');
+    const shortWire = addWire(shortScene, [cell.id, 'right'], [cell.id, 'left']);
+    const shorted = solveSceneCircuit(shortScene, DEFS);
+    expect(shorted.ok).toBe(true);
+    expect(shorted.wireCurrents[shortWire.id]).toBeCloseTo(1.5 / R_BATTERY, 9);
+  });
+
+  it('求解失败快照包含空的导线电流表', () => {
+    const scene = new Scene();
+    const first = addComponent(scene, 'battery');
+    const second = addComponent(scene, 'battery');
+    addWire(scene, [first.id, 'right'], [second.id, 'right']);
+    addWire(scene, [first.id, 'left'], [second.id, 'left']);
+    const batteryDef = ELECTRICITY_DEFS.battery;
+    const solution = solveSceneCircuit(scene, {
+      battery: {
+        ...batteryDef,
+        circuit: { kind: 'battery', voltageV: 1.5, resistanceOhm: 0, terminalSpanCm: 6.8 },
+      },
+      wire: ELECTRICITY_DEFS.wire,
+    });
+    expect(solution.ok).toBe(false);
+    expect(solution.wireCurrents).toEqual({});
+  });
+
   it('空场景与非电学物品返回空结果', () => {
     const scene = new Scene();
     scene.addItem({ defId: 'beaker', x: 0, y: 0 });
