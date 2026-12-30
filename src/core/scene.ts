@@ -56,8 +56,6 @@ export interface CircuitState {
   left?: WireEnd | null;
   /** 导线右端连接的元件接线柱；缺省或 null 表示悬空。 */
   right?: WireEnd | null;
-  /** 导线中间弯折点（世界坐标 cm，按左端到右端顺序）；缺省或空数组表示直线。 */
-  waypoints?: Vec2[];
 }
 
 export type ItemState =
@@ -70,7 +68,6 @@ export function createCircuitState(init: CircuitState = {}): CircuitState {
   if (init.params) state.params = { ...init.params };
   if (init.left) state.left = { ...init.left };
   if (init.right) state.right = { ...init.right };
-  if (init.waypoints) state.waypoints = init.waypoints.map((point) => ({ x: point.x, y: point.y }));
   return state;
 }
 
@@ -246,9 +243,6 @@ export function cloneItemState(state: ItemState): ItemState {
     if (state.circuit.params) circuit.params = { ...state.circuit.params };
     if (state.circuit.left) circuit.left = { ...state.circuit.left };
     if (state.circuit.right) circuit.right = { ...state.circuit.right };
-    if (state.circuit.waypoints) {
-      circuit.waypoints = state.circuit.waypoints.map((point) => ({ x: point.x, y: point.y }));
-    }
     return { kind: 'circuit', circuit };
   }
   return { kind: 'plain' };

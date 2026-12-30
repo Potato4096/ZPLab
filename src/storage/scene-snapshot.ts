@@ -1,6 +1,6 @@
 /**
  * 场景快照：把实验台物品序列化为可写入存储的纯数据，并在读取时校验、还原。
- * 存档只保存物品的摆放与「静态」状态（容器内容物、开关开合、导线连接与弯折），
+ * 存档只保存物品的摆放与「静态」状态（容器内容物、开关开合、导线连接与自定义参数），
  * 不保存求解器写回的动态读数；快照里的 id 原样保留，导线两端的引用因此不会断裂。
  */
 
@@ -143,16 +143,6 @@ function parseCircuit(raw: unknown): ItemState | null {
   if (left) circuit.left = left;
   const right = parseWireEnd(raw.right);
   if (right) circuit.right = right;
-  if (Array.isArray(raw.waypoints)) {
-    const waypoints: NonNullable<CircuitState['waypoints']> = [];
-    for (const entry of raw.waypoints) {
-      if (!isRecord(entry)) continue;
-      const x = finiteNumber(entry.x);
-      const y = finiteNumber(entry.y);
-      if (x !== null && y !== null) waypoints.push({ x, y });
-    }
-    if (waypoints.length > 0) circuit.waypoints = waypoints;
-  }
   return { kind: 'circuit', circuit };
 }
 
@@ -233,9 +223,6 @@ function serializeState(state: ItemState): ItemState {
     if (typeof source.lengthCm === 'number' && Number.isFinite(source.lengthCm)) circuit.lengthCm = source.lengthCm;
     if (source.left) circuit.left = { itemId: source.left.itemId, terminal: source.left.terminal };
     if (source.right) circuit.right = { itemId: source.right.itemId, terminal: source.right.terminal };
-    if (source.waypoints && source.waypoints.length > 0) {
-      circuit.waypoints = source.waypoints.map((point) => ({ x: point.x, y: point.y }));
-    }
     return { kind: 'circuit', circuit };
   }
   return { kind: 'plain' };

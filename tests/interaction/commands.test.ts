@@ -123,7 +123,7 @@ describe('场景命令', () => {
       defId: 'wire',
       x: 8,
       y: 3,
-      state: { kind: 'circuit', circuit: createCircuitState({ lengthCm: 12, waypoints: [{ x: 2, y: 4 }] }) },
+      state: { kind: 'circuit', circuit: createCircuitState({ lengthCm: 12, left: { itemId: beaker.id, terminal: 'right' } }) },
     });
     scene.setSelection([beaker.id, wire.id]);
     const stack = new CommandStack();
@@ -139,7 +139,7 @@ describe('场景命令', () => {
     const wireState = scene.getItem(wire.id)?.state;
     expect(wireState).toEqual({
       kind: 'circuit',
-      circuit: { lengthCm: 12, waypoints: [{ x: 2, y: 4 }] },
+      circuit: { lengthCm: 12, left: { itemId: beaker.id, terminal: 'right' } },
     });
 
     stack.redo();

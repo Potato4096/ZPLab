@@ -162,13 +162,6 @@ describe('属性栏电路实时读数', () => {
     expect(rows(bulb)).toEqual(['实际功率:0.21 W', '亮度:28%']);
     expect(rows(ammeter)).toEqual(['读数:0.65 A · 超量程']);
     expect(rows(wire)).toEqual(['左端:干电池 +', '右端:未连接']);
-    if (wire.state.kind === 'circuit') {
-      wire.state.circuit.waypoints = [
-        { x: 0, y: 0 },
-        { x: 1, y: 1 },
-      ];
-    }
-    expect(rows(wire)).toEqual(['左端:干电池 +', '右端:未连接', '弯折:2 处']);
 
     const glassRod = scene.addItem({ defId: 'glass-rod', x: 0, y: 10 });
     expect(describeCircuitRuntime(glassRod, scene, ELECTRICITY_DEFS)).toEqual([]);

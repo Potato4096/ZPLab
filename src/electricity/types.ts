@@ -70,8 +70,6 @@ export interface TerminalRef {
 /** 拖拽接线时的预览导线数据（世界坐标，cm）。 */
 export interface WireDraft {
   from: TerminalRef;
-  /** 起拖后指针经过的轨迹采样点（世界坐标 cm，按先后顺序，不含起点）。 */
-  trail: Vec2[];
   pointer: Vec2;
   target: TerminalRef | null;
 }

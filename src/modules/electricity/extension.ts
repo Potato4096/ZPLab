@@ -10,7 +10,7 @@ import {
   isWireDef,
   pointAtWirePath,
   resolveWireEnd,
-  trailWirePath,
+  wireCurvePath,
 } from '../../electricity/wire';
 import type { SceneRenderer } from '../../render/renderer';
 import type { LabExtension, LabExtensionContext } from '../types';
@@ -170,7 +170,7 @@ function drawWireDraft(g: CanvasRenderingContext2D, renderer: SceneRenderer, ctx
     const targetResolved = resolveWireEnd(ctx.scene, ctx.defs, draft.target);
     if (targetResolved) toWorld = targetResolved.world;
   }
-  const path = trailWirePath(fromResolved.world, draft.trail, toWorld);
+  const path = wireCurvePath(fromResolved.world, toWorld);
   if (path.samples.length === 0) return;
   const palette = renderer.palette;
   g.save();

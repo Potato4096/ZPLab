@@ -31,7 +31,7 @@ describe('场景快照序列化与还原', () => {
     expect(serializeScene(scene, { centerX: 0, centerY: 0, zoom: 0 }).view).toBeUndefined();
   });
 
-  it('容器与电路状态完整往返，动态读数不写入快照，导线连接与弯折保持', () => {
+  it('容器与电路状态完整往返，动态读数不写入快照，导线连接保持', () => {
     const scene = new Scene();
     const beaker = scene.addItem({
       defId: 'beaker',
@@ -86,10 +86,6 @@ describe('场景快照序列化与还原', () => {
           lengthCm: 17.5,
           left: { itemId: sw.id, terminal: 'right' },
           right: { itemId: battery.id, terminal: 'left' },
-          waypoints: [
-            { x: -2, y: 9 },
-            { x: 1, y: 11 },
-          ],
           currentA: 0.1,
           voltageV: 0,
           powerW: 0,
@@ -107,10 +103,6 @@ describe('场景快照序列化与还原', () => {
         lengthCm: 17.5,
         left: { itemId: sw.id, terminal: 'right' },
         right: { itemId: battery.id, terminal: 'left' },
-        waypoints: [
-          { x: -2, y: 9 },
-          { x: 1, y: 11 },
-        ],
       },
     });
     const savedSwitch = saved.items.find((item) => item.id === sw.id);
@@ -248,7 +240,8 @@ describe('场景快照序列化与还原', () => {
           defId: 'wire',
           x: 0,
           y: 0,
-          state: { kind: 'circuit', circuit: { waypoints: [{ x: 1, y: 2 }, { x: 'bad', y: 2 }] } },
+          // 旧存档里可能带有已废弃的导线弯折点字段，读取时应被忽略
+          state: { kind: 'circuit', circuit: { lengthCm: 9, waypoints: [{ x: 1, y: 2 }] } },
         },
       ],
     });
@@ -259,7 +252,7 @@ describe('场景快照序列化与还原', () => {
       expect(y.state.container.volumeMl).toBe(500);
     }
     const z = badContainer?.items[1];
-    if (z?.state.kind === 'circuit') expect(z.state.circuit.waypoints).toEqual([{ x: 1, y: 2 }]);
+    expect(z?.state).toEqual({ kind: 'circuit', circuit: { lengthCm: 9 } });
   });
 
   it('元件自定义参数随存档往返，超出量程或与类型不符的参数在还原时被钳制或丢弃', () => {
@@ -347,7 +340,7 @@ describe('场景快照序列化与还原', () => {
     expect(w?.state.kind === 'circuit' && w.state.circuit.params).toEqual({ resistanceOhm: 2705 });
   });
 
-  it('cloneSavedScene 深拷贝状态与弯折点，修改副本不影响原快照', () => {
+  it('cloneSavedScene 深拷贝状态与连接，修改副本不影响原快照', () => {
     const original: SavedScene = {
       items: [
         {
@@ -362,7 +355,7 @@ describe('场景快照序列化与还原', () => {
             circuit: {
               lengthCm: 10,
               left: { itemId: 'a', terminal: 'right' },
-              waypoints: [{ x: 1, y: 2 }],
+              params: { resistanceOhm: 12 },
             },
           },
         },
@@ -376,14 +369,14 @@ describe('场景快照序列化与还原', () => {
     if (copyItem?.state.kind === 'circuit') {
       copyItem.state.circuit.lengthCm = 99;
       copyItem.state.circuit.left && (copyItem.state.circuit.left.terminal = 'left');
-      copyItem.state.circuit.waypoints?.push({ x: 9, y: 9 });
+      copyItem.state.circuit.params && (copyItem.state.circuit.params.resistanceOhm = 99);
     }
     expect(original.view?.zoom).toBe(10);
     const originalItem = original.items[0];
     if (originalItem?.state.kind === 'circuit') {
       expect(originalItem.state.circuit.lengthCm).toBe(10);
       expect(originalItem.state.circuit.left?.terminal).toBe('right');
-      expect(originalItem.state.circuit.waypoints).toEqual([{ x: 1, y: 2 }]);
+      expect(originalItem.state.circuit.params?.resistanceOhm).toBe(12);
     }
   });
 

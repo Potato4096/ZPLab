@@ -17,23 +17,16 @@ import {
 import { adjustableResistanceFraction, applyCircuitParams, sameCircuitParams, withResistance } from '../electricity/params';
 import type { CircuitParams, TerminalId, TerminalRef } from '../electricity/types';
 import {
-  appendWireTrail,
   applyWireEdit,
   captureWireEdit,
   connectWireEnd,
   dragWireEnd,
-  dragWireWaypoints,
   findTerminalAt,
   findWireAt,
   findWireEndAt,
-  findWireWaypointAt,
   getWireSpan,
-  getWireWaypoints,
-  insertWireWaypoint,
   isWireDef,
   resolveWireEnd,
-  trailToWaypoints,
-  waypointFollowWeights,
   wirePlacement,
   type WireEditSnapshot,
 } from '../electricity/wire';
@@ -97,8 +90,6 @@ type Gesture =
       kind: 'connect';
       pointerId: number;
       from: TerminalRef;
-      /** 起拖后指针经过的轨迹采样点（世界坐标 cm）。 */
-      trail: Vec2[];
       pointer: Vec2;
       target: TerminalRef | null;
     }
@@ -113,24 +104,6 @@ type Gesture =
       target: TerminalRef | null;
     }
   | {
-      kind: 'wire-bend';
-      pointerId: number;
-      wireId: string;
-      /** 正在拖动的弯折点索引；null 表示尚未插入（首次拖动时才在 grab 处插入）。 */
-      waypointIndex: number | null;
-      /** 抓取点所在控制段索引，用于插入新弯折点。 */
-      spanIndex: number;
-      /** 指针按下处：已有弯折点位置或导线路径上的最近点。 */
-      grabWorld: Vec2;
-      /** 指针按下时的世界坐标：拖动位移以此为基准，避免抓取偏移导致的跳变。 */
-      startWorld: Vec2;
-      startScreen: ScreenPoint;
-      before: WireEditSnapshot;
-      moved: boolean;
-      /** 首次拖动时记录的弯折点基准位置与相邻弯折点跟随权重，拖动过程中据此整体形变。 */
-      dragBase: { waypoints: Vec2[]; weights: number[] } | null;
-    }
-  | {
       kind: 'rheostat';
       pointerId: number;
       itemId: string;
@@ -139,10 +112,9 @@ type Gesture =
     };
 
 const DRAG_THRESHOLD_PX = 4;
-/** 接线柱、导线端头、弯折点与导线本体的最小命中半径（cm）；缩得较小时按屏幕像素保底。 */
+/** 接线柱、导线端头与导线本体的最小命中半径（cm）；缩得较小时按屏幕像素保底。 */
 const TERMINAL_HIT_PX = 10;
 const WIRE_END_HIT_PX = 11;
-const WIRE_WAYPOINT_HIT_PX = 11;
 const WIRE_BODY_HIT_PX = 8;
 
 export interface LabControllerOptions {
@@ -415,10 +387,6 @@ export class LabController {
     return Math.max(0.55, WIRE_END_HIT_PX / this.camera.zoom);
   }
 
-  private wireWaypointRadiusCm(): number {
-    return Math.max(0.55, WIRE_WAYPOINT_HIT_PX / this.camera.zoom);
-  }
-
   private wireBodyRadiusCm(): number {
     return Math.max(0.45, WIRE_BODY_HIT_PX / this.camera.zoom);
   }
@@ -609,18 +577,17 @@ export class LabController {
       }
     }
 
-    // 2. 元件接线柱：起拖一根新导线，沿指针轨迹绘制，松手在另一接线柱上即完成连接
+    // 2. 元件接线柱：起拖一根新导线，预览弧线跟随指针，松手在另一接线柱上即完成连接
     const terminal = event.button === 0 ? findTerminalAt(this.scene, this.defs, world, this.terminalRadiusCm()) : null;
     if (terminal) {
       this.gesture = {
         kind: 'connect',
         pointerId: event.pointerId,
         from: terminal.ref,
-        trail: [],
         pointer: world,
         target: null,
       };
-      this.renderer.wireDraft = { from: terminal.ref, trail: [], pointer: world, target: null };
+      this.renderer.wireDraft = { from: terminal.ref, pointer: world, target: null };
       this.renderer.connectTarget = null;
       this.renderer.hoveredTerminal = null;
       this.setCursor('crosshair');
@@ -650,8 +617,11 @@ export class LabController {
       return;
     }
 
-    // 4. 导线弯折点或导线本体：拖拽弯折点或插入新弯折点来改变导线形状
-    if (event.button === 0 && this.beginWireBend(event.pointerId, world, pt)) {
+    // 4. 导线本体：点击选中查看两端连接（形状为普通弧线，拖动两端可拉伸或改接）
+    if (hitItem && isWireDef(hitDef)) {
+      this.scene.setSelection([hitItem.id]);
+      this.gesture = { kind: 'none' };
+      this.setCursor('pointer');
       event.preventDefault();
       return;
     }
@@ -662,57 +632,6 @@ export class LabController {
     this.setCursor('grabbing');
     event.preventDefault();
   };
-
-  /** 按下导线本体或已有弯折点，开始弯折编辑；命中时进入手势并返回 true。 */
-  private beginWireBend(pointerId: number, world: Vec2, pt: ScreenPoint): boolean {
-    const existing = findWireWaypointAt(this.scene, this.defs, world, this.wireWaypointRadiusCm());
-    if (existing) {
-      const before = captureWireEdit(existing.wire);
-      if (!before) return false;
-      this.scene.setSelection([existing.wire.id]);
-      this.gesture = {
-        kind: 'wire-bend',
-        pointerId,
-        wireId: existing.wire.id,
-        waypointIndex: existing.index,
-        spanIndex: -1,
-        grabWorld: existing.world,
-        startWorld: { x: world.x, y: world.y },
-        startScreen: pt,
-        before,
-        moved: false,
-        dragBase: null,
-      };
-      this.renderer.wireDraft = null;
-      this.renderer.connectTarget = null;
-      this.renderer.hoveredTerminal = null;
-      this.setCursor('grab');
-      return true;
-    }
-    const hit = findWireAt(this.scene, this.defs, world, this.wireBodyRadiusCm());
-    if (!hit) return false;
-    const before = captureWireEdit(hit.wire);
-    if (!before) return false;
-    this.scene.setSelection([hit.wire.id]);
-    this.gesture = {
-      kind: 'wire-bend',
-      pointerId,
-      wireId: hit.wire.id,
-      waypointIndex: null,
-      spanIndex: hit.spanIndex,
-      grabWorld: hit.closest,
-      startWorld: { x: world.x, y: world.y },
-      startScreen: pt,
-      before,
-      moved: false,
-      dragBase: null,
-    };
-    this.renderer.wireDraft = null;
-    this.renderer.connectTarget = null;
-    this.renderer.hoveredTerminal = null;
-    this.setCursor('grab');
-    return true;
-  }
 
   private isOnPourBadge(control: PourControl, point: ScreenPoint): boolean {
     const source = this.scene.getItem(control.sourceId);
@@ -740,9 +659,6 @@ export class LabController {
       if (g.moved) applyWireEdit(this.scene, g.wireId, g.before);
       this.renderer.connectTarget = null;
       this.renderer.wireDraft = null;
-    } else if (this.gesture.kind === 'wire-bend') {
-      const g = this.gesture;
-      if (g.moved) applyWireEdit(this.scene, g.wireId, g.before);
     } else if (this.gesture.kind === 'connect') {
       this.renderer.connectTarget = null;
       this.renderer.wireDraft = null;
@@ -833,13 +749,12 @@ export class LabController {
     if (this.gesture.kind === 'connect' && this.gesture.pointerId === event.pointerId) {
       const g = this.gesture;
       const world = this.worldPoint(pt);
-      appendWireTrail(g.trail, world);
       const hit = findTerminalAt(this.scene, this.defs, world, this.terminalRadiusCm());
       const target =
         hit && !(hit.ref.itemId === g.from.itemId && hit.ref.terminal === g.from.terminal) ? hit.ref : null;
       g.pointer = world;
       g.target = target;
-      this.renderer.wireDraft = { from: g.from, trail: g.trail, pointer: world, target };
+      this.renderer.wireDraft = { from: g.from, pointer: world, target };
       this.renderer.connectTarget = target;
       this.renderer.hoveredTerminal = null;
       return;
@@ -868,30 +783,6 @@ export class LabController {
       this.renderer.hoveredTerminal = null;
       this.renderer.wireDraft = null;
       this.scene.notifyItemChanged(wire.id, 'wire-drag');
-      return;
-    }
-    if (this.gesture.kind === 'wire-bend' && this.gesture.pointerId === event.pointerId) {
-      const g = this.gesture;
-      if (!g.moved && distance(pt, g.startScreen) <= DRAG_THRESHOLD_PX) return;
-      const wire = this.scene.getItem(g.wireId);
-      const wireDef = wire ? this.defs[wire.defId] : undefined;
-      if (!wire || !wireDef || !isWireDef(wireDef)) return;
-      const world = this.worldPoint(pt);
-      if (!g.moved) {
-        g.moved = true;
-        this.setCursor('grabbing');
-        if (g.waypointIndex === null) {
-          // 首次拖动时才真正插入弯折点，单纯点击导线不会留下多余弯折
-          g.waypointIndex = insertWireWaypoint(wire, g.spanIndex, g.grabWorld);
-        }
-        const base = getWireWaypoints(wire);
-        g.dragBase = { waypoints: base, weights: waypointFollowWeights(base.length, g.waypointIndex) };
-      }
-      if (g.waypointIndex === null || !g.dragBase) return;
-      // 以指针相对按下的位移驱动弯折点：相邻弯折点按权重一起移动，远端弯折点保持不动
-      const delta = { x: world.x - g.startWorld.x, y: world.y - g.startWorld.y };
-      if (!dragWireWaypoints(wire, g.waypointIndex, g.dragBase.waypoints, g.dragBase.weights, delta)) return;
-      this.scene.notifyItemChanged(wire.id, 'wire-bend');
       return;
     }
     if (this.gesture.kind === 'item' && this.gesture.pointerId === event.pointerId) {
@@ -954,7 +845,6 @@ export class LabController {
       const targetResolved = resolveWireEnd(this.scene, this.defs, targetRef);
       if (wireDef && fromResolved && targetResolved) {
         const placement = wirePlacement(fromResolved.world, targetResolved.world);
-        const waypoints = trailToWaypoints(fromResolved.world, gesture.trail, targetResolved.world);
         const init: ItemInit = {
           defId: wireDef.id,
           x: placement.x,
@@ -967,7 +857,6 @@ export class LabController {
               left: { ...fromResolved.ref },
               right: { ...targetResolved.ref },
               lengthCm: placement.lengthCm,
-              ...(waypoints.length > 0 ? { waypoints } : {}),
             }),
           },
         };
@@ -998,23 +887,6 @@ export class LabController {
           if (otherRef && otherRef.itemId === target.itemId && otherRef.terminal === target.terminal) target = null;
         }
         if (target) connectWireEnd(this.scene, this.defs, wire, wireDef, g.end, target);
-        const after = captureWireEdit(wire);
-        if (after && !sameWireEdit(g.before, after)) {
-          this.stack.execute(new EditWireCommand(this.scene, wire.id, g.before, after));
-        }
-        this.scene.setSelection([wire.id]);
-      }
-      this.refreshPourControl();
-      if (event.pointerType === 'mouse') this.updateHover(this.localPoint(event));
-      else this.setCursor('default');
-      return;
-    }
-
-    if (gesture.kind === 'wire-bend' && gesture.pointerId === event.pointerId) {
-      const g = gesture;
-      this.gesture = { kind: 'none' };
-      const wire = this.scene.getItem(g.wireId);
-      if (wire && g.moved) {
         const after = captureWireEdit(wire);
         if (after && !sameWireEdit(g.before, after)) {
           this.stack.execute(new EditWireCommand(this.scene, wire.id, g.before, after));
@@ -1156,8 +1028,8 @@ export class LabController {
     }
     const item = this.scene.getItem(hovered);
     const def = item ? this.defs[item.defId] : undefined;
-    // 开关点击切换；导线可拖动弯折；其余物品可抓取拖动
-    if (def?.circuit?.kind === 'switch') {
+    // 开关与导线点击交互；其余物品可抓取拖动
+    if (def?.circuit?.kind === 'switch' || def?.circuit?.kind === 'wire') {
       this.setCursor('pointer');
     } else {
       this.setCursor('grab');
@@ -1224,19 +1096,12 @@ export class LabController {
 function sameWireEdit(a: WireEditSnapshot, b: WireEditSnapshot): boolean {
   const sameEnd = (x: WireEditSnapshot['left'], y: WireEditSnapshot['left']): boolean =>
     x === null || y === null ? x === y : x.itemId === y.itemId && x.terminal === y.terminal;
-  const samePoints =
-    a.waypoints.length === b.waypoints.length &&
-    a.waypoints.every((point, index) => {
-      const other = b.waypoints[index];
-      return other !== undefined && Math.abs(point.x - other.x) < 1e-9 && Math.abs(point.y - other.y) < 1e-9;
-    });
   return (
     Math.abs(a.x - b.x) < 1e-9 &&
     Math.abs(a.y - b.y) < 1e-9 &&
     Math.abs(a.rotation - b.rotation) < 1e-9 &&
     a.lengthCm === b.lengthCm &&
     sameEnd(a.left, b.left) &&
-    sameEnd(a.right, b.right) &&
-    samePoints
+    sameEnd(a.right, b.right)
   );
 }
