@@ -2,7 +2,7 @@
 
 import type { CommandStack } from '../core/command';
 import { clamp, distance, snap } from '../core/math';
-import { createContainerState, type ItemInit, type Scene } from '../core/scene';
+import { createCircuitState, createContainerState, type ItemInit, type Scene } from '../core/scene';
 import { liquidColorHex } from '../chem/pour';
 import { GRID_SNAP_CM } from '../data/bench';
 import type { ItemDef } from '../data/items';
@@ -233,7 +233,9 @@ export class LabController {
       z: this.scene.size,
       state: def.capacityMl
         ? { kind: 'container', container: createContainerState({ capacityMl: def.capacityMl }) }
-        : { kind: 'plain' },
+        : def.circuit
+          ? { kind: 'circuit', circuit: createCircuitState() }
+          : { kind: 'plain' },
     };
     const command = new AddItemCommand(this.scene, init);
     this.stack.execute(command);

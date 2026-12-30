@@ -34,10 +34,11 @@ npm run typecheck # 仅类型检查
 index.html            应用入口
 public/               原样复制的公共静态资源（站点图标等）
 src/
-  assets/             独立 SVG 素材（器皿造型、界面图标）
+  assets/             独立 SVG 素材（器皿与学科元件、界面图标）
   core/               时间步循环、事件总线、单位、命令撤销栈、场景模型
   chem/               物质库、热力学、自动配平、平衡与动力学、相变
   mechanics/          力学求解器、场景绑定与模拟控制
+  electricity/        电路元件规格、接线柱几何与电学求解器（MNA 规划中）
   render/             Canvas 渲染与相机
   interaction/        指针、拾取、拖拽、吸附、倾倒判定
   modules/            学科模块（力学、电学、无机化学等）

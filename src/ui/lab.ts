@@ -5,6 +5,7 @@ import { FixedStepLoop } from '../core/loop';
 import { Scene } from '../core/scene';
 import { kelvinToCelsius } from '../core/units';
 import { describeLiquids, fillFraction, formatMl } from '../chem/container';
+import { describeCircuitSpec } from '../electricity/spec';
 import { ITEM_DEFS, type ItemDef } from '../data/items';
 import { LabController } from '../interaction/lab-controller';
 import { Camera, fitBenchView } from '../render/camera';
@@ -192,7 +193,9 @@ export function mountLab(host: HTMLElement, config: LabConfig): LabHandle {
     propsBody.innerHTML = `
       <div class="info-head">
         <span class="info-chip">${escapeHtml(def.categoryLabel)}</span>
-        <span class="info-capacity">${container ? `${container.capacityMl} mL` : '工具'}</span>
+        <span class="info-capacity">${
+          container ? `${container.capacityMl} mL` : def.circuit ? (def.meta ?? '电路元件') : '工具'
+        }</span>
       </div>
       <h2 class="info-name">${escapeHtml(def.name)}</h2>
       <p class="info-desc">${escapeHtml(def.description)}</p>
@@ -200,6 +203,13 @@ export function mountLab(host: HTMLElement, config: LabConfig): LabHandle {
         <div><dt>类别</dt><dd>${escapeHtml(def.categoryLabel)}</dd></div>
         <div><dt>尺寸</dt><dd>${def.widthCm} × ${def.heightCm} cm</dd></div>
         ${def.meta ? `<div><dt>规格</dt><dd>${escapeHtml(def.meta)}</dd></div>` : ''}
+        ${
+          def.circuit
+            ? describeCircuitSpec(def)
+                .map((row) => `<div><dt>${escapeHtml(row.label)}</dt><dd>${escapeHtml(row.value)}</dd></div>`)
+                .join('')
+            : ''
+        }
         ${
           container
             ? `<div><dt>当前液体</dt><dd>${escapeHtml(describeLiquids(container))}</dd></div>

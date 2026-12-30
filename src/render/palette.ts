@@ -18,6 +18,18 @@ export interface ShapePalette {
   metalLight: string;
   metalDark: string;
   metalStroke: string;
+  /** 电学元件：胶木外壳、铜质接线柱、导线绝缘层、电池标签与灯泡玻璃灯丝。 */
+  circuitBaseLight: string;
+  circuitBaseDark: string;
+  circuitBaseStroke: string;
+  circuitCopper: string;
+  circuitCopperDark: string;
+  circuitAccent: string;
+  circuitAccentDark: string;
+  circuitRed: string;
+  circuitBlack: string;
+  lampGlass: string;
+  lampFilament: string;
 }
 
 export interface ScenePalette extends ShapePalette {
@@ -97,6 +109,17 @@ const DARK: ScenePalette = {
   metalLight: '#aebdcc',
   metalDark: '#5d6e80',
   metalStroke: '#dfe8f2',
+  circuitBaseLight: '#46566b',
+  circuitBaseDark: '#222c3a',
+  circuitBaseStroke: '#93a8bf',
+  circuitCopper: '#e2a45c',
+  circuitCopperDark: '#9a6330',
+  circuitAccent: '#f0b545',
+  circuitAccentDark: '#b77a1d',
+  circuitRed: '#e25b4d',
+  circuitBlack: '#232c37',
+  lampGlass: 'rgba(190, 225, 250, 0.2)',
+  lampFilament: '#c2955f',
 };
 
 const LIGHT: ScenePalette = {
@@ -143,6 +166,17 @@ const LIGHT: ScenePalette = {
   metalLight: '#d7e0e9',
   metalDark: '#7d8ea0',
   metalStroke: '#46576a',
+  circuitBaseLight: '#dbe4ee',
+  circuitBaseDark: '#8ea0b4',
+  circuitBaseStroke: '#4a5f76',
+  circuitCopper: '#c98744',
+  circuitCopperDark: '#8a5a2a',
+  circuitAccent: '#e0a233',
+  circuitAccentDark: '#a36f19',
+  circuitRed: '#c8453a',
+  circuitBlack: '#2f3a48',
+  lampGlass: 'rgba(140, 185, 225, 0.22)',
+  lampFilament: '#8a6a45',
 };
 
 const PALETTES: Record<Theme, ScenePalette> = { dark: DARK, light: LIGHT };

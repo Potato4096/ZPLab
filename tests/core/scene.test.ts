@@ -1,4 +1,4 @@
-import { Scene, createContainerState, type ItemState } from '../../src/core/scene';
+import { Scene, cloneItemState, createCircuitState, createContainerState, type ItemState } from '../../src/core/scene';
 
 const containerState: ItemState = {
   kind: 'container',
@@ -27,6 +27,24 @@ describe('Scene', () => {
     if (item.state.kind === 'container') {
       expect(item.state.container.contents).toHaveLength(1);
     }
+  });
+
+  it('复制电路状态，避免外部修改开关与读数', () => {
+    const scene = new Scene();
+    const state: ItemState = { kind: 'circuit', circuit: createCircuitState({ closed: true, reading: 0.2 }) };
+    const item = scene.addItem({ defId: 'switch', x: 0, y: 0, state });
+    if (state.kind === 'circuit') state.circuit.closed = false;
+    expect(item.state).toEqual({ kind: 'circuit', circuit: { closed: true, reading: 0.2 } });
+  });
+
+  it('cloneItemState 深拷贝电路状态，互不影响', () => {
+    const original: ItemState = { kind: 'circuit', circuit: { closed: false, brightness: 0.5 } };
+    const copy = cloneItemState(original);
+    if (copy.kind === 'circuit') {
+      copy.circuit.closed = true;
+      copy.circuit.brightness = 1;
+    }
+    expect(original).toEqual({ kind: 'circuit', circuit: { closed: false, brightness: 0.5 } });
   });
 
   it('移动物品会发出事件，位置未变或参数非法时不发', () => {

@@ -1,0 +1,33 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="-2.6 -3.7 5.2 7.4" width="5.2" height="7.4">
+  <defs>
+    <linearGradient id="bulbBase" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="var(--circuit-base-light, #46566b)"/>
+      <stop offset="1" stop-color="var(--circuit-base-dark, #222c3a)"/>
+    </linearGradient>
+    <linearGradient id="bulbGlass" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="var(--glass-highlight, rgba(255, 255, 255, 0.42))" stop-opacity="0.5"/>
+      <stop offset="0.45" stop-color="var(--lamp-glass, rgba(190, 225, 250, 0.2))"/>
+      <stop offset="1" stop-color="var(--lamp-glass, rgba(190, 225, 250, 0.2))"/>
+    </linearGradient>
+  </defs>
+  <g id="base">
+    <path d="M -0.95 1.25 L -0.95 0.55 C -2.05 0.1 -2.25 -1.25 -1.75 -2.25 C -1.25 -3.25 -0.35 -3.58 0 -3.58 C 0.35 -3.58 1.25 -3.25 1.75 -2.25 C 2.25 -1.25 2.05 0.1 0.95 0.55 L 0.95 1.25 Z" fill="url(#bulbGlass)" stroke="var(--glass-stroke, rgba(205, 224, 242, 0.82))" stroke-width="0.14" stroke-linejoin="round"/>
+    <path d="M -0.42 1.15 L -0.42 0.3 L -0.9 -0.75 L -0.55 -1.05 L -0.25 -0.55 L 0.05 -1.1 L 0.35 -0.55 L 0.62 -1.05 L 0.9 -0.75 L 0.42 0.3 L 0.42 1.15" fill="none" stroke="var(--lamp-filament, #c2955f)" stroke-width="0.1" stroke-linejoin="round" stroke-linecap="round"/>
+    <rect x="-0.95" y="0.95" width="1.9" height="0.5" rx="0.12" fill="var(--metal-dark, #5d6e80)" stroke="var(--metal-stroke, #dfe8f2)" stroke-width="0.1"/>
+    <line x1="-0.8" y1="1.1" x2="0.8" y2="1.1" stroke="var(--metal-stroke, #dfe8f2)" stroke-width="0.07" opacity="0.5"/>
+    <line x1="-0.8" y1="1.26" x2="0.8" y2="1.26" stroke="var(--metal-stroke, #dfe8f2)" stroke-width="0.07" opacity="0.5"/>
+    <rect x="-2.35" y="1.4" width="4.7" height="1.85" rx="0.44" fill="url(#bulbBase)" stroke="var(--circuit-base-stroke, #93a8bf)" stroke-width="0.12"/>
+    <rect x="-2.14" y="2.4" width="0.28" height="0.72" rx="0.1" fill="var(--metal-dark, #5d6e80)" stroke="var(--metal-stroke, #dfe8f2)" stroke-width="0.08"/>
+    <rect x="1.86" y="2.4" width="0.28" height="0.72" rx="0.1" fill="var(--metal-dark, #5d6e80)" stroke="var(--metal-stroke, #dfe8f2)" stroke-width="0.08"/>
+    <circle cx="-2.0" cy="2.6" r="0.33" fill="var(--metal-light, #aebdcc)" stroke="var(--metal-stroke, #dfe8f2)" stroke-width="0.1"/>
+    <circle cx="2.0" cy="2.6" r="0.33" fill="var(--metal-light, #aebdcc)" stroke="var(--metal-stroke, #dfe8f2)" stroke-width="0.1"/>
+  </g>
+  <g id="overlay">
+    <path d="M -1.55 -1.5 C -1.35 -2.35 -0.85 -2.85 -0.3 -3.08" fill="none" stroke="var(--glass-highlight, rgba(255, 255, 255, 0.42))" stroke-width="0.16" stroke-linecap="round"/>
+    <circle cx="-1.6" cy="-0.85" r="0.12" fill="#ffffff" opacity="0.4"/>
+    <line x1="-2.0" y1="1.62" x2="2.0" y2="1.62" stroke="#ffffff" stroke-opacity="0.22" stroke-width="0.1" stroke-linecap="round"/>
+    <circle cx="-2.0" cy="2.47" r="0.09" fill="#ffffff" opacity="0.36"/>
+    <circle cx="2.0" cy="2.47" r="0.09" fill="#ffffff" opacity="0.36"/>
+    <line x1="-0.6" y1="0.99" x2="0.6" y2="0.99" stroke="#ffffff" stroke-opacity="0.22" stroke-width="0.08" stroke-linecap="round"/>
+  </g>
+</svg>

@@ -1,22 +1,11 @@
 /** 场景级命令，使添加、删除、移动物品都可以撤销与重做。 */
 
 import type { Command } from '../core/command';
-import type { ContainerState, Item, ItemInit, ItemState, Scene } from '../core/scene';
+import { cloneItemState, type ContainerState, type Item, type ItemInit, type Scene } from '../core/scene';
 import { cloneContainerState, pourLiquid } from '../chem/pour';
 
-function cloneState(state: ItemState): ItemState {
-  if (state.kind !== 'container') return { kind: 'plain' };
-  return {
-    kind: 'container',
-    container: {
-      ...state.container,
-      contents: state.container.contents.map((entry) => ({ ...entry })),
-    },
-  };
-}
-
 function cloneItem(item: Item): Item {
-  return { ...item, state: cloneState(item.state) };
+  return { ...item, state: cloneItemState(item.state) };
 }
 
 export class AddItemCommand implements Command {

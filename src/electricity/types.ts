@@ -1,0 +1,39 @@
+/** 电学元件类型与规格（纯类型，供物品定义、场景状态与求解器共享）。 */
+
+export type CircuitElementKind =
+  | 'battery'
+  | 'switch'
+  | 'bulb'
+  | 'resistor'
+  | 'ammeter'
+  | 'voltmeter'
+  | 'wire';
+
+export interface CircuitSpec {
+  kind: CircuitElementKind;
+  /** 电源电动势（V）。 */
+  voltageV?: number;
+  /** 电源内阻、用电器电阻或电表内阻（Ω）；理想导线为 0。 */
+  resistanceOhm?: number;
+  /** 用电器额定电压（V）。 */
+  ratedVoltageV?: number;
+  /** 用电器额定电流（A）。 */
+  ratedCurrentA?: number;
+  /** 电表量程（电流表为 A，电压表为 V）。 */
+  range?: number;
+  /** 两端接线柱中心的水平间距（cm），缺省取 widthCm - 1.2。 */
+  terminalSpanCm?: number;
+  /** 接线柱中心相对物品中心的纵向偏移（cm，向下为正），缺省 0。 */
+  terminalOffsetYCm?: number;
+}
+
+export type TerminalId = 'left' | 'right';
+
+export interface Terminal {
+  id: TerminalId;
+  /** 接线柱相对物品中心的局部坐标（cm）。 */
+  x: number;
+  y: number;
+  /** 接线柱标注：电源与电表标极性“+”“−”，其余为空串。 */
+  label: string;
+}

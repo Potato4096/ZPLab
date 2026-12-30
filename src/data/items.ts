@@ -1,5 +1,7 @@
 /** 物品定义目录。物品的外观尺寸以厘米为单位，与真实实验器皿大致一致。 */
 
+import type { CircuitSpec } from '../electricity/types';
+
 export type GlassShape =
   | 'beaker'
   | 'flask'
@@ -14,7 +16,14 @@ export type GlassShape =
 
 /** 物品造型名：器皿使用内置玻璃/瓷质造型，其他学科模块可放入同名 SVG 扩展。 */
 export type ItemShape = GlassShape | (string & {});
-export type ItemCategory = 'glassware' | 'porcelain' | 'heating' | 'tool' | 'mechanics' | 'measure';
+export type ItemCategory =
+  | 'glassware'
+  | 'porcelain'
+  | 'heating'
+  | 'tool'
+  | 'mechanics'
+  | 'measure'
+  | 'circuit';
 
 export interface ItemDef {
   id: string;
@@ -37,6 +46,8 @@ export interface ItemDef {
   stiffnessNPerM?: number;
   /** 力学：弹簧原长（m）。 */
   naturalLengthM?: number;
+  /** 电学：元件类型、额定参数与接线柱布局；缺省表示非电路元件。 */
+  circuit?: CircuitSpec;
 }
 
 export const ITEM_DEFS: Readonly<Record<string, ItemDef>> = {

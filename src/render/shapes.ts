@@ -4,7 +4,7 @@
  */
 
 import type { Theme } from '../core/theme';
-import { createContainerState, type ContainerState, type ItemState } from '../core/scene';
+import { createCircuitState, createContainerState, type ContainerState, type ItemState } from '../core/scene';
 import { fillFraction, liquidEntries } from '../chem/container';
 import type { ItemDef, ItemShape } from '../data/items';
 import { getSubstanceVisual } from '../data/substances';
@@ -199,6 +199,8 @@ export function drawDefPreview(canvas: HTMLCanvasElement, def: ItemDef, sizeCss:
 
   const state: ItemState = def.capacityMl
     ? { kind: 'container', container: createContainerState({ capacityMl: def.capacityMl }) }
-    : { kind: 'plain' };
+    : def.circuit
+      ? { kind: 'circuit', circuit: createCircuitState() }
+      : { kind: 'plain' };
   drawItemShape(ctx, def, state, theme);
 }

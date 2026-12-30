@@ -1,5 +1,5 @@
 import { CommandStack } from '../../src/core/command';
-import { createContainerState, Scene, type Item } from '../../src/core/scene';
+import { createCircuitState, createContainerState, Scene, type Item } from '../../src/core/scene';
 import { liquidMolesForVolume } from '../../src/data/substances';
 import { AddItemCommand, MoveItemCommand, PourCommand, RemoveItemCommand } from '../../src/interaction/commands';
 import { liquidVolumeMl } from '../../src/chem/container';
@@ -75,6 +75,22 @@ describe('场景命令', () => {
     if (restored?.state.kind === 'container') {
       expect(restored.state.container.contents).toHaveLength(1);
     }
+  });
+
+  it('RemoveItemCommand 撤销后恢复开关的闭合状态副本', () => {
+    const scene = new Scene();
+    const item = scene.addItem({
+      defId: 'switch',
+      x: 2,
+      y: -1,
+      state: { kind: 'circuit', circuit: createCircuitState({ closed: true, reading: 0.3 }) },
+    });
+    const stack = new CommandStack();
+    stack.execute(new RemoveItemCommand(scene, item));
+    if (item.state.kind === 'circuit') item.state.circuit.closed = false;
+    stack.undo();
+    const restored = scene.getItem(item.id);
+    expect(restored?.state).toEqual({ kind: 'circuit', circuit: { closed: true, reading: 0.3 } });
   });
 
   it('MoveItemCommand 执行与撤销恢复坐标', () => {

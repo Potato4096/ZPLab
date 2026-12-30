@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="-6 -0.7 12 1.4" width="12" height="1.4">
+  <g id="base">
+    <path d="M -5.0 0 C -3.2 0.38 -1.6 -0.38 0 0 C 1.6 0.38 3.2 -0.38 5.0 0" fill="none" stroke="var(--circuit-red, #e25b4d)" stroke-width="0.42" stroke-linecap="round"/>
+    <rect x="-5.08" y="-0.29" width="0.42" height="0.58" rx="0.16" fill="var(--circuit-black, #232c37)"/>
+    <rect x="4.66" y="-0.29" width="0.42" height="0.58" rx="0.16" fill="var(--circuit-black, #232c37)"/>
+    <rect x="-5.82" y="-0.32" width="0.8" height="0.64" rx="0.26" fill="var(--metal-light, #aebdcc)" stroke="var(--metal-stroke, #dfe8f2)" stroke-width="0.1"/>
+    <rect x="5.02" y="-0.32" width="0.8" height="0.64" rx="0.26" fill="var(--metal-light, #aebdcc)" stroke="var(--metal-stroke, #dfe8f2)" stroke-width="0.1"/>
+  </g>
+  <g id="overlay">
+    <path d="M -4.6 -0.2 C -3.2 0.12 -1.6 -0.56 0 -0.22 C 1.6 0.12 3.2 -0.56 4.6 -0.22" fill="none" stroke="#ffffff" stroke-opacity="0.34" stroke-width="0.09" stroke-linecap="round"/>
+    <line x1="-5.68" y1="-0.16" x2="-5.12" y2="-0.16" stroke="#ffffff" stroke-opacity="0.42" stroke-width="0.08" stroke-linecap="round"/>
+    <line x1="5.12" y1="-0.16" x2="5.68" y2="-0.16" stroke="#ffffff" stroke-opacity="0.42" stroke-width="0.08" stroke-linecap="round"/>
+    <line x1="-4.98" y1="-0.18" x2="-4.78" y2="-0.18" stroke="#ffffff" stroke-opacity="0.3" stroke-width="0.08" stroke-linecap="round"/>
+    <line x1="4.78" y1="-0.18" x2="4.98" y2="-0.18" stroke="#ffffff" stroke-opacity="0.3" stroke-width="0.08" stroke-linecap="round"/>
+  </g>
+</svg>

@@ -35,7 +35,8 @@ export const MODULES: readonly ModuleManifest[] = [
     tagline: '电路 · 电流 · 电压',
     description: '用导线连接电池、开关与灯泡，电路由节点法求解器实时求解，看到真实的电流与电压分布。',
     icon: 'circuit',
-    status: 'planned',
+    status: 'available',
+    load: () => import('../modules/electricity'),
   },
 ];
 

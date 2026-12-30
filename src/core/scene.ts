@@ -21,7 +21,24 @@ export interface ContainerState {
   sealed: boolean;
 }
 
-export type ItemState = { kind: 'plain' } | { kind: 'container'; container: ContainerState };
+/** 电路元件状态：开关开合与求解器写回的动态读数。 */
+export interface CircuitState {
+  /** 开关是否闭合（仅开关使用）。 */
+  closed?: boolean;
+  /** 用电器亮度 0–1（求解器写入）。 */
+  brightness?: number;
+  /** 电表读数，单位 A 或 V（求解器写入）。 */
+  reading?: number;
+}
+
+export type ItemState =
+  | { kind: 'plain' }
+  | { kind: 'container'; container: ContainerState }
+  | { kind: 'circuit'; circuit: CircuitState };
+
+export function createCircuitState(init: CircuitState = {}): CircuitState {
+  return { ...init };
+}
 
 export interface Item {
   id: string;
@@ -94,7 +111,7 @@ export class Scene {
       y: init.y,
       rotation: init.rotation ?? 0,
       z: init.z ?? 0,
-      state: init.state ? cloneState(init.state) : { kind: 'plain' },
+      state: init.state ? cloneItemState(init.state) : { kind: 'plain' },
     };
     this.items.set(id, item);
     this.events.emit('item:add', { item });
@@ -179,7 +196,8 @@ export class Scene {
   }
 }
 
-function cloneState(state: ItemState): ItemState {
+/** 深拷贝物品状态，避免场景内外共享可变引用（命令快照与撤销重做同样使用）。 */
+export function cloneItemState(state: ItemState): ItemState {
   if (state.kind === 'container') {
     return {
       kind: 'container',
@@ -188,6 +206,9 @@ function cloneState(state: ItemState): ItemState {
         contents: state.container.contents.map((entry) => ({ ...entry })),
       },
     };
+  }
+  if (state.kind === 'circuit') {
+    return { kind: 'circuit', circuit: { ...state.circuit } };
   }
   return { kind: 'plain' };
 }

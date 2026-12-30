@@ -1,0 +1,39 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="-3 -3.2 6 6.4" width="6" height="6.4">
+  <defs>
+    <linearGradient id="meterShell" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="var(--circuit-base-light, #46566b)"/>
+      <stop offset="1" stop-color="var(--circuit-base-dark, #222c3a)"/>
+    </linearGradient>
+  </defs>
+  <g id="base">
+    <rect x="-2.85" y="-3.0" width="5.7" height="5.55" rx="0.7" fill="url(#meterShell)" stroke="var(--circuit-base-stroke, #93a8bf)" stroke-width="0.14"/>
+    <rect x="-1.0" y="-2.88" width="2.0" height="0.22" rx="0.11" fill="#3b78c2"/>
+    <rect x="-2.3" y="-2.55" width="4.6" height="4.05" rx="0.45" fill="var(--porcelain-light, #f4f7fa)" stroke="var(--porcelain-stroke, #e8eef4)" stroke-width="0.12"/>
+    <text x="0" y="-1.62" text-anchor="middle" font-family="ui-sans-serif, system-ui, sans-serif" font-size="0.95" font-weight="700" fill="#2b3a4d">V</text>
+    <path d="M -1.852 -0.297 A 2.35 2.35 0 0 1 1.852 -0.297" fill="none" stroke="var(--circuit-base-stroke, #93a8bf)" stroke-width="0.09" stroke-linecap="round"/>
+    <g stroke="var(--circuit-base-stroke, #93a8bf)" stroke-width="0.08" stroke-linecap="round">
+      <line x1="0" y1="-1.22" x2="0" y2="-0.95" transform="rotate(-52 0 1.15)"/>
+      <line x1="0" y1="-1.2" x2="0" y2="-1.05" transform="rotate(-39 0 1.15)"/>
+      <line x1="0" y1="-1.22" x2="0" y2="-0.95" transform="rotate(-26 0 1.15)"/>
+      <line x1="0" y1="-1.2" x2="0" y2="-1.05" transform="rotate(-13 0 1.15)"/>
+      <line x1="0" y1="-1.22" x2="0" y2="-0.95" transform="rotate(0 0 1.15)"/>
+      <line x1="0" y1="-1.2" x2="0" y2="-1.05" transform="rotate(13 0 1.15)"/>
+      <line x1="0" y1="-1.22" x2="0" y2="-0.95" transform="rotate(26 0 1.15)"/>
+      <line x1="0" y1="-1.2" x2="0" y2="-1.05" transform="rotate(39 0 1.15)"/>
+      <line x1="0" y1="-1.22" x2="0" y2="-0.95" transform="rotate(52 0 1.15)"/>
+    </g>
+    <circle cx="0" cy="1.15" r="0.18" fill="var(--metal-dark, #5d6e80)" stroke="var(--metal-stroke, #dfe8f2)" stroke-width="0.07"/>
+    <rect x="-2.5" y="2.25" width="5.0" height="0.62" rx="0.31" fill="var(--circuit-base-dark, #222c3a)" opacity="0.8"/>
+    <rect x="-2.14" y="2.2" width="0.28" height="0.5" rx="0.1" fill="var(--metal-dark, #5d6e80)"/>
+    <rect x="1.86" y="2.2" width="0.28" height="0.5" rx="0.1" fill="var(--metal-dark, #5d6e80)"/>
+    <circle cx="-2.0" cy="2.65" r="0.34" fill="var(--circuit-copper, #e2a45c)" stroke="var(--circuit-copper-dark, #9a6330)" stroke-width="0.1"/>
+    <circle cx="2.0" cy="2.65" r="0.34" fill="var(--circuit-copper, #e2a45c)" stroke="var(--circuit-copper-dark, #9a6330)" stroke-width="0.1"/>
+  </g>
+  <g id="overlay">
+    <rect x="-2.6" y="-2.87" width="5.2" height="0.2" rx="0.1" fill="#ffffff" opacity="0.2"/>
+    <path d="M -2.05 -2.35 L -0.9 -2.35 L -1.95 -0.7 L -2.2 -0.7 Z" fill="#ffffff" opacity="0.3"/>
+    <circle cx="-2.0" cy="2.54" r="0.08" fill="#ffffff" opacity="0.42"/>
+    <circle cx="2.0" cy="2.54" r="0.08" fill="#ffffff" opacity="0.42"/>
+    <line x1="-1.0" y1="-2.81" x2="0.2" y2="-2.81" stroke="#ffffff" stroke-opacity="0.35" stroke-width="0.07" stroke-linecap="round"/>
+  </g>
+</svg>

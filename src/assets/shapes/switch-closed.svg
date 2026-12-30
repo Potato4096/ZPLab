@@ -1,0 +1,27 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="-4 -1.7 8 3.4" width="8" height="3.4">
+  <defs>
+    <linearGradient id="switchBase" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="var(--wood-light, #c9a06c)"/>
+      <stop offset="1" stop-color="var(--wood-dark, #8f6b43)"/>
+    </linearGradient>
+  </defs>
+  <g id="base">
+    <rect x="-3.9" y="0.55" width="7.8" height="1.0" rx="0.26" fill="url(#switchBase)" stroke="var(--wood-stroke, #e6c79d)" stroke-width="0.1"/>
+    <line x1="-3.45" y1="1.3" x2="3.45" y2="1.3" stroke="var(--wood-stroke, #e6c79d)" stroke-width="0.07" opacity="0.45" stroke-linecap="round"/>
+    <rect x="-3.54" y="0.02" width="0.28" height="0.66" rx="0.1" fill="var(--metal-dark, #5d6e80)" stroke="var(--metal-stroke, #dfe8f2)" stroke-width="0.08"/>
+    <circle cx="-3.4" cy="0.02" r="0.24" fill="var(--metal-light, #aebdcc)" stroke="var(--metal-stroke, #dfe8f2)" stroke-width="0.08"/>
+    <rect x="3.26" y="0.02" width="0.28" height="0.66" rx="0.1" fill="var(--metal-dark, #5d6e80)" stroke="var(--metal-stroke, #dfe8f2)" stroke-width="0.08"/>
+    <circle cx="3.4" cy="0.02" r="0.24" fill="var(--metal-light, #aebdcc)" stroke="var(--metal-stroke, #dfe8f2)" stroke-width="0.08"/>
+    <rect x="-3.05" y="0.32" width="0.9" height="0.34" rx="0.1" fill="var(--metal-dark, #5d6e80)" stroke="var(--metal-stroke, #dfe8f2)" stroke-width="0.08"/>
+    <circle cx="-2.6" cy="0.25" r="0.18" fill="var(--metal-light, #aebdcc)" stroke="var(--metal-stroke, #dfe8f2)" stroke-width="0.08"/>
+    <rect x="2.2" y="0.32" width="0.9" height="0.34" rx="0.1" fill="var(--metal-dark, #5d6e80)" stroke="var(--metal-stroke, #dfe8f2)" stroke-width="0.08"/>
+    <circle cx="2.7" cy="0.25" r="0.14" fill="var(--circuit-copper, #e2a45c)" stroke="var(--circuit-copper-dark, #9a6330)" stroke-width="0.06"/>
+  </g>
+  <g id="overlay">
+    <line x1="-3.55" y1="0.7" x2="3.55" y2="0.7" stroke="#ffffff" stroke-opacity="0.22" stroke-width="0.08" stroke-linecap="round"/>
+    <line x1="-2.6" y1="0.25" x2="2.72" y2="0.25" stroke="var(--metal-light, #aebdcc)" stroke-width="0.32" stroke-linecap="round"/>
+    <line x1="-2.3" y1="0.14" x2="2.4" y2="0.14" stroke="#ffffff" stroke-opacity="0.35" stroke-width="0.08" stroke-linecap="round"/>
+    <line x1="2.02" y1="0.25" x2="2.92" y2="0.25" stroke="var(--circuit-black, #232c37)" stroke-width="0.46" stroke-linecap="round"/>
+    <line x1="2.22" y1="0.25" x2="2.58" y2="0.25" stroke="var(--circuit-red, #e25b4d)" stroke-width="0.16" stroke-linecap="round"/>
+  </g>
+</svg>
