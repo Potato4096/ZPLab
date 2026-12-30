@@ -61,15 +61,18 @@ describe('Scene', () => {
     if (copy.kind === 'circuit') expect(copy.circuit.right).toBeNull();
   });
 
-  it('cloneItemState 深拷贝导线的自由拉伸弧线偏移', () => {
+  it('cloneItemState 深拷贝导线的中间弯折点', () => {
     const original: ItemState = {
       kind: 'circuit',
-      circuit: createCircuitState({ curve: { along: 1.5, across: -3 } }),
+      circuit: createCircuitState({ waypoints: [{ x: 1.5, y: -3 }] }),
     };
     const copy = cloneItemState(original);
-    if (copy.kind === 'circuit' && copy.circuit.curve) copy.circuit.curve.across = 99;
-    expect(original).toEqual({ kind: 'circuit', circuit: { curve: { along: 1.5, across: -3 } } });
-    if (copy.kind === 'circuit') expect(copy.circuit.curve).toEqual({ along: 1.5, across: 99 });
+    if (copy.kind === 'circuit' && copy.circuit.waypoints?.[0]) {
+      copy.circuit.waypoints[0].x = 7;
+      copy.circuit.waypoints.push({ x: 9, y: 9 });
+    }
+    expect(original).toEqual({ kind: 'circuit', circuit: { waypoints: [{ x: 1.5, y: -3 }] } });
+    if (copy.kind === 'circuit') expect(copy.circuit.waypoints).toEqual([{ x: 7, y: -3 }, { x: 9, y: 9 }]);
   });
 
   it('移动物品会发出事件，位置未变或参数非法时不发', () => {

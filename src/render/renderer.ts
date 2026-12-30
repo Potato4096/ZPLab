@@ -281,7 +281,7 @@ export class SceneRenderer {
     }
   }
 
-  /** 导线：沿两端点构成的普通弧线绘制绝缘皮、高光、接触阴影与两端接线夹。 */
+  /** 导线：沿两端点与中间弯折点构成的平滑轨迹绘制绝缘皮、高光、接触阴影与两端接线夹。 */
   private drawWireItem(ctx: CanvasRenderingContext2D, item: Item, def: ItemDef): void {
     const { camera, viewport, palette } = this;
     const path = getWirePath(this.scene, this.defs, item, def);

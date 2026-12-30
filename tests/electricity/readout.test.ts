@@ -150,7 +150,14 @@ describe('属性栏电路实时读数', () => {
       y: 5,
       state: {
         kind: 'circuit',
-        circuit: createCircuitState({ left: { itemId: battery.id, terminal: 'right' }, right: null }),
+        circuit: createCircuitState({
+          left: { itemId: battery.id, terminal: 'right' },
+          right: null,
+          waypoints: [
+            { x: 2, y: 9 },
+            { x: 8, y: 9 },
+          ],
+        }),
       },
     });
 
@@ -161,7 +168,7 @@ describe('属性栏电路实时读数', () => {
     expect(rows(sw)).toEqual(['状态:闭合']);
     expect(rows(bulb)).toEqual(['实际功率:0.21 W', '亮度:28%']);
     expect(rows(ammeter)).toEqual(['读数:0.65 A · 超量程']);
-    expect(rows(wire)).toEqual(['左端:干电池 +', '右端:未连接']);
+    expect(rows(wire)).toEqual(['左端:干电池 +', '右端:未连接', '弯折:2 处']);
 
     const glassRod = scene.addItem({ defId: 'glass-rod', x: 0, y: 10 });
     expect(describeCircuitRuntime(glassRod, scene, ELECTRICITY_DEFS)).toEqual([]);

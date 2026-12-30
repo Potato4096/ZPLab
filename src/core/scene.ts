@@ -28,11 +28,6 @@ export interface WireEnd {
   terminal: 'left' | 'right';
 }
 
-/** 导线弧线控制点相对两端弦中点的偏移（cm）：along 沿左→右弦方向，across 沿自然下垂法线方向。 */
-export interface WireCurveOffset {
-  along: number;
-  across: number;
-}
 
 /** 电路元件状态：开关开合、自定义参数、求解器写回的动态读数与导线两端连接。 */
 export interface CircuitState {
@@ -62,8 +57,8 @@ export interface CircuitState {
   left?: WireEnd | null;
   /** 导线右端连接的元件接线柱；缺省或 null 表示悬空。 */
   right?: WireEnd | null;
-  /** 导线被自由拉伸后的弧线偏移；缺省或 null 表示按两端距离自然下垂。 */
-  curve?: WireCurveOffset | null;
+  /** 导线中间弯折点（世界坐标 cm，按左端到右端顺序）；缺省或空数组表示直线。 */
+  waypoints?: Vec2[];
 }
 
 export type ItemState =
@@ -76,7 +71,7 @@ export function createCircuitState(init: CircuitState = {}): CircuitState {
   if (init.params) state.params = { ...init.params };
   if (init.left) state.left = { ...init.left };
   if (init.right) state.right = { ...init.right };
-  if (init.curve) state.curve = { ...init.curve };
+  if (init.waypoints) state.waypoints = init.waypoints.map((point) => ({ x: point.x, y: point.y }));
   return state;
 }
 
@@ -252,7 +247,9 @@ export function cloneItemState(state: ItemState): ItemState {
     if (state.circuit.params) circuit.params = { ...state.circuit.params };
     if (state.circuit.left) circuit.left = { ...state.circuit.left };
     if (state.circuit.right) circuit.right = { ...state.circuit.right };
-    if (state.circuit.curve) circuit.curve = { ...state.circuit.curve };
+    if (state.circuit.waypoints) {
+      circuit.waypoints = state.circuit.waypoints.map((point) => ({ x: point.x, y: point.y }));
+    }
     return { kind: 'circuit', circuit };
   }
   return { kind: 'plain' };

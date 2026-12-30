@@ -240,7 +240,7 @@ describe('场景快照序列化与还原', () => {
           defId: 'wire',
           x: 0,
           y: 0,
-          // 旧存档里可能带有已废弃的导线弯折点字段，读取时应被忽略
+          // 导线弯折点属于有效状态，读取时应保留
           state: { kind: 'circuit', circuit: { lengthCm: 9, waypoints: [{ x: 1, y: 2 }] } },
         },
       ],
@@ -252,7 +252,7 @@ describe('场景快照序列化与还原', () => {
       expect(y.state.container.volumeMl).toBe(500);
     }
     const z = badContainer?.items[1];
-    expect(z?.state).toEqual({ kind: 'circuit', circuit: { lengthCm: 9 } });
+    expect(z?.state).toEqual({ kind: 'circuit', circuit: { lengthCm: 9, waypoints: [{ x: 1, y: 2 }] } });
   });
 
   it('元件自定义参数随存档往返，超出量程或与类型不符的参数在还原时被钳制或丢弃', () => {
@@ -380,27 +380,36 @@ describe('场景快照序列化与还原', () => {
     }
   });
 
-  it('导线自由拉伸形状随存档往返，越界偏移被钳制、非法字段被忽略', () => {
+  it('导线弯折点随存档往返，非法弯折点被忽略且数量受限', () => {
     const scene = new Scene();
     const wire = scene.addItem({
       defId: 'wire',
       x: 0,
       y: 0,
-      state: { kind: 'circuit', circuit: createCircuitState({ curve: { along: 2.5, across: -4.5 } }) },
+      state: {
+        kind: 'circuit',
+        circuit: createCircuitState({
+          waypoints: [
+            { x: 2.5, y: -4.5 },
+            { x: 6, y: 3 },
+          ],
+        }),
+      },
     });
     const saved = roundTrip(serializeScene(scene));
     expect(saved.items[0]?.state).toEqual({
       kind: 'circuit',
-      circuit: { curve: { along: 2.5, across: -4.5 } },
+      circuit: { waypoints: [{ x: 2.5, y: -4.5 }, { x: 6, y: 3 }] },
     });
     const restored = new Scene();
     expect(restoreScene(restored, saved, DEFS)).toEqual({ added: 1, skipped: 0 });
     const restoredWire = restored.getItem(wire.id);
-    expect(restoredWire?.state.kind === 'circuit' && restoredWire.state.circuit.curve).toEqual({
-      along: 2.5,
-      across: -4.5,
-    });
+    expect(restoredWire?.state.kind === 'circuit' && restoredWire.state.circuit.waypoints).toEqual([
+      { x: 2.5, y: -4.5 },
+      { x: 6, y: 3 },
+    ]);
 
+    const many = Array.from({ length: 40 }, (_, index) => ({ x: index, y: -index }));
     const dirty = parseSavedScene({
       items: [
         {
@@ -408,25 +417,91 @@ describe('场景快照序列化与还原', () => {
           defId: 'wire',
           x: 0,
           y: 0,
-          state: { kind: 'circuit', circuit: { curve: { along: 500, across: -300 } } },
+          state: { kind: 'circuit', circuit: { waypoints: many } },
         },
         {
           id: 'b',
           defId: 'wire',
           x: 0,
           y: 0,
-          state: { kind: 'circuit', circuit: { curve: { along: 'x', across: 1 } } },
+          state: {
+            kind: 'circuit',
+            circuit: { waypoints: [{ x: 'x', y: 1 }, { x: 2, y: null }, 5, null, { x: 3, y: 4 }] },
+          },
         },
-        { id: 'c', defId: 'wire', x: 0, y: 0, state: { kind: 'circuit', circuit: { curve: null } } },
+        { id: 'c', defId: 'wire', x: 0, y: 0, state: { kind: 'circuit', circuit: { waypoints: [] } } },
+        { id: 'd', defId: 'wire', x: 0, y: 0, state: { kind: 'circuit', circuit: { waypoints: 'bad' } } },
       ],
     });
     expect(dirty).not.toBeNull();
     const a = dirty?.items.find((item) => item.id === 'a');
-    expect(a?.state.kind === 'circuit' && a.state.circuit.curve).toEqual({ along: 80, across: -80 });
+    expect(a?.state.kind === 'circuit' ? a.state.circuit.waypoints : []).toHaveLength(32);
     const b = dirty?.items.find((item) => item.id === 'b');
-    expect(b?.state.kind === 'circuit' && b.state.circuit.curve).toBeUndefined();
+    expect(b?.state.kind === 'circuit' && b.state.circuit.waypoints).toEqual([{ x: 3, y: 4 }]);
     const c = dirty?.items.find((item) => item.id === 'c');
     expect(c?.state).toEqual({ kind: 'circuit', circuit: {} });
+    const d = dirty?.items.find((item) => item.id === 'd');
+    expect(d?.state).toEqual({ kind: 'circuit', circuit: {} });
+  });
+
+  it('旧版导线弧线偏移存档迁移为一个中间弯折点，非法曲线字段被忽略', () => {
+    // 导线位于 (10, 0)、朝向 0：弦中点 (10, 0)，along 沿 +x，自然法线朝下 +y
+    const migrated = parseSavedScene({
+      items: [
+        {
+          id: 'a',
+          defId: 'wire',
+          x: 10,
+          y: 0,
+          rotation: 0,
+          state: { kind: 'circuit', circuit: { lengthCm: 10, curve: { along: 2, across: -4 } } },
+        },
+        {
+          id: 'b',
+          defId: 'wire',
+          x: 0,
+          y: 0,
+          rotation: 0,
+          state: { kind: 'circuit', circuit: { curve: { along: 500, across: -300 } } },
+        },
+        {
+          id: 'c',
+          defId: 'wire',
+          x: 0,
+          y: 0,
+          state: { kind: 'circuit', circuit: { curve: { along: 'x', across: 1 } } },
+        },
+        { id: 'd', defId: 'wire', x: 0, y: 0, state: { kind: 'circuit', circuit: { curve: null } } },
+        {
+          id: 'e',
+          defId: 'wire',
+          x: 0,
+          y: 0,
+          state: {
+            kind: 'circuit',
+            circuit: { waypoints: [{ x: 1, y: 1 }], curve: { along: 50, across: 50 } },
+          },
+        },
+      ],
+    });
+    expect(migrated).not.toBeNull();
+    const waypointsOf = (id: string): unknown => {
+      const item = migrated?.items.find((entry) => entry.id === id);
+      return item?.state.kind === 'circuit' ? item.state.circuit.waypoints : undefined;
+    };
+    const a = waypointsOf('a');
+    expect(a).toHaveLength(1);
+    const pointA = (a as Array<{ x: number; y: number }>)[0];
+    expect(pointA?.x).toBeCloseTo(11, 8);
+    expect(pointA?.y).toBeCloseTo(-2, 8);
+    // 超出上限的旧偏移被钳制为 ±80，再取一半：弯折点偏移 (40, -40)
+    const b = waypointsOf('b') as Array<{ x: number; y: number }>;
+    expect(b[0]?.x).toBeCloseTo(40, 8);
+    expect(b[0]?.y).toBeCloseTo(-40, 8);
+    expect(waypointsOf('c')).toBeUndefined();
+    expect(waypointsOf('d')).toBeUndefined();
+    // 已有弯折点时优先使用弯折点，忽略旧曲线字段
+    expect(waypointsOf('e')).toEqual([{ x: 1, y: 1 }]);
   });
 
   it('序列化产生的快照带有当前 schema 版本常量可供存储层校验', () => {

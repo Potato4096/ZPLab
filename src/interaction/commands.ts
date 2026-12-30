@@ -206,7 +206,7 @@ export class SetCircuitParamsCommand implements Command {
   }
 }
 
-/** 导线接线或端点拉伸：保存前后快照，撤销/重做可完整恢复连接、端点位置与长度。 */
+/** 导线接线、端点拉伸或整线形变：保存前后快照，撤销/重做可完整恢复连接、几何与弯折形状。 */
 export class EditWireCommand implements Command {
   readonly label = '调整导线';
   private readonly before: WireEditSnapshot;
@@ -239,6 +239,6 @@ function cloneWireSnapshot(snapshot: WireEditSnapshot): WireEditSnapshot {
     lengthCm: snapshot.lengthCm,
     left: snapshot.left ? { ...snapshot.left } : null,
     right: snapshot.right ? { ...snapshot.right } : null,
-    curve: snapshot.curve ? { ...snapshot.curve } : null,
+    waypoints: snapshot.waypoints.map((point) => ({ x: point.x, y: point.y })),
   };
 }
