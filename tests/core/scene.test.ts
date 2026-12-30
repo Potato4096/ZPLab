@@ -47,6 +47,20 @@ describe('Scene', () => {
     expect(original).toEqual({ kind: 'circuit', circuit: { closed: false, brightness: 0.5 } });
   });
 
+  it('cloneItemState 深拷贝导线两端的连接引用', () => {
+    const original: ItemState = {
+      kind: 'circuit',
+      circuit: createCircuitState({ left: { itemId: 'a', terminal: 'right' }, right: null }),
+    };
+    const copy = cloneItemState(original);
+    if (copy.kind === 'circuit' && copy.circuit.left) copy.circuit.left.itemId = 'changed';
+    expect(original).toEqual({
+      kind: 'circuit',
+      circuit: { left: { itemId: 'a', terminal: 'right' }, right: null },
+    });
+    if (copy.kind === 'circuit') expect(copy.circuit.right).toBeNull();
+  });
+
   it('移动物品会发出事件，位置未变或参数非法时不发', () => {
     const scene = new Scene();
     const item = scene.addItem({ defId: 'beaker', x: 0, y: 0 });

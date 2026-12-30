@@ -21,7 +21,13 @@ export interface ContainerState {
   sealed: boolean;
 }
 
-/** 电路元件状态：开关开合与求解器写回的动态读数。 */
+/** 导线端点所接的元件接线柱。 */
+export interface WireEnd {
+  itemId: string;
+  terminal: 'left' | 'right';
+}
+
+/** 电路元件状态：开关开合、求解器写回的动态读数与导线两端连接。 */
 export interface CircuitState {
   /** 开关是否闭合（仅开关使用）。 */
   closed?: boolean;
@@ -29,6 +35,10 @@ export interface CircuitState {
   brightness?: number;
   /** 电表读数，单位 A 或 V（求解器写入）。 */
   reading?: number;
+  /** 导线左端连接的元件接线柱；缺省或 null 表示悬空。 */
+  left?: WireEnd | null;
+  /** 导线右端连接的元件接线柱；缺省或 null 表示悬空。 */
+  right?: WireEnd | null;
 }
 
 export type ItemState =
@@ -208,7 +218,10 @@ export function cloneItemState(state: ItemState): ItemState {
     };
   }
   if (state.kind === 'circuit') {
-    return { kind: 'circuit', circuit: { ...state.circuit } };
+    const circuit: CircuitState = { ...state.circuit };
+    if (state.circuit.left) circuit.left = { ...state.circuit.left };
+    if (state.circuit.right) circuit.right = { ...state.circuit.right };
+    return { kind: 'circuit', circuit };
   }
   return { kind: 'plain' };
 }
