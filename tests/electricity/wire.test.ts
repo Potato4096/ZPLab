@@ -2,6 +2,8 @@ import { createCircuitState, Scene, type Item } from '../../src/core/scene';
 import {
   MAX_WIRE_LENGTH_CM,
   MIN_WIRE_LENGTH_CM,
+  WIRE_TRAIL_MAX_SHIFT_CM,
+  WIRE_TRAIL_SMOOTH_RADIUS_CM,
   WIRE_WAYPOINT_MAX,
   WIRE_WAYPOINT_MIN_SPACING_CM,
   appendWireTrail,
@@ -23,9 +25,11 @@ import {
   insertWireWaypoint,
   moveWireWaypoint,
   pointAtWirePath,
+  resamplePolyline,
   resolveWireEnd,
   sampleWirePath,
   simplifyPolyline,
+  smoothPolyline,
   trailToWaypoints,
   trailWirePath,
   waypointFollowWeights,
@@ -263,10 +267,11 @@ describe('导线自由路径与弯折编辑', () => {
       ],
       { x: 10, y: 0 },
     );
-    expect(curved.length).toBeGreaterThanOrEqual(2);
-    for (const point of curved) expect(point.y).toBeLessThan(-3);
+    expect(curved.length).toBeGreaterThanOrEqual(1);
+    expect(curved.length).toBeLessThanOrEqual(3);
+    for (const point of curved) expect(point.y).toBeLessThan(-2.5);
 
-    // 靠近起点/终点的转折点被裁掉，只保留中间的大弯
+    // 靠近起点/终点的转折点被裁掉，只保留中间的大弯；修整后顶点略微变浅但仍在原轨迹附近
     const trimmed = trailToWaypoints(
       { x: 0, y: 0 },
       [
@@ -277,8 +282,9 @@ describe('导线自由路径与弯折编辑', () => {
       { x: 10, y: 0 },
     );
     expect(trimmed).toHaveLength(1);
-    expect(trimmed[0]?.x).toBeCloseTo(5, 6);
-    expect(trimmed[0]?.y).toBeCloseTo(-2, 6);
+    expect(trimmed[0]?.x).toBeCloseTo(5, 1);
+    expect(trimmed[0]?.y).toBeGreaterThan(-2);
+    expect(trimmed[0]?.y).toBeLessThan(-1.5);
 
     // 折线简化：共线中点被删除，拐点保留
     expect(
@@ -502,11 +508,105 @@ describe('导线自由路径与弯折编辑', () => {
       if (!prev || !cur) return;
       expect(Math.hypot(cur.x - prev.x, cur.y - prev.y)).toBeGreaterThanOrEqual(WIRE_WAYPOINT_MIN_SPACING_CM - 1e-6);
     }
-    // 弯折点取自原轨迹，仍在真实圆弧上
+    // 弯折点取自平滑修整后的轨迹，仍靠近真实圆弧（偏移不超过修整上限）且位于上半侧
     for (const point of waypoints) {
-      expect(Math.hypot(point.x, point.y)).toBeCloseTo(radius, 6);
+      expect(Math.abs(Math.hypot(point.x, point.y) - radius)).toBeLessThanOrEqual(WIRE_TRAIL_MAX_SHIFT_CM + 1e-6);
       expect(point.y).toBeGreaterThan(0);
     }
+  });
+
+  it('轨迹重采样等弧长、首尾不变；平滑修整固定端点且单点偏移受限', () => {
+    const dense = resamplePolyline(
+      [
+        { x: 0, y: 0 },
+        { x: 5, y: 0 },
+        { x: 10, y: 0 },
+      ],
+      0.4,
+    );
+    expect(dense[0]).toEqual({ x: 0, y: 0 });
+    expect(dense[dense.length - 1]).toEqual({ x: 10, y: 0 });
+    // 折线总长 10 cm，应当采样出 25 段等弧长（每段 0.4 cm）
+    expect(dense).toHaveLength(26);
+    for (let i = 1; i < dense.length; i += 1) {
+      const a = dense[i - 1];
+      const b = dense[i];
+      if (!a || !b) return;
+      expect(Math.hypot(b.x - a.x, b.y - a.y)).toBeCloseTo(0.4, 6);
+    }
+    // 直角折线：采样点沿弧长均匀分布，拐角前后仍在两臂上，首尾保持原样
+    const bent = resamplePolyline(
+      [
+        { x: 0, y: 0 },
+        { x: 5, y: 0 },
+        { x: 5, y: 5 },
+      ],
+      0.4,
+    );
+    expect(bent).toHaveLength(26);
+    expect(bent[0]).toEqual({ x: 0, y: 0 });
+    expect(bent[bent.length - 1]).toEqual({ x: 5, y: 5 });
+    expect(bent[12]?.y).toBeCloseTo(0, 6);
+    expect(bent[13]?.x).toBeCloseTo(5, 6);
+    // 零长度或退化的输入不产生重复点
+    expect(resamplePolyline([{ x: 1, y: 1 }, { x: 1, y: 1 }], 0.4)).toEqual([{ x: 1, y: 1 }]);
+
+    const jitter: Array<{ x: number; y: number }> = [];
+    for (let i = 0; i <= 50; i += 1) jitter.push({ x: i * 0.4, y: i % 2 === 0 ? 0.12 : -0.12 });
+    const smoothed = smoothPolyline(jitter, WIRE_TRAIL_SMOOTH_RADIUS_CM, WIRE_TRAIL_MAX_SHIFT_CM);
+    expect(smoothed).toHaveLength(jitter.length);
+    expect(smoothed[0]).toEqual(jitter[0]);
+    expect(smoothed[smoothed.length - 1]).toEqual(jitter[jitter.length - 1]);
+    for (let i = 0; i < smoothed.length; i += 1) {
+      const src = jitter[i];
+      const dst = smoothed[i];
+      if (!src || !dst) return;
+      expect(Math.hypot(dst.x - src.x, dst.y - src.y)).toBeLessThanOrEqual(WIRE_TRAIL_MAX_SHIFT_CM + 1e-9);
+    }
+    // 高频抖动被大幅抹平：远离固定端点的内部点几乎回到中线
+    let maxJitter = 0;
+    for (let i = 4; i < smoothed.length - 4; i += 1) maxJitter = Math.max(maxJitter, Math.abs(smoothed[i]?.y ?? 0));
+    expect(maxJitter).toBeLessThan(0.03);
+    // 不平滑（窗口为 0）时返回原样副本
+    expect(smoothPolyline(jitter, 0, WIRE_TRAIL_MAX_SHIFT_CM)).toEqual(jitter);
+  });
+
+  it('绘制轨迹自动修整：小抖动被拉直成直线，明显转折圆缓但偏移受限且走向一致', () => {
+    // 近似直线的手绘抖动：修整为无弯折的直线，偏离原抖动轨迹但不改变整体方向
+    const jitterTrail: Array<{ x: number; y: number }> = [];
+    for (let i = 1; i < 25; i += 1) jitterTrail.push({ x: i * 0.4, y: i % 2 === 0 ? 0.22 : -0.22 });
+    const straight = trailWirePath({ x: 0, y: 0 }, jitterTrail, { x: 10, y: 0 });
+    expect(straight.waypoints).toEqual([]);
+    expect(straight.control).toHaveLength(2);
+    for (const point of straight.samples) expect(Math.abs(point.y)).toBeLessThan(1e-9);
+
+    // 明显向下的 V 形转折：保留转弯且弯向不变，圆缓后顶点略变浅，但每个弯折点都贴近原轨迹
+    const vTrail = [
+      { x: 2.5, y: -2 },
+      { x: 5, y: -4 },
+      { x: 7.5, y: -2 },
+    ];
+    const waypoints = trailToWaypoints({ x: 0, y: 0 }, vTrail, { x: 10, y: 0 });
+    expect(waypoints).toHaveLength(1);
+    const apex = waypoints[0];
+    expect(apex).toBeDefined();
+    if (!apex) return;
+    expect(apex.x).toBeCloseTo(5, 1);
+    expect(apex.y).toBeLessThan(-3.2);
+    expect(apex.y).toBeGreaterThan(-4);
+    const raw = [{ x: 0, y: 0 }, ...vTrail, { x: 10, y: 0 }];
+    let nearest = Number.POSITIVE_INFINITY;
+    for (let i = 1; i < raw.length; i += 1) {
+      const a = raw[i - 1];
+      const b = raw[i];
+      if (!a || !b) continue;
+      nearest = Math.min(nearest, distanceToSegment(apex, a, b));
+    }
+    expect(nearest).toBeLessThanOrEqual(WIRE_TRAIL_MAX_SHIFT_CM + 1e-9);
+    const path = trailWirePath({ x: 0, y: 0 }, vTrail, { x: 10, y: 0 });
+    expect(path.waypoints).toEqual(waypoints);
+    // 修整后的路径仍向原方向下弯，且越过了原轨迹的转折位置
+    expect(Math.min(...path.samples.map((point) => point.y))).toBeLessThan(-3.2);
   });
 
   it('轨迹极端曲折时弯折点数量仍不超过上限', () => {

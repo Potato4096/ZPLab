@@ -106,7 +106,7 @@ interface ContainerState {
 2. **状态与连接**：场景物品以 `state.kind === 'circuit'` 保存开关开合（`closed`）、灯泡亮度（`brightness`）、电表读数与超量程（`reading` / `overRange`）、求解器写回的电压/电流/功率（`voltageV` / `currentA` / `powerW`）以及导线长度、两端连接的元件接线柱与弯折点（`lengthCm` / `left` / `right` / `waypoints`，弯折点为世界坐标 cm、按左端到右端顺序，缺省或空数组表示直线）；导线为 0 Ω 理想导体，开关断开时视为开路。
 3. **场景网表**：`solveSceneCircuit` 用并查集把所有导线连接的接线柱并成节点，闭合开关两端并接为同一节点；电池映射为带内阻电压源（右端子为正），灯泡/电阻/电表映射为电阻，导线与开关不产生支路结果。
 4. **MNA 求解与导线电流**：`solveMna` 列写节点 KCL 与电压源约束 `V+ − V− = E`，带内阻电压源拆为内阻与理想电压源串联并引入内部节点；每个连通分量取最小编号节点为参考地，高斯-约当消元带部分主元。支路约定 `voltageV = V左 − V右`、`currentA` 为左→右电流、`powerW` 为吸收功率（电池放电为负）；灯泡亮度 = 实际功率 / 额定功率（钳制 0–1），电流表读数 = −电流（从“+”流入为正），电压表读数 = −`voltageV`，超量程标记 `overRange`。场景求解另以导线和闭合开关为边在接线柱顶点上建生成森林，按子树注入电流分配每根导线的左→右电流 `wireCurrents`（并联冗余边记 0），供电流光点动画使用。
-5. **交互与渲染**：`src/electricity/wire.ts` 负责导线几何与命中：端头取当前接线柱世界坐标（悬空端取导线本体端点），路径由两端与 `waypoints` 控制点经 Catmull-Rom 样条采样为带弧长与段索引的折线（`getWirePath`），因此元件移动后导线自然拉伸而弯折形状保持。`LabController` 起拖接线柱时以 `appendWireTrail` 记录轨迹、`trailToWaypoints` 生成弯折点并新建导线（简化容差随轨迹长度放大，并限制最小间距与单根导线最多 6 个弯折点）；按住导线中间进入弯折手势（首次移动才 `insertWireWaypoint`，随后以 `dragWireWaypoints` 相对按下位置整体形变，相邻弯折点按 `waypointFollowWeights` 的权重一起移动；导线上不绘制弯折点标记）；端头手势对所有端头生效，可拖离、改接或拆下并实时拉伸；预览导线用 `trailWirePath` 与成品同规则绘制；以上编辑均经命令撤销，悬停接线柱、端头与有效目标分别高亮。电学扩展监听场景事件求解并写回读数，在属性栏底部展示电路状态（未接电源 / 断路 / 通路 / 电路冲突）、最大电流与电源输出功率；渲染器与素材层按状态选用开关闭合素材、沿路径折线绘制导线与切线方向的接线夹、叠加灯泡光晕与灯丝高亮、绘制电表指针与读数胶囊，并沿路径弧长绘制电流光点。
+5. **交互与渲染**：`src/electricity/wire.ts` 负责导线几何与命中：端头取当前接线柱世界坐标（悬空端取导线本体端点），路径由两端与 `waypoints` 控制点经 Catmull-Rom 样条采样为带弧长与段索引的折线（`getWirePath`），因此元件移动后导线自然拉伸而弯折形状保持。`LabController` 起拖接线柱时以 `appendWireTrail` 记录轨迹、`trailToWaypoints` 生成弯折点并新建导线（先按 0.4 cm 弧长重采样并做限幅高斯平滑修整：窗口半宽 1.2 cm、单点偏移不超过 0.8 cm，小抖动与近似直线会被修整拉直、急弯变圆缓，再按随长度放大的容差简化并限制最小间距与单根导线最多 6 个弯折点）；按住导线中间进入弯折手势（首次移动才 `insertWireWaypoint`，随后以 `dragWireWaypoints` 相对按下位置整体形变，相邻弯折点按 `waypointFollowWeights` 的权重一起移动；导线上不绘制弯折点标记）；端头手势对所有端头生效，可拖离、改接或拆下并实时拉伸；预览导线用 `trailWirePath` 与成品同规则绘制；以上编辑均经命令撤销，悬停接线柱、端头与有效目标分别高亮。电学扩展监听场景事件求解并写回读数，在属性栏底部展示电路状态（未接电源 / 断路 / 通路 / 电路冲突）、最大电流与电源输出功率；渲染器与素材层按状态选用开关闭合素材、沿路径折线绘制导线与切线方向的接线夹、叠加灯泡光晕与灯丝高亮、绘制电表指针与读数胶囊，并沿路径弧长绘制电流光点。
 
 ## 7. 多页结构与独立板块页面
 
@@ -152,4 +152,5 @@ interface ContainerState {
 | 电学求解器（MNA 节点法、场景网表、亮度与电表读数） | 已完成（`src/electricity/mna.ts`、`circuit.ts`） |
 | 电学接线交互、开关切换与动态渲染 | 已完成（`src/electricity/wire.ts`、`src/modules/electricity/extension.ts`、`src/render/shapes.ts`、`src/render/renderer.ts`） |
 | 导线自由轨迹、弯折编辑与两端拉伸 | 已完成（`src/electricity/wire.ts`、`src/interaction/lab-controller.ts`、`src/render/renderer.ts`、`src/assets/shapes/wire-clip.svg`） |
+| 导线绘制轨迹平滑修整（重采样、限幅高斯平滑、近似直线拉直） | 已完成（`src/electricity/wire.ts` 的 `resamplePolyline`、`smoothPolyline` 接入 `trailToWaypoints`，预览与成品共用） |
 | 本地存档、PWA 离线 | 待办 |

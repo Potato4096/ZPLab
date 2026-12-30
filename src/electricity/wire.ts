@@ -25,6 +25,14 @@ export const WIRE_WAYPOINT_MAX = 6;
 export const WIRE_BEND_FOLLOW_RATIOS: readonly number[] = [1, 0.4, 0.15];
 /** 轨迹靠近两端时裁掉的长度（cm），让接线夹处保持平顺。 */
 const WIRE_TRAIL_END_TRIM_CM = 0.55;
+/** 绘制轨迹平滑修整的窗口半宽（cm）：窗口内轨迹按高斯权重平均，消除手绘抖动、让急弯变圆缓。 */
+export const WIRE_TRAIL_SMOOTH_RADIUS_CM = 1.2;
+/** 高斯权重标准差相对窗口半宽的比例。 */
+const WIRE_TRAIL_SMOOTH_SIGMA_RATIO = 0.5;
+/** 平滑修整时单点允许偏离原轨迹的最大距离（cm），保证导线整体走向不变。 */
+export const WIRE_TRAIL_MAX_SHIFT_CM = 0.8;
+/** 修整后轨迹偏离首尾连线不超过该值（cm）时视为直线，不产生弯折点。 */
+export const WIRE_STRAIGHT_TOLERANCE_CM = 0.4;
 /** 导线平滑曲线的采样步长（cm）。 */
 const WIRE_CURVE_SAMPLE_CM = 0.35;
 
@@ -228,9 +236,100 @@ export function simplifyPolyline(points: readonly Vec2[], tolerance: number): Ve
 }
 
 /**
+ * 沿折线按等弧长重采样：首尾保持不变，相邻采样点间距尽可能相等（cm）。
+ * 左手绘轨迹的采样密度不均匀，重采样后再平滑，可让快慢不同的笔画得到一致的修整效果。
+ */
+export function resamplePolyline(points: readonly Vec2[], stepCm: number): Vec2[] {
+  const clean: Vec2[] = [];
+  for (const point of points) {
+    if (!Number.isFinite(point.x) || !Number.isFinite(point.y)) continue;
+    const last = clean[clean.length - 1];
+    if (last && Math.hypot(point.x - last.x, point.y - last.y) <= 1e-9) continue;
+    clean.push({ x: point.x, y: point.y });
+  }
+  if (clean.length <= 1) return clean;
+  const first = clean[0] as Vec2;
+  const last = clean[clean.length - 1] as Vec2;
+  const cumulative: number[] = [0];
+  for (let i = 1; i < clean.length; i += 1) {
+    const a = clean[i - 1] as Vec2;
+    const b = clean[i] as Vec2;
+    cumulative.push((cumulative[i - 1] ?? 0) + Math.hypot(b.x - a.x, b.y - a.y));
+  }
+  const total = cumulative[cumulative.length - 1] ?? 0;
+  if (total <= 1e-9 || !(stepCm > 0)) return [{ x: first.x, y: first.y }, { x: last.x, y: last.y }];
+  const segments = Math.max(1, Math.round(total / stepCm));
+  const out: Vec2[] = [{ x: first.x, y: first.y }];
+  let cursor = 1;
+  for (let k = 1; k < segments; k += 1) {
+    const target = (total * k) / segments;
+    while (cursor < clean.length - 1 && (cumulative[cursor] ?? 0) < target) cursor += 1;
+    const a = clean[cursor - 1] as Vec2;
+    const b = clean[cursor] as Vec2;
+    const c0 = cumulative[cursor - 1] ?? 0;
+    const c1 = cumulative[cursor] ?? c0;
+    const t = c1 - c0 > 1e-9 ? (target - c0) / (c1 - c0) : 0;
+    out.push({ x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t });
+  }
+  out.push({ x: last.x, y: last.y });
+  return out;
+}
+
+/**
+ * 对折线做平滑修整：首尾固定不动，内部点取窗口内邻居的高斯加权平均。
+ * 每个点的位移被限制在 maxShiftCm 以内，因此只抹平手绘抖动、让急弯变圆缓，
+ * 而不会把明显的绕行或转折拉直，整体走向保持不变。
+ */
+export function smoothPolyline(points: readonly Vec2[], radiusCm: number, maxShiftCm: number): Vec2[] {
+  const source = points.map((point) => ({ x: point.x, y: point.y }));
+  if (source.length <= 2 || !(radiusCm > 0)) return source;
+  const cumulative: number[] = [0];
+  for (let i = 1; i < source.length; i += 1) {
+    const a = source[i - 1] as Vec2;
+    const b = source[i] as Vec2;
+    cumulative.push((cumulative[i - 1] ?? 0) + Math.hypot(b.x - a.x, b.y - a.y));
+  }
+  const sigma = radiusCm * WIRE_TRAIL_SMOOTH_SIGMA_RATIO;
+  const sigmaSq2 = 2 * sigma * sigma;
+  const result: Vec2[] = [{ ...(source[0] as Vec2) }];
+  for (let i = 1; i < source.length - 1; i += 1) {
+    const center = cumulative[i] ?? 0;
+    let first = i;
+    while (first > 0 && center - (cumulative[first - 1] ?? 0) <= radiusCm) first -= 1;
+    let last = i;
+    while (last < source.length - 1 && (cumulative[last + 1] ?? 0) - center <= radiusCm) last += 1;
+    let sumWeight = 0;
+    let sx = 0;
+    let sy = 0;
+    for (let j = first; j <= last; j += 1) {
+      const offset = (cumulative[j] ?? 0) - center;
+      const weight = Math.exp(-(offset * offset) / sigmaSq2);
+      sumWeight += weight;
+      sx += (source[j] as Vec2).x * weight;
+      sy += (source[j] as Vec2).y * weight;
+    }
+    const p = source[i] as Vec2;
+    let x = sumWeight > 0 ? sx / sumWeight : p.x;
+    let y = sumWeight > 0 ? sy / sumWeight : p.y;
+    const dx = x - p.x;
+    const dy = y - p.y;
+    const shift = Math.hypot(dx, dy);
+    if (shift > maxShiftCm && shift > 1e-9) {
+      const scale = maxShiftCm / shift;
+      x = p.x + dx * scale;
+      y = p.y + dy * scale;
+    }
+    result.push({ x, y });
+  }
+  result.push({ ...(source[source.length - 1] as Vec2) });
+  return result;
+}
+
+/**
  * 把绘制时记录的指针轨迹转换为导线弯折点：
- * 先裁掉靠近两端的轨迹点，再按随轨迹长度放大的容差做折线简化保留主要转折；
- * 间距过小的弯折点会被合并，过长或过于曲折的轨迹会放宽容差直到弯折点不超过上限，直线轨迹不产生弯折点。
+ * 先按固定步长重采样并做限幅平滑修整（抹平手绘抖动、让急弯变圆缓，允许略微偏离原轨迹），
+ * 再裁掉靠近两端的点、按随轨迹长度放大的容差做折线简化保留主要转折；
+ * 修整后近似直线的轨迹不产生弯折点，间距过小的弯折点会被合并，过长或过于曲折的轨迹会限制在数量上限内。
  */
 export function trailToWaypoints(start: Vec2, trail: readonly Vec2[], end: Vec2): Vec2[] {
   const points: Vec2[] = [{ x: start.x, y: start.y }];
@@ -241,17 +340,28 @@ export function trailToWaypoints(start: Vec2, trail: readonly Vec2[], end: Vec2)
   }
   points.push({ x: end.x, y: end.y });
 
+  const dense = resamplePolyline(points, WIRE_TRAIL_STEP_CM);
+  if (dense.length <= 2) return [];
+  const smoothed = smoothPolyline(dense, WIRE_TRAIL_SMOOTH_RADIUS_CM, WIRE_TRAIL_MAX_SHIFT_CM);
+
+  // 修整后整体贴近首尾连线的轨迹视为直线，直接拉直，不产生多余弯折
+  let maxDeviation = 0;
+  for (let i = 1; i < smoothed.length - 1; i += 1) {
+    maxDeviation = Math.max(maxDeviation, distanceToSegment(smoothed[i] as Vec2, start, end));
+  }
+  if (maxDeviation <= WIRE_STRAIGHT_TOLERANCE_CM) return [];
+
   let total = 0;
-  for (let i = 1; i < points.length; i += 1) {
-    const a = points[i - 1] as Vec2;
-    const b = points[i] as Vec2;
+  for (let i = 1; i < dense.length; i += 1) {
+    const a = dense[i - 1] as Vec2;
+    const b = dense[i] as Vec2;
     total += Math.hypot(b.x - a.x, b.y - a.y);
   }
   const tolerance = Math.min(
     WIRE_TRAIL_TOLERANCE_MAX_CM,
     Math.max(WIRE_TRAIL_TOLERANCE_CM, total * WIRE_TRAIL_TOLERANCE_RATIO),
   );
-  let simplified = simplifyPolyline(points, tolerance).slice(1, -1);
+  let simplified = simplifyPolyline(smoothed, tolerance).slice(1, -1);
   while (simplified.length > 0) {
     const first = simplified[0];
     if (first && Math.hypot(first.x - start.x, first.y - start.y) < WIRE_TRAIL_END_TRIM_CM) simplified.shift();
