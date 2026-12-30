@@ -83,14 +83,39 @@ export class Camera {
 
   /** 让给定的世界区域完整显示在视口中。 */
   fit(bounds: Bounds, viewport: ViewportSize, paddingPx = 40): void {
-    const width = Math.max(bounds.maxX - bounds.minX, 1e-6);
-    const height = Math.max(bounds.maxY - bounds.minY, 1e-6);
-    const availableW = Math.max(viewport.width - paddingPx * 2, 60);
-    const availableH = Math.max(viewport.height - paddingPx * 2, 60);
-    this.zoom = clamp(Math.min(availableW / width, availableH / height), MIN_PX_PER_CM, MAX_PX_PER_CM);
+    this.zoom = fitZoom(bounds, viewport, paddingPx);
     this.centerX = (bounds.minX + bounds.maxX) / 2;
     this.centerY = (bounds.minY + bounds.maxY) / 2;
   }
+}
+
+/** 某个世界区域在给定视口与留白下的适配缩放；视口过小时仍保证最小可视区。 */
+function fitZoom(bounds: Bounds, viewport: ViewportSize, paddingPx: number): number {
+  const width = Math.max(bounds.maxX - bounds.minX, 1e-6);
+  const height = Math.max(bounds.maxY - bounds.minY, 1e-6);
+  const availableW = Math.max(viewport.width - paddingPx * 2, 60);
+  const availableH = Math.max(viewport.height - paddingPx * 2, 60);
+  return clamp(Math.min(availableW / width, availableH / height), MIN_PX_PER_CM, MAX_PX_PER_CM);
+}
+
+/** 初始视野（实验台）在当前视口下的适配缩放。 */
+export function benchFitZoom(viewport: ViewportSize): number {
+  return fitZoom(INITIAL_VIEW, viewport, 36);
+}
+
+/**
+ * 屏幕方向或比例变化（如手机旋转、窗口跨越正方形）后重算缩放：
+ * 画面中心保持不变，并保留「相对默认适配视野」的缩放倍数，
+ * 使旋转后实验内容仍按新视口以合适比例居中显示，而不会沿用旧方向的缩放导致被裁切或过小。
+ */
+export function adaptCameraForViewport(camera: Camera, previous: ViewportSize, next: ViewportSize): boolean {
+  const valid = (size: ViewportSize): boolean =>
+    Number.isFinite(size.width) && Number.isFinite(size.height) && size.width > 0 && size.height > 0;
+  if (!valid(previous) || !valid(next)) return false;
+  const before = benchFitZoom(previous);
+  const after = benchFitZoom(next);
+  camera.zoom = clamp(camera.zoom * (after / before), MIN_PX_PER_CM, MAX_PX_PER_CM);
+  return true;
 }
 
 /** 让初始视野框适应视口并居中（实验台本身无边界，此后可自由平移）。 */

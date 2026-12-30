@@ -1,4 +1,4 @@
-/** 通用实验台界面：顶部工具栏、左侧属性栏、Canvas 舞台、右侧道具栏与存档面板。 */
+/** 通用实验台界面：顶部工具栏、属性栏、Canvas 舞台、道具栏（桌面在右侧，手机竖屏在底部）与存档面板。 */
 
 import { CommandStack } from '../core/command';
 import { FixedStepLoop } from '../core/loop';
@@ -8,7 +8,7 @@ import { describeLiquids, fillFraction, formatMl } from '../chem/container';
 import { describeCircuitRuntime, describeCircuitSpec } from '../electricity/spec';
 import { ITEM_DEFS, type ItemDef } from '../data/items';
 import { LabController } from '../interaction/lab-controller';
-import { Camera, fitBenchView } from '../render/camera';
+import { adaptCameraForViewport, Camera, fitBenchView } from '../render/camera';
 import { SceneRenderer } from '../render/renderer';
 import { drawDefPreview } from '../render/shapes';
 import { SceneAutoSaver } from '../storage/auto-save';
@@ -25,7 +25,7 @@ export interface LabConfig {
   moduleId: string;
   title: string;
   subject: string;
-  /** 右侧道具栏展示的物品 defId 顺序。 */
+  /** 道具栏展示的物品 defId 顺序。 */
   palette: readonly string[];
   /** 本模块的物品定义表；缺省使用内置化学器皿定义。 */
   defs?: Readonly<Record<string, ItemDef>>;
@@ -50,7 +50,7 @@ const DEFAULT_HINTS: readonly (readonly [string, string])[] = [
 ];
 
 const DEFAULT_CANVAS_LABEL =
-  '实验台画布：从右侧道具栏添加物品，拖动摆放；空白处拖动平移，滚轮或双指缩放，选中容器靠近另一容器后向上拖动上方图标控制倾斜角度与倒出量；场景会自动保存为通用存档';
+  '实验台画布：从道具栏添加物品，拖动摆放；空白处拖动平移，滚轮或双指缩放，选中容器靠近另一容器后向上拖动上方图标控制倾斜角度与倒出量；场景会自动保存为通用存档';
 
 function escapeHtml(value: string): string {
   return value
@@ -114,7 +114,7 @@ export async function mountLab(host: HTMLElement, config: LabConfig): Promise<La
           <canvas class="lab-canvas" tabindex="0" aria-label="${escapeHtml(config.canvasLabel ?? DEFAULT_CANVAS_LABEL)}"></canvas>
           <div class="lab-empty" data-empty-hint role="note" hidden>
             <p class="lab-empty__title">实验台是空的</p>
-            <p class="lab-empty__text">从右侧道具栏选择器材添加到实验台，自由开始实验；改动会自动保存为通用存档。</p>
+            <p class="lab-empty__text">从道具栏选择器材添加到实验台，自由开始实验；改动会自动保存为通用存档。</p>
           </div>
           <div class="lab-hint" aria-hidden="true">
             ${(config.hints ?? DEFAULT_HINTS)
@@ -394,6 +394,32 @@ export async function mountLab(host: HTMLElement, config: LabConfig): Promise<La
   }
   updateChrome();
 
+  // 屏幕旋转或窗口比例变化时按新视口重算缩放：保持画面中心与相对默认视野的缩放倍数，避免实验内容被裁切
+  const portraitQuery = window.matchMedia('(orientation: portrait)');
+  let syncedPortrait = portraitQuery.matches;
+  let syncedViewport = renderer.viewport;
+  let resizeFrame = 0;
+  const syncViewport = (): void => {
+    resizeFrame = 0;
+    renderer.render();
+    const next = renderer.viewport;
+    if (next.width <= 0 || next.height <= 0) return;
+    const portrait = portraitQuery.matches;
+    if (portrait !== syncedPortrait) {
+      if (syncedViewport.width > 0 && syncedViewport.height > 0 && adaptCameraForViewport(camera, syncedViewport, next)) {
+        renderer.render();
+      }
+      syncedPortrait = portrait;
+    }
+    syncedViewport = next;
+  };
+  const onViewportResize = (): void => {
+    if (resizeFrame !== 0) return;
+    resizeFrame = requestAnimationFrame(syncViewport);
+  };
+  window.addEventListener('resize', onViewportResize);
+  window.addEventListener('orientationchange', onViewportResize);
+
   const applySceneData = (saved: SavedScene): RestoreResult => {
     saver?.suspend();
     let result: RestoreResult;
@@ -478,6 +504,9 @@ export async function mountLab(host: HTMLElement, config: LabConfig): Promise<La
       offTheme();
       window.removeEventListener('pagehide', onPageHide);
       document.removeEventListener('visibilitychange', onVisibilityChange);
+      window.removeEventListener('resize', onViewportResize);
+      window.removeEventListener('orientationchange', onViewportResize);
+      if (resizeFrame !== 0) cancelAnimationFrame(resizeFrame);
       savePanel?.destroy();
       savePanel = null;
       void saver?.dispose();

@@ -1,4 +1,4 @@
-import { Camera, MAX_PX_PER_CM, MIN_PX_PER_CM, fitBenchView } from '../../src/render/camera';
+import { Camera, MAX_PX_PER_CM, MIN_PX_PER_CM, adaptCameraForViewport, benchFitZoom, fitBenchView } from '../../src/render/camera';
 import { INITIAL_VIEW } from '../../src/data/bench';
 
 const viewport = { width: 1200, height: 700 };
@@ -86,5 +86,50 @@ describe('Camera', () => {
     expect(topLeft.y).toBeGreaterThanOrEqual(36 - 0.01);
     expect(bottomRight.x).toBeLessThanOrEqual(viewport.width - 36 + 0.01);
     expect(bottomRight.y).toBeLessThanOrEqual(viewport.height - 36 + 0.01);
+  });
+
+  it('adaptCameraForViewport 在横竖屏切换后按新视口比例重新适配，画面中心不变', () => {
+    const portrait = { width: 390, height: 716 };
+    const landscape = { width: 750, height: 300 };
+    const camera = new Camera();
+    fitBenchView(camera, portrait);
+    const before = camera.zoom;
+    expect(adaptCameraForViewport(camera, portrait, landscape)).toBe(true);
+    // 默认视野下旋转后应恰好等于新视口下的适配缩放
+    expect(camera.zoom).toBeCloseTo(benchFitZoom(landscape), 9);
+    // 新视口下实验台初始视野完整可见（留白 36 px）
+    for (const corner of [
+      [INITIAL_VIEW.minX, INITIAL_VIEW.minY],
+      [INITIAL_VIEW.maxX, INITIAL_VIEW.maxY],
+    ] as const) {
+      const p = camera.worldToScreen(corner[0], corner[1], landscape);
+      expect(p.x).toBeGreaterThanOrEqual(36 - 0.01);
+      expect(p.x).toBeLessThanOrEqual(landscape.width - 36 + 0.01);
+      expect(p.y).toBeGreaterThanOrEqual(36 - 0.01);
+      expect(p.y).toBeLessThanOrEqual(landscape.height - 36 + 0.01);
+    }
+    // 用户平移后的画面中心在旋转后保持不动
+    camera.centerX = 6;
+    camera.centerY = -4;
+    expect(adaptCameraForViewport(camera, landscape, portrait)).toBe(true);
+    expect(camera.centerX).toBe(6);
+    expect(camera.centerY).toBe(-4);
+    // 默认视野下再转回竖屏后恢复到原始缩放
+    expect(camera.zoom).toBeCloseTo(before, 9);
+  });
+
+  it('adaptCameraForViewport 保留用户相对默认视野的缩放倍数，并忽略非法视口', () => {
+    const portrait = { width: 390, height: 716 };
+    const landscape = { width: 750, height: 300 };
+    const camera = new Camera();
+    fitBenchView(camera, portrait);
+    const relative = 1.5;
+    camera.zoom = benchFitZoom(portrait) * relative;
+    expect(adaptCameraForViewport(camera, portrait, landscape)).toBe(true);
+    expect(camera.zoom / benchFitZoom(landscape)).toBeCloseTo(relative, 9);
+    const zoom = camera.zoom;
+    expect(adaptCameraForViewport(camera, landscape, { width: 0, height: 300 })).toBe(false);
+    expect(adaptCameraForViewport(camera, { width: Number.NaN, height: 300 }, landscape)).toBe(false);
+    expect(camera.zoom).toBe(zoom);
   });
 });

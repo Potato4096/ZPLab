@@ -129,6 +129,16 @@ interface ContainerState {
 - 器皿 SVG 的 `viewBox` 与物品包围盒一致（cm），内部分 `base` / `overlay` 两层并在 `<defs>` 中声明内腔 `#cavity`；加载器按主题替换配色变量后预解码为图像缓存，渲染层只叠合图层并绘制动态液体。
 - 新增物品造型只需添加与 `ItemShape` 同名的 SVG 文件（如开关闭合态 `switch-closed.svg` 由后续渲染按状态选用）；独立于物品形状的叠加素材按名取用，如导线两端按路径切线方向旋转绘制的接线夹 `wire-clip.svg`；图标与物品素材均为自绘，来源登记在 `docs/CREDITS.md`。
 
+## 7.2 响应式布局与屏幕比例
+
+- **三套实验台布局**（`src/styles.css` 响应式小节）：
+  - 桌面：宽度 > 820px 且非横屏小屏时为左属性栏（264/228px）、中间实验台、右道具栏（168/148px）三栏。
+  - 竖屏手机：`max-width: 820px` 且 `orientation: portrait`，道具栏为底部横向滚动条（图标在上、名称在下），属性栏为左上浮层（未选中不占空间），操作提示隐藏。
+  - 横屏小屏：`orientation: landscape` 且 `max-height: 540px`（手机横屏与矮窗口），顶栏压缩为 42px 并隐藏按钮文字与副标题，道具栏改为右侧 96px 竖向可滚动栏，属性栏为左上浮层；实验台占满其余区域。此规则写在所有宽度断点之后，宽度 ≤ 680 的窄横屏也以它为准。
+- **安全区**：顶栏、道具栏、浮层属性栏与存档遮罩用 `env(safe-area-inset-top / right / bottom / left)` 预留刘海与圆角区域（各 HTML 均声明 `viewport-fit=cover`）。
+- **相机适配**：`src/render/camera.ts` 的 `benchFitZoom` 给出初始视野在视口下的适配缩放，`adaptCameraForViewport(camera, previous, next)` 按新旧适配缩放之比重算 `zoom`，保持画面中心与相对默认视野的缩放倍数。`src/ui/lab.ts` 监听 `resize` 与 `orientationchange`（`requestAnimationFrame` 合并），只在 `matchMedia('(orientation: portrait)')` 改变时调用它并重绘，因此旋转后按新视口重新适配、转回原方向恢复原缩放，而地址栏显隐等普通高度变化不改变缩放。
+- **属性栏滚动**：`.lab-props` 自身纵向滚动，其内容块 `.lab-props__body` 与扩展区 `.lab-props__extra` 均不收缩，矮屏下不会互相重叠。
+
 ## 8. 存储与实验存档
 
 - 设置类小数据存 `localStorage`（如主题 `zplab:settings`）；实验存档统一由 `src/storage/` 管理，所有持久化结构都带 `schemaVersion`，读取时容错解析、损坏或旧版本数据忽略而非报错。
@@ -163,4 +173,5 @@ interface ContainerState {
 | 导线自由轨迹、弯折编辑与两端拉伸 | 已完成（`src/electricity/wire.ts`、`src/interaction/lab-controller.ts`、`src/render/renderer.ts`、`src/assets/shapes/wire-clip.svg`） |
 | 导线绘制轨迹平滑修整（重采样、限幅高斯平滑、近似直线拉直） | 已完成（`src/electricity/wire.ts` 的 `resamplePolyline`、`smoothPolyline` 接入 `trailToWaypoints`，预览与成品共用） |
 | 空实验台与通用存档、本地存档、云存档目录（自动保存、存档面板、清空实验台） | 已完成（`src/storage/`、`src/ui/save-panel.ts`、`src/ui/lab.ts`、`ClearSceneCommand`、ADR 0004） |
-| 课程预设云存档内容接入、PWA 离线 | 待办 |
+| 移动端横竖屏与屏幕比例适配（竖屏底部道具栏 / 横屏右侧竖向道具栏、紧凑顶栏、旋转后相机重算、安全区） | 已完成（`src/styles.css`、`src/render/camera.ts` 的 `benchFitZoom` / `adaptCameraForViewport`、`src/ui/lab.ts`） |
+| 课程预设云存档内容接入、触屏手势细节、PWA 离线 | 待办 |

@@ -6,6 +6,9 @@
 
 ### 新增
 
+- 移动端横竖屏适配：竖屏手机（`max-width: 820px` 且 portrait）保持底部横向道具栏；横屏小屏（landscape 且高度 ≤ 540px）切换为 42px 紧凑顶栏 + 右侧 96px 竖向道具栏（道具图标在上、名称在下、可纵向滚动）+ 左上浮层属性栏，实验台占满剩余空间，不再被底部道具栏挤压；顶栏、道具栏、浮层属性栏与存档遮罩适配 `env(safe-area-inset-*)` 刘海安全区。
+- 屏幕比例自适应：`benchFitZoom` 与 `adaptCameraForViewport` 按新旧视口的默认适配缩放之比重算缩放，保持画面中心与相对默认视野的缩放倍数；`mountLab` 监听 `resize / orientationchange`，仅在屏幕方向变化时重算（转回原方向恢复原缩放，地址栏显隐等普通高度变化不改变缩放）。
+- 新增 2 条相机测试（横竖屏切换重新适配与中心不变、保留相对缩放并忽略非法视口），总计 232 条。
 - 存档面板：工具栏新增「存档」按钮打开面板，集中展示通用存档状态（待保存 / 正在保存 / 已自动保存含时间 / 失败）、来源标记、保存为本地存档表单、本地存档列表（读取、二次确认删除、当前项标记）、云存档列表（只读读取，读取后预填标题，可再存为本地存档）与「清空当前实验台」（二次确认、可撤销）；支持 Esc 关闭、焦点循环与窄屏底部抽屉布局。
 - 通用存档自动保存：新增 `SceneAutoSaver`（`src/storage/auto-save.ts`），监听场景增删改与清空事件，500 ms 防抖后把 `serializeScene(scene, view)` 写入本板块固定的 `auto:<moduleId>` 记录，页面隐藏或离开时立即落盘；进入板块时自动读取恢复（含相机视野），跳过未知物品并提示。
 - 存储层 `src/storage/`：`scene-snapshot.ts` 定义统一的 `SavedScene` / `SavedItem` / `SavedView` 格式与 `SAVE_SCHEMA_VERSION = 1`，`serializeScene` 只保留用户可编辑状态（剔除电路求解器读数），`parseSavedScene` 严格校验容错，`restoreScene` 清空后还原并按物品定义归一状态；`save-store.ts` 提供 `SaveStore` 接口与 IndexedDB（`zplab-saves`）→ localStorage（`zplab:saves:v1`）→ 内存 三级实现及 `openSaveStore()` 自动降级，所有记录带 `schemaVersion` 并容错解析；`cloud-saves.ts` 提供只读云存档目录 `CLOUD_SAVES`（当前为空，按板块过滤）与 `saveCloudAsLocal`。
@@ -91,6 +94,10 @@
 
 ### 变更
 
+- 响应式断点改为方向感知：原 `max-width: 820px` 手机布局改为 `and (orientation: portrait)`，宽度 ≤ 820 的横屏设备改用横屏小屏布局（右侧竖向道具栏）；道具列表在道具栏内纵向滚动（`.lab-palette__items` 增加 `flex: 1 1 auto`）。
+- 属性栏内容块改为不收缩（`.lab-props__body / .lab-props__extra` `flex: none`），高度不足时属性栏整体滚动，修复横屏矮屏下基本信息与电路/力学扩展面板重叠的问题。
+- 修复存档面板因复用 `hintPop` 动画（含 `translate(-50%)`）导致整体左移半宽、不居中的问题，改用新的 `dialogPop` 关键帧。
+- 画布说明与空态提示中的「从右侧道具栏」改为「从道具栏」，兼容竖屏底部布局。
 - 所有板块实验台改为默认从空场景开始：无机化学、力学、电学模块移除 `createInitialScene` 与预置物品，`mountLab` 改为异步并以 `moduleId` 取代初始场景配置，`LabModule.create` 可返回 Promise，`startModulePage` 等待挂载完成；力学与电学操作提示补充「从右侧道具栏添加」与自动保存说明。
 - 场景数据以 `SavedScene` 为统一存档格式（通用存档、本地存档与云存档共用），后续模板导入导出与课程预设可复用该结构（ADR 0004）。
 - 导线不再显示弯折点手柄：移除选中导线的节点标记绘制，导线外观更干净；按弯折点附近按下仍可拖动已有弯折点，其余位置按导线最近点插入新弯折点。
