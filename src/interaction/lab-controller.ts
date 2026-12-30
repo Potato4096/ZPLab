@@ -13,16 +13,18 @@ import {
   captureWireEdit,
   connectWireEnd,
   dragWireEnd,
+  dragWireWaypoints,
   findTerminalAt,
   findWireAt,
   findWireEndAt,
   findWireWaypointAt,
   getWireSpan,
+  getWireWaypoints,
   insertWireWaypoint,
   isWireDef,
-  moveWireWaypoint,
   resolveWireEnd,
   trailToWaypoints,
+  waypointFollowWeights,
   wirePlacement,
   type WireEditSnapshot,
 } from '../electricity/wire';
@@ -109,9 +111,13 @@ type Gesture =
       spanIndex: number;
       /** 指针按下处：已有弯折点位置或导线路径上的最近点。 */
       grabWorld: Vec2;
+      /** 指针按下时的世界坐标：拖动位移以此为基准，避免抓取偏移导致的跳变。 */
+      startWorld: Vec2;
       startScreen: ScreenPoint;
       before: WireEditSnapshot;
       moved: boolean;
+      /** 首次拖动时记录的弯折点基准位置与相邻弯折点跟随权重，拖动过程中据此整体形变。 */
+      dragBase: { waypoints: Vec2[]; weights: number[] } | null;
     };
 
 const DRAG_THRESHOLD_PX = 4;
@@ -548,9 +554,11 @@ export class LabController {
         waypointIndex: existing.index,
         spanIndex: -1,
         grabWorld: existing.world,
+        startWorld: { x: world.x, y: world.y },
         startScreen: pt,
         before,
         moved: false,
+        dragBase: null,
       };
       this.renderer.wireDraft = null;
       this.renderer.connectTarget = null;
@@ -570,9 +578,11 @@ export class LabController {
       waypointIndex: null,
       spanIndex: hit.spanIndex,
       grabWorld: hit.closest,
+      startWorld: { x: world.x, y: world.y },
       startScreen: pt,
       before,
       moved: false,
+      dragBase: null,
     };
     this.renderer.wireDraft = null;
     this.renderer.connectTarget = null;
@@ -727,9 +737,13 @@ export class LabController {
           // 首次拖动时才真正插入弯折点，单纯点击导线不会留下多余弯折
           g.waypointIndex = insertWireWaypoint(wire, g.spanIndex, g.grabWorld);
         }
+        const base = getWireWaypoints(wire);
+        g.dragBase = { waypoints: base, weights: waypointFollowWeights(base.length, g.waypointIndex) };
       }
-      if (g.waypointIndex === null) return;
-      if (!moveWireWaypoint(wire, g.waypointIndex, world)) return;
+      if (g.waypointIndex === null || !g.dragBase) return;
+      // 以指针相对按下的位移驱动弯折点：相邻弯折点按权重一起移动，远端弯折点保持不动
+      const delta = { x: world.x - g.startWorld.x, y: world.y - g.startWorld.y };
+      if (!dragWireWaypoints(wire, g.waypointIndex, g.dragBase.waypoints, g.dragBase.weights, delta)) return;
       this.scene.notifyItemChanged(wire.id, 'wire-bend');
       return;
     }

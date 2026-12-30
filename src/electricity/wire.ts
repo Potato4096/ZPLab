@@ -12,8 +12,17 @@ export const MIN_WIRE_LENGTH_CM = 1.2;
 export const MAX_WIRE_LENGTH_CM = 140;
 /** 绘制导线时指针轨迹的最小采样间距（cm）。 */
 export const WIRE_TRAIL_STEP_CM = 0.4;
-/** 轨迹简化为弯折点时允许的最大偏差（cm）。 */
-export const WIRE_TRAIL_TOLERANCE_CM = 0.16;
+/** 轨迹简化为弯折点的最小容差（cm）；轨迹越长，容差按比例放大以减少弯折点数量。 */
+export const WIRE_TRAIL_TOLERANCE_CM = 0.45;
+/** 轨迹简化容差随轨迹总长放大的比例（容差 = 总长 × 比例，限制在上下限之间）。 */
+const WIRE_TRAIL_TOLERANCE_RATIO = 0.01;
+const WIRE_TRAIL_TOLERANCE_MAX_CM = 1.6;
+/** 相邻弯折点之间保留的最小间距（cm），避免节点扎堆。 */
+export const WIRE_WAYPOINT_MIN_SPACING_CM = 2.0;
+/** 单根导线由轨迹生成的最多弯折点数，超出时按顺序均匀抽取保留点。 */
+export const WIRE_WAYPOINT_MAX = 6;
+/** 拖动弯折点时相邻弯折点的跟随比例：按弯折点序号距离 0、1、2 取权重，更远的弯折点不动。 */
+export const WIRE_BEND_FOLLOW_RATIOS: readonly number[] = [1, 0.4, 0.15];
 /** 轨迹靠近两端时裁掉的长度（cm），让接线夹处保持平顺。 */
 const WIRE_TRAIL_END_TRIM_CM = 0.55;
 /** 导线平滑曲线的采样步长（cm）。 */
@@ -220,7 +229,8 @@ export function simplifyPolyline(points: readonly Vec2[], tolerance: number): Ve
 
 /**
  * 把绘制时记录的指针轨迹转换为导线弯折点：
- * 先裁掉靠近两端的轨迹点，再用折线简化保留主要转折，直线轨迹不产生弯折点。
+ * 先裁掉靠近两端的轨迹点，再按随轨迹长度放大的容差做折线简化保留主要转折；
+ * 间距过小的弯折点会被合并，过长或过于曲折的轨迹会放宽容差直到弯折点不超过上限，直线轨迹不产生弯折点。
  */
 export function trailToWaypoints(start: Vec2, trail: readonly Vec2[], end: Vec2): Vec2[] {
   const points: Vec2[] = [{ x: start.x, y: start.y }];
@@ -230,7 +240,18 @@ export function trailToWaypoints(start: Vec2, trail: readonly Vec2[], end: Vec2)
     if (last && Math.hypot(point.x - last.x, point.y - last.y) > 1e-6) points.push({ x: point.x, y: point.y });
   }
   points.push({ x: end.x, y: end.y });
-  const simplified = simplifyPolyline(points, WIRE_TRAIL_TOLERANCE_CM).slice(1, -1);
+
+  let total = 0;
+  for (let i = 1; i < points.length; i += 1) {
+    const a = points[i - 1] as Vec2;
+    const b = points[i] as Vec2;
+    total += Math.hypot(b.x - a.x, b.y - a.y);
+  }
+  const tolerance = Math.min(
+    WIRE_TRAIL_TOLERANCE_MAX_CM,
+    Math.max(WIRE_TRAIL_TOLERANCE_CM, total * WIRE_TRAIL_TOLERANCE_RATIO),
+  );
+  let simplified = simplifyPolyline(points, tolerance).slice(1, -1);
   while (simplified.length > 0) {
     const first = simplified[0];
     if (first && Math.hypot(first.x - start.x, first.y - start.y) < WIRE_TRAIL_END_TRIM_CM) simplified.shift();
@@ -240,6 +261,24 @@ export function trailToWaypoints(start: Vec2, trail: readonly Vec2[], end: Vec2)
     const last = simplified[simplified.length - 1];
     if (last && Math.hypot(last.x - end.x, last.y - end.y) < WIRE_TRAIL_END_TRIM_CM) simplified.pop();
     else break;
+  }
+  // 相邻过近的弯折点只保留先出现的那个，避免节点扎堆
+  const spaced: Vec2[] = [];
+  for (const point of simplified) {
+    const prev = spaced[spaced.length - 1];
+    if (prev && Math.hypot(point.x - prev.x, point.y - prev.y) < WIRE_WAYPOINT_MIN_SPACING_CM) continue;
+    spaced.push(point);
+  }
+  simplified = spaced;
+  // 轨迹极其曲折时仍不超过弯折点数量上限：按顺序均匀抽取保留点
+  if (simplified.length > WIRE_WAYPOINT_MAX) {
+    const picked: Vec2[] = [];
+    for (let k = 0; k < WIRE_WAYPOINT_MAX; k += 1) {
+      const index = Math.round(((k + 0.5) * simplified.length) / WIRE_WAYPOINT_MAX - 0.5);
+      const point = simplified[Math.min(simplified.length - 1, Math.max(0, index))];
+      if (point && picked[picked.length - 1] !== point) picked.push(point);
+    }
+    simplified = picked;
   }
   return simplified;
 }
@@ -417,6 +456,35 @@ export function moveWireWaypoint(wire: Item, index: number, point: Vec2): boolea
   target.x = point.x;
   target.y = point.y;
   wire.state.circuit.waypoints = waypoints;
+  return true;
+}
+
+/** 拖动第 index 个弯折点时各弯折点的跟随权重：自身为 1，相邻弯折点按序号距离递减，更远的不动。 */
+export function waypointFollowWeights(count: number, index: number): number[] {
+  const weights: number[] = [];
+  for (let j = 0; j < count; j += 1) {
+    weights.push(WIRE_BEND_FOLLOW_RATIOS[Math.abs(j - index)] ?? 0);
+  }
+  return weights;
+}
+
+/**
+ * 以拖动开始时的弯折点（base）为基准，把弯折点整体平移：
+ * 第 index 个弯折点移动 delta，相邻弯折点按权重一起移动，从而平滑地改变导线形状。
+ */
+export function dragWireWaypoints(
+  wire: Item,
+  index: number,
+  base: readonly Vec2[],
+  weights: readonly number[],
+  delta: Vec2,
+): boolean {
+  if (wire.state.kind !== 'circuit') return false;
+  if (!base[index] || weights.length !== base.length) return false;
+  wire.state.circuit.waypoints = base.map((point, j) => {
+    const weight = weights[j] ?? 0;
+    return { x: point.x + delta.x * weight, y: point.y + delta.y * weight };
+  });
   return true;
 }
 

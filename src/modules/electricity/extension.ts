@@ -7,9 +7,7 @@ import { summarizeCircuit } from '../../electricity/summary';
 import type { TerminalRef } from '../../electricity/types';
 import {
   getWirePath,
-  getWireWaypoints,
   isWireDef,
-  isWireItem,
   pointAtWirePath,
   resolveWireEnd,
   trailWirePath,
@@ -186,27 +184,6 @@ function drawWireDraft(g: CanvasRenderingContext2D, renderer: SceneRenderer, ctx
   g.restore();
 }
 
-/** 选中的导线显示中间弯折点手柄，提示可以拖动调整形状。 */
-function drawWireHandles(g: CanvasRenderingContext2D, renderer: SceneRenderer, ctx: LabExtensionContext): void {
-  for (const id of ctx.scene.getSelectedIds()) {
-    const item = ctx.scene.getItem(id);
-    const def = item ? ctx.defs[item.defId] : undefined;
-    if (!item || !isWireItem(item, def)) continue;
-    for (const waypoint of getWireWaypoints(item)) {
-      const p = renderer.camera.worldToScreen(waypoint.x, waypoint.y, renderer.viewport);
-      g.save();
-      g.beginPath();
-      g.arc(p.x, p.y, Math.max(3, 0.32 * renderer.camera.zoom), 0, Math.PI * 2);
-      g.fillStyle = renderer.palette.circuitAccent;
-      g.fill();
-      g.lineWidth = 1.4;
-      g.strokeStyle = renderer.palette.overlayHalo;
-      g.stroke();
-      g.restore();
-    }
-  }
-}
-
 export function createElectricityExtension(ctx: LabExtensionContext): LabExtension {
   ctx.propsExtra.innerHTML = `
     <section class="sim-panel circuit-panel" aria-label="电路状态">
@@ -286,7 +263,6 @@ export function createElectricityExtension(ctx: LabExtensionContext): LabExtensi
     }
     drawCurrentDots(g, renderer, ctx, latest);
     drawWireDraft(g, renderer, ctx);
-    drawWireHandles(g, renderer, ctx);
   });
 
   recompute();

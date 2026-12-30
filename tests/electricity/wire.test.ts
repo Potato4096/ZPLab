@@ -2,12 +2,15 @@ import { createCircuitState, Scene, type Item } from '../../src/core/scene';
 import {
   MAX_WIRE_LENGTH_CM,
   MIN_WIRE_LENGTH_CM,
+  WIRE_WAYPOINT_MAX,
+  WIRE_WAYPOINT_MIN_SPACING_CM,
   appendWireTrail,
   applyWireEdit,
   captureWireEdit,
   connectWireEnd,
   distanceToSegment,
   dragWireEnd,
+  dragWireWaypoints,
   findTerminalAt,
   findWireAt,
   findWireEndAt,
@@ -25,6 +28,7 @@ import {
   simplifyPolyline,
   trailToWaypoints,
   trailWirePath,
+  waypointFollowWeights,
   wirePlacement,
 } from '../../src/electricity/wire';
 import { ELECTRICITY_DEFS } from '../../src/modules/electricity/items';
@@ -476,5 +480,74 @@ describe('导线自由路径与弯折编辑', () => {
     expect(preview.samples[0]).toEqual(start);
     expect(preview.samples[preview.samples.length - 1]).toEqual(end);
     expect(preview.length).toBeGreaterThan(10);
+  });
+
+  it('长曲线轨迹的弯折点数量受控，相邻弯折点不小于最小间距', () => {
+    // 半径 16 cm 的半圆弧，按 0.4 cm 步长采样，模拟一次长距离画线
+    const radius = 16;
+    const start = { x: -radius, y: 0 };
+    const end = { x: radius, y: 0 };
+    const trail: Array<{ x: number; y: number }> = [];
+    const total = Math.PI * radius;
+    for (let d = 0.4; d < total - 0.4; d += 0.4) {
+      const angle = Math.PI - d / radius;
+      trail.push({ x: Math.cos(angle) * radius, y: Math.sin(angle) * radius });
+    }
+    const waypoints = trailToWaypoints(start, trail, end);
+    expect(waypoints.length).toBeGreaterThanOrEqual(2);
+    expect(waypoints.length).toBeLessThanOrEqual(WIRE_WAYPOINT_MAX);
+    for (let i = 1; i < waypoints.length; i += 1) {
+      const prev = waypoints[i - 1];
+      const cur = waypoints[i];
+      if (!prev || !cur) return;
+      expect(Math.hypot(cur.x - prev.x, cur.y - prev.y)).toBeGreaterThanOrEqual(WIRE_WAYPOINT_MIN_SPACING_CM - 1e-6);
+    }
+    // 弯折点取自原轨迹，仍在真实圆弧上
+    for (const point of waypoints) {
+      expect(Math.hypot(point.x, point.y)).toBeCloseTo(radius, 6);
+      expect(point.y).toBeGreaterThan(0);
+    }
+  });
+
+  it('轨迹极端曲折时弯折点数量仍不超过上限', () => {
+    const start = { x: 0, y: 0 };
+    const end = { x: 40, y: 0 };
+    const trail: Array<{ x: number; y: number }> = [];
+    for (let i = 1; i < 100; i += 1) {
+      trail.push({ x: i * 0.4, y: i % 2 === 0 ? 6 : -6 });
+    }
+    const waypoints = trailToWaypoints(start, trail, end);
+    expect(waypoints.length).toBeGreaterThan(0);
+    expect(waypoints.length).toBeLessThanOrEqual(WIRE_WAYPOINT_MAX);
+  });
+
+  it('拖动弯折点时相邻弯折点按权重一起移动，远端保持不动', () => {
+    const scene = new Scene();
+    const wire = addShapedWire(scene, [
+      { x: 2, y: 4 },
+      { x: 6, y: -4 },
+      { x: 10, y: 4 },
+      { x: 14, y: -4 },
+    ]);
+    expect(waypointFollowWeights(4, 0)).toEqual([1, 0.4, 0.15, 0]);
+    expect(waypointFollowWeights(4, 1)).toEqual([0.4, 1, 0.4, 0.15]);
+    expect(waypointFollowWeights(1, 0)).toEqual([1]);
+
+    const base = getWireWaypoints(wire);
+    const weights = waypointFollowWeights(base.length, 1);
+    expect(dragWireWaypoints(wire, 1, base, weights, { x: 0, y: 5 })).toBe(true);
+    const moved = getWireWaypoints(wire);
+    expect(moved[1]).toEqual({ x: 6, y: 1 });
+    expect(moved[0]?.y).toBeCloseTo(6, 8);
+    expect(moved[2]?.y).toBeCloseTo(6, 8);
+    expect(moved[3]?.y).toBeCloseTo(-4 + 5 * 0.15, 8);
+    expect(moved[0]?.x).toBeCloseTo(2, 8);
+    // 基准数据不被改写，便于继续以同一基准形变
+    expect(base[1]).toEqual({ x: 6, y: -4 });
+    expect(base[0]?.y).toBeCloseTo(4, 8);
+
+    // 越界索引不改动导线
+    expect(dragWireWaypoints(wire, 9, base, weights, { x: 1, y: 0 })).toBe(false);
+    expect(dragWireWaypoints(wire, 1, base, [1], { x: 1, y: 0 })).toBe(false);
   });
 });
