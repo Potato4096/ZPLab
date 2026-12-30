@@ -54,4 +54,19 @@ describe('力学模块物品', () => {
     expect(INCLINE_ANGLE_RAD).toBeCloseTo(Math.atan2(10, 18), 8);
     expect((INCLINE_ANGLE_RAD * 180) / Math.PI).toBeGreaterThan(28);
   });
+
+  it('结构化的质量与劲度参数与规格文字一致', () => {
+    for (const id of ['cart', 'block', 'hook-weight']) {
+      const def = MECHANICS_DEFS[id];
+      expect(def?.massKg).toBeGreaterThan(0);
+      expect(def?.meta).toContain(`${def?.massKg?.toFixed(1)} kg`);
+    }
+    expect(MECHANICS_DEFS.cart?.massKg).toBe(1);
+    expect(MECHANICS_DEFS.block?.massKg).toBe(2);
+    expect(MECHANICS_DEFS['hook-weight']?.massKg).toBe(0.5);
+    const spring = MECHANICS_DEFS.spring;
+    expect(spring?.stiffnessNPerM).toBe(50);
+    expect(spring?.naturalLengthM).toBeCloseTo(0.08, 6);
+    expect(spring?.meta).toContain(`${spring?.stiffnessNPerM} N/m`);
+  });
 });

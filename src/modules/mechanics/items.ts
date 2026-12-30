@@ -24,6 +24,7 @@ export const MECHANICS_DEFS: Readonly<Record<string, ItemDef>> = {
     widthCm: 8,
     heightCm: 4.6,
     meta: '质量 1.0 kg',
+    massKg: 1,
   },
   block: {
     id: 'block',
@@ -35,6 +36,7 @@ export const MECHANICS_DEFS: Readonly<Record<string, ItemDef>> = {
     widthCm: 4,
     heightCm: 3,
     meta: '质量 2.0 kg',
+    massKg: 2,
   },
   'hook-weight': {
     id: 'hook-weight',
@@ -46,6 +48,7 @@ export const MECHANICS_DEFS: Readonly<Record<string, ItemDef>> = {
     widthCm: 3,
     heightCm: 4,
     meta: '质量 0.5 kg',
+    massKg: 0.5,
   },
   spring: {
     id: 'spring',
@@ -57,6 +60,8 @@ export const MECHANICS_DEFS: Readonly<Record<string, ItemDef>> = {
     widthCm: 8,
     heightCm: 2.4,
     meta: '劲度 50 N/m',
+    stiffnessNPerM: 50,
+    naturalLengthM: 0.08,
   },
   ruler: {
     id: 'ruler',

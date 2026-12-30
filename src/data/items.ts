@@ -31,6 +31,12 @@ export interface ItemDef {
   capacityMl?: number;
   /** 道具栏与属性栏展示的补充规格，如“质量 1 kg”。 */
   meta?: string;
+  /** 力学：质量（kg）。 */
+  massKg?: number;
+  /** 力学：弹簧劲度系数（N/m）。 */
+  stiffnessNPerM?: number;
+  /** 力学：弹簧原长（m）。 */
+  naturalLengthM?: number;
 }
 
 export const ITEM_DEFS: Readonly<Record<string, ItemDef>> = {
