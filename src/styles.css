@@ -1181,6 +1181,285 @@ dt {
   color: var(--palette-meta-hover);
 }
 
+/* ============================== 力学模拟扩展 ============================== */
+
+.lab-ext-toolbar {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.lab-ext-toolbar:empty {
+  display: none;
+}
+
+.sim-play {
+  border-color: var(--line);
+  background: var(--surface-1);
+}
+
+.sim-play .sim-toggle__icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.sim-play .sim-toggle__icon svg {
+  width: 16px;
+  height: 16px;
+}
+
+.sim-play.is-playing {
+  border-color: rgba(102, 208, 137, 0.42);
+  background: var(--success-ring);
+  color: var(--success-text);
+}
+
+.sim-clock {
+  min-width: 86px;
+  padding: 0 6px;
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+  white-space: nowrap;
+}
+
+.lab-props__extra[hidden] {
+  display: none;
+}
+
+.sim-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  margin-top: 16px;
+  padding-top: 14px;
+  border-top: 1px solid var(--line);
+}
+
+.sim-panel__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.sim-panel__title {
+  color: var(--faint);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.14em;
+}
+
+.sim-track {
+  padding: 2px 8px;
+  border: 1px solid var(--tag-phys-border);
+  border-radius: 999px;
+  background: var(--tag-phys-bg);
+  color: var(--tag-phys-text);
+  font-size: 10.5px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.sim-stats {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px;
+}
+
+.sim-stat {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 7px 9px;
+  border: 1px solid var(--line-faint);
+  border-radius: 10px;
+  background: var(--surface-1);
+}
+
+.sim-stat span {
+  color: var(--faint);
+  font-size: 10.5px;
+}
+
+.sim-stat strong {
+  color: var(--info-value);
+  font-size: 12.5px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.sim-controls {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.sim-control {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.sim-control__row {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.sim-control__label {
+  color: var(--text-soft-2);
+  font-size: 12px;
+  font-weight: 500;
+}
+
+.sim-control__label em {
+  color: var(--faint);
+  font-size: 10.5px;
+  font-style: normal;
+  font-weight: 400;
+}
+
+.sim-control output {
+  color: var(--info-value);
+  font-size: 11.5px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.sim-control input[type=range] {
+  width: 100%;
+  height: 18px;
+  margin: 0;
+  accent-color: var(--accent);
+  cursor: pointer;
+}
+
+.sim-friction {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+
+.sim-friction label {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  color: var(--text-soft-2);
+  font-size: 11.5px;
+}
+
+.sim-friction input[type=number] {
+  width: 100%;
+  height: 28px;
+  padding: 0 7px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--surface-1);
+  color: var(--info-value);
+  font: inherit;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+
+.sim-panel input:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.sim-toggles {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+
+.sim-switch {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  color: var(--text-soft-2);
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.sim-switch input {
+  width: 14px;
+  height: 14px;
+  margin: 0;
+  accent-color: var(--accent);
+  cursor: pointer;
+}
+
+.sim-details {
+  padding-top: 8px;
+  border-top: 1px dashed var(--line-faint);
+}
+
+.sim-details summary {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--text-soft-2);
+  font-size: 12px;
+  font-weight: 500;
+  cursor: pointer;
+  list-style: none;
+  user-select: none;
+}
+
+.sim-details summary::-webkit-details-marker {
+  display: none;
+}
+
+.sim-details summary::before {
+  content: '▸';
+  color: var(--faint);
+  font-size: 10px;
+  transition: transform 0.15s;
+}
+
+.sim-details[open] summary::before {
+  transform: rotate(90deg);
+}
+
+.sim-detail-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 10px 0 0;
+}
+
+.sim-detail-list > div {
+  display: flex;
+  justify-content: space-between;
+  gap: 10px;
+  font-size: 12px;
+}
+
+.sim-detail-list > div[hidden] {
+  display: none;
+}
+
+.sim-detail-list dt {
+  color: var(--faint);
+}
+
+.sim-detail-list dd {
+  color: var(--info-value);
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+
+@media (max-width: 680px) {
+  .sim-clock {
+    display: none;
+  }
+}
+
 /* ============================== 响应式 ============================== */
 
 @media (max-width: 1080px) {

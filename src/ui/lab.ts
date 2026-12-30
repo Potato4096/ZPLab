@@ -10,6 +10,7 @@ import { LabController } from '../interaction/lab-controller';
 import { Camera, fitBenchView } from '../render/camera';
 import { SceneRenderer } from '../render/renderer';
 import { drawDefPreview } from '../render/shapes';
+import type { LabExtensionFactory } from '../modules/types';
 import { ICON } from './icons';
 import { getTheme, onThemeChange } from './theme';
 
@@ -25,6 +26,8 @@ export interface LabConfig {
   /** 画布无障碍说明。 */
   canvasLabel?: string;
   createInitialScene(scene: Scene): void;
+  /** 可选：为实验台挂载模块专属扩展（播放控制、属性栏读数、画布叠加层等）。 */
+  extension?: LabExtensionFactory;
   onExit(): void;
 }
 
@@ -86,6 +89,7 @@ export function mountLab(host: HTMLElement, config: LabConfig): LabHandle {
           <button class="tool-btn" type="button" data-action="fit" title="适应屏幕 (0)" aria-label="适应屏幕">
             ${ICON.fit}<span class="tool-label">适应</span>
           </button>
+          <span class="lab-ext-toolbar"></span>
           <span class="tool-divider" aria-hidden="true"></span>
           <button class="tool-btn tool-btn--icon" type="button" data-action="theme-toggle" title="切换亮暗主题" aria-label="切换亮暗主题">${ICON.sun}</button>
         </div>
@@ -94,6 +98,7 @@ export function mountLab(host: HTMLElement, config: LabConfig): LabHandle {
         <aside class="lab-props is-empty" aria-label="选中物品属性">
           <div class="lab-panel__title">属性</div>
           <div class="lab-props__body" aria-live="polite"></div>
+          <div class="lab-props__extra" hidden></div>
         </aside>
         <main class="lab-stage">
           <canvas class="lab-canvas" tabindex="0" aria-label="${escapeHtml(config.canvasLabel ?? DEFAULT_CANVAS_LABEL)}"></canvas>
@@ -142,6 +147,11 @@ export function mountLab(host: HTMLElement, config: LabConfig): LabHandle {
   renderer.setTheme(getTheme());
   const commandStack = new CommandStack(120);
   const controller = new LabController({ canvas, renderer, scene, camera, commandStack, defs });
+  const toolbarExtra = host.querySelector<HTMLElement>('.lab-ext-toolbar');
+  const propsExtra = host.querySelector<HTMLElement>('.lab-props__extra');
+  const extension = config.extension && toolbarExtra && propsExtra
+    ? config.extension({ root, scene, defs, renderer, toolbar: toolbarExtra, propsExtra })
+    : null;
 
   // 道具栏预览图（来自已预加载的器皿素材，随主题切换重绘）
   const drawPalettePreviews = (): void => {
@@ -309,8 +319,9 @@ export function mountLab(host: HTMLElement, config: LabConfig): LabHandle {
 
   const loop = new FixedStepLoop({
     fixedDt: 1 / 60,
-    update: () => {
-      // 物理与化学引擎接入后在此推进；当前仅渲染与交互。
+    update: (dt) => {
+      // 模块扩展（如力学模拟）在固定步长中推进；化学引擎接入后同样在此推进。
+      extension?.update(dt);
     },
     render: () => {
       renderer.render();
@@ -325,6 +336,7 @@ export function mountLab(host: HTMLElement, config: LabConfig): LabHandle {
       if (destroyed) return;
       destroyed = true;
       offTheme();
+      extension?.destroy();
       loop.stop();
       controller.destroy();
       root.removeEventListener('click', onClick);

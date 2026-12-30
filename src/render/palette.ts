@@ -41,6 +41,16 @@ export interface ScenePalette extends ShapePalette {
   pourBadgeLabelBg: string;
   pourBadgeLabelBorder: string;
   pourBadgeLabelText: string;
+  /** 力学叠加层：各力、速度箭头与弹簧连接线。 */
+  forceGravity: string;
+  forceNormal: string;
+  forceFriction: string;
+  forceSpring: string;
+  forceApplied: string;
+  forceNet: string;
+  velocityArrow: string;
+  springLink: string;
+  overlayHalo: string;
 }
 
 const DARK: ScenePalette = {
@@ -64,6 +74,15 @@ const DARK: ScenePalette = {
   pourBadgeLabelBg: 'rgba(14, 20, 28, 0.92)',
   pourBadgeLabelBorder: 'rgba(255, 208, 130, 0.55)',
   pourBadgeLabelText: '#ffe3b8',
+  forceGravity: '#ff8f8f',
+  forceNormal: '#7cc7ff',
+  forceFriction: '#ffd166',
+  forceSpring: '#7fe3b0',
+  forceApplied: '#c9a0ff',
+  forceNet: '#f5f8fc',
+  velocityArrow: '#5fd9ef',
+  springLink: 'rgba(170, 200, 230, 0.55)',
+  overlayHalo: 'rgba(12, 18, 26, 0.85)',
   glassStroke: 'rgba(205, 224, 242, 0.82)',
   glassFill: 'rgba(158, 196, 228, 0.07)',
   glassHighlight: 'rgba(255, 255, 255, 0.42)',
@@ -101,6 +120,15 @@ const LIGHT: ScenePalette = {
   pourBadgeLabelBg: 'rgba(255, 252, 246, 0.96)',
   pourBadgeLabelBorder: 'rgba(180, 112, 18, 0.45)',
   pourBadgeLabelText: '#6d4208',
+  forceGravity: '#c0392b',
+  forceNormal: '#1f6fb2',
+  forceFriction: '#b26a00',
+  forceSpring: '#1b7f5c',
+  forceApplied: '#6d3fb5',
+  forceNet: '#16212d',
+  velocityArrow: '#0b7285',
+  springLink: 'rgba(52, 82, 112, 0.55)',
+  overlayHalo: 'rgba(255, 255, 255, 0.9)',
   glassStroke: 'rgba(52, 82, 112, 0.78)',
   glassFill: 'rgba(120, 160, 200, 0.12)',
   glassHighlight: 'rgba(255, 255, 255, 0.85)',

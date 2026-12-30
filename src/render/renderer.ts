@@ -13,6 +13,9 @@ import { drawItemShape } from './shapes';
 
 const FONT_STACK = 'ui-sans-serif, system-ui, -apple-system, "Segoe UI", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif';
 
+/** 场景叠加层：在物品绘制之后、界面控件之前调用，用于绘制力/速度箭头等世界相关标注。 */
+export type SceneOverlay = (ctx: CanvasRenderingContext2D, renderer: SceneRenderer) => void;
+
 interface PourEffect {
   from: Vec2;
   to: Vec2;
@@ -34,6 +37,7 @@ export class SceneRenderer {
   private cssHeight = 0;
   private dpr = 1;
   private readonly pourEffects: PourEffect[] = [];
+  private readonly overlays: SceneOverlay[] = [];
   private pourPreview: { control: PourControl; source: ContainerState; target: ContainerState } | null = null;
   private theme: Theme = 'dark';
 
@@ -55,8 +59,17 @@ export class SceneRenderer {
     this.theme = theme;
   }
 
-  private get palette(): ScenePalette {
+  get palette(): ScenePalette {
     return getScenePalette(this.theme);
+  }
+
+  /** 注册持续绘制的叠加层，返回注销函数。 */
+  addOverlay(overlay: SceneOverlay): () => void {
+    this.overlays.push(overlay);
+    return () => {
+      const index = this.overlays.indexOf(overlay);
+      if (index >= 0) this.overlays.splice(index, 1);
+    };
   }
 
   /** 播放一次倾倒液流动效（起止点为世界坐标中的容器口部）。 */
@@ -106,6 +119,8 @@ export class SceneRenderer {
     for (const item of this.scene.listItems()) {
       this.drawItem(ctx, item);
     }
+
+    for (const overlay of this.overlays) overlay(ctx, this);
 
     const now = performance.now();
     this.drawPourArrow(ctx);

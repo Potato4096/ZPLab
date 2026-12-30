@@ -3,6 +3,7 @@
 import { mountLab } from '../../ui/lab';
 import { preloadShapeAssets } from '../../render/shape-assets';
 import type { Scene } from '../../core/scene';
+import { createMechanicsExtension } from './extension';
 import { INCLINE_ANGLE_RAD, MECHANICS_DEFS, MECHANICS_PALETTE } from './items';
 import type { LabModule, LabModuleContext, LabModuleHandle } from '../types';
 
@@ -25,12 +26,14 @@ export function create(host: HTMLElement, context: LabModuleContext): LabModuleH
     defs: MECHANICS_DEFS,
     createInitialScene,
     hints: [
-      ['拖动', '移动物品'],
-      ['空白拖动', '平移'],
-      ['滚轮 / 双指', '缩放'],
-      ['点击物品', '查看规格'],
+      ['拖动', '摆放器材'],
+      ['空格', '播放 / 暂停'],
+      ['R', '重置'],
+      ['点击物体', '调节参数与读数'],
     ],
-    canvasLabel: '力学实验台画布：拖动摆放器材，空白处拖动平移，滚轮或双指缩放，点击器材查看规格',
+    canvasLabel:
+      '力学实验台画布：拖动摆放器材，把小车或木块放到斜面上、把物体拖到弹簧旁会自动连接；按空格播放或暂停，R 重置；点击物体查看受力与速度箭头并在左侧调节参数；空白处拖动平移，滚轮或双指缩放',
+    extension: createMechanicsExtension,
     onExit: () => context.onExit(),
   });
 }
