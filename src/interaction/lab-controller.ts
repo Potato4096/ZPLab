@@ -45,6 +45,7 @@ import type { SceneRenderer } from '../render/renderer';
 import {
   AddItemCommand,
   ClearSceneCommand,
+  DuplicateItemsCommand,
   EditWireCommand,
   MoveItemCommand,
   PourCommand,
@@ -146,6 +147,8 @@ const TERMINAL_HIT_PX = 10;
 const WIRE_END_HIT_PX = 11;
 const WIRE_WAYPOINT_HIT_PX = 11;
 const WIRE_BODY_HIT_PX = 8;
+/** 复制物品时副本相对原物品的世界坐标偏移（cm）。 */
+const DUPLICATE_OFFSET_CM = 4;
 
 export interface LabControllerOptions {
   canvas: HTMLCanvasElement;
@@ -340,6 +343,22 @@ export class LabController {
     const item = selected[0];
     if (!item) return;
     this.stack.execute(new RemoveItemCommand(this.scene, item));
+  }
+
+  /** 复制选中物品：副本偏移摆放并选中；导线由接线柱决定形状，不参与复制。 */
+  duplicateSelected(): void {
+    if (this.gesture.kind !== 'none') return;
+    const sources = this.scene.getSelectedItems().filter((item) => {
+      const def = this.defs[item.defId];
+      return def !== undefined && !isWireDef(def);
+    });
+    if (sources.length === 0) return;
+    const command = new DuplicateItemsCommand(this.scene, sources, {
+      x: DUPLICATE_OFFSET_CM,
+      y: DUPLICATE_OFFSET_CM,
+    });
+    this.stack.execute(command);
+    this.scene.setSelection(command.itemIds);
   }
 
   /** 从物品栏添加一个物品到当前视野的空位，并选中它。 */
@@ -1180,6 +1199,11 @@ export class LabController {
     if (mod && key === 'y') {
       event.preventDefault();
       this.redo();
+      return;
+    }
+    if (mod && key === 'd') {
+      event.preventDefault();
+      if (!event.repeat) this.duplicateSelected();
       return;
     }
     if (event.key === 'Delete' || event.key === 'Backspace') {

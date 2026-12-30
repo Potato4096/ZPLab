@@ -32,6 +32,43 @@ export class AddItemCommand implements Command {
   }
 }
 
+/**
+ * 复制物品：按给定偏移生成副本（新 id、状态深拷贝），一次撤销移除全部副本。
+ * 副本不沿用原物品与其他物品的连接关系，只保留自身的参数、开合状态与容器内容物。
+ */
+export class DuplicateItemsCommand implements Command {
+  readonly label = '复制物品';
+  readonly itemIds: string[] = [];
+  private readonly inits: ItemInit[];
+
+  constructor(
+    private readonly scene: Scene,
+    items: readonly Item[],
+    offset: { x: number; y: number },
+  ) {
+    this.inits = items.map((item) => {
+      const id = scene.nextId();
+      this.itemIds.push(id);
+      return {
+        id,
+        defId: item.defId,
+        x: item.x + offset.x,
+        y: item.y + offset.y,
+        rotation: item.rotation,
+        state: cloneItemState(item.state),
+      };
+    });
+  }
+
+  execute(): void {
+    for (const init of this.inits) this.scene.addItem({ ...init, z: this.scene.size });
+  }
+
+  undo(): void {
+    for (const id of this.itemIds) this.scene.removeItem(id);
+  }
+}
+
 /** 清空实验台：保存全部物品快照，撤销时按原顺序与 id 恢复。 */
 export class ClearSceneCommand implements Command {
   readonly label = '清空实验台';

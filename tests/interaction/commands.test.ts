@@ -4,6 +4,7 @@ import { liquidMolesForVolume } from '../../src/data/substances';
 import {
   AddItemCommand,
   ClearSceneCommand,
+  DuplicateItemsCommand,
   EditWireCommand,
   MoveItemCommand,
   PourCommand,
@@ -42,6 +43,90 @@ describe('场景命令', () => {
     stack.redo();
     expect(scene.getItem(command.itemId)).toBeDefined();
     expect(scene.size).toBe(1);
+  });
+
+  it('DuplicateItemsCommand 复制物品并按偏移摆放，副本状态独立，一次撤销移除全部副本', () => {
+    const scene = new Scene();
+    const stack = new CommandStack();
+    const beaker = scene.addItem({
+      defId: 'beaker',
+      x: 2,
+      y: 4,
+      rotation: 0.5,
+      state: {
+        kind: 'container',
+        container: createContainerState({
+          capacityMl: 500,
+          contents: [{ substanceId: 'water', moles: liquidMolesForVolume('water', 100), phase: 'liquid' }],
+        }),
+      },
+    });
+    const resistor = scene.addItem({
+      defId: 'resistor',
+      x: -6,
+      y: 8,
+      state: { kind: 'circuit', circuit: createCircuitState({ params: { resistanceOhm: 20 } }) },
+    });
+
+    const command = new DuplicateItemsCommand(scene, [beaker, resistor], { x: 4, y: 4 });
+    expect(command.label).toBe('复制物品');
+    expect(command.itemIds).toHaveLength(2);
+    expect(command.itemIds).not.toContain(beaker.id);
+    // 构造命令后再修改源物品，副本仍保留复制时的参数
+    if (resistor.state.kind === 'circuit' && resistor.state.circuit.params) {
+      resistor.state.circuit.params.resistanceOhm = 999;
+    }
+
+    stack.execute(command);
+    expect(scene.size).toBe(4);
+    const copyBeaker = scene.getItem(command.itemIds[0] as string);
+    const copyResistor = scene.getItem(command.itemIds[1] as string);
+    expect(copyBeaker?.defId).toBe('beaker');
+    expect(copyBeaker?.x).toBe(6);
+    expect(copyBeaker?.y).toBe(8);
+    expect(copyBeaker?.rotation).toBe(0.5);
+    expect(copyResistor?.defId).toBe('resistor');
+    expect(copyResistor?.x).toBe(-2);
+    expect(copyResistor?.y).toBe(12);
+    expect(copyResistor?.state.kind === 'circuit' && copyResistor.state.circuit.params).toEqual({ resistanceOhm: 20 });
+    // 副本叠放在现有物品之上
+    expect(copyResistor?.z).toBeGreaterThan(beaker.z);
+
+    // 副本内容物为独立深拷贝，修改副本不影响原容器
+    const copyContents = copyBeaker?.state.kind === 'container' ? copyBeaker.state.container.contents : [];
+    expect(copyContents).toHaveLength(1);
+    expect(copyContents[0]?.substanceId).toBe('water');
+    expect(copyContents[0]?.moles).toBeCloseTo(liquidMolesForVolume('water', 100), 12);
+    if (copyContents[0]) copyContents[0].moles = 99;
+    const original = scene.getItem(beaker.id);
+    expect(original?.state.kind === 'container' && original.state.container.contents[0]?.moles).toBeCloseTo(
+      liquidMolesForVolume('water', 100),
+      12,
+    );
+
+    stack.undo();
+    expect(scene.size).toBe(2);
+    expect(scene.getItem(command.itemIds[0] as string)).toBeUndefined();
+    expect(scene.getItem(command.itemIds[1] as string)).toBeUndefined();
+    expect(scene.getItem(beaker.id)).toBeDefined();
+    expect(scene.getItem(resistor.id)).toBeDefined();
+
+    stack.redo();
+    expect(scene.size).toBe(4);
+    const redone = scene.getItem(command.itemIds[1] as string);
+    expect(redone?.x).toBe(-2);
+    expect(redone?.y).toBe(12);
+    expect(redone?.state.kind === 'circuit' && redone.state.circuit.params).toEqual({ resistanceOhm: 20 });
+  });
+
+  it('DuplicateItemsCommand 空列表不产生物品', () => {
+    const scene = new Scene();
+    const command = new DuplicateItemsCommand(scene, [], { x: 4, y: 4 });
+    command.execute();
+    expect(scene.size).toBe(0);
+    expect(command.itemIds).toEqual([]);
+    command.undo();
+    expect(scene.size).toBe(0);
   });
 
   it('AddItemCommand 重复执行同一 id 不会产生重复物品', () => {

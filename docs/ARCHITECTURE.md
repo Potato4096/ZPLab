@@ -140,6 +140,7 @@ interface ContainerState {
 - **安全区**：顶栏、道具栏、浮层属性栏与存档遮罩用 `env(safe-area-inset-top / right / bottom / left)` 预留刘海与圆角区域（各 HTML 均声明 `viewport-fit=cover`）。
 - **相机适配**：`src/render/camera.ts` 的 `benchFitZoom` 给出初始视野在视口下的适配缩放，`adaptCameraForViewport(camera, previous, next)` 按新旧适配缩放之比重算 `zoom`，保持画面中心与相对默认视野的缩放倍数。`src/ui/lab.ts` 监听 `resize` 与 `orientationchange`（`requestAnimationFrame` 合并），只在 `matchMedia('(orientation: portrait)')` 改变时调用它并重绘，因此旋转后按新视口重新适配、转回原方向恢复原缩放，而地址栏显隐等普通高度变化不改变缩放。
 - **属性栏滚动**：`.lab-props` 自身纵向滚动，其内容块 `.lab-props__body` 与扩展区 `.lab-props__extra` 均不收缩，矮屏下不会互相重叠。
+- **属性栏操作区**：`.info-actions` 并排显示「复制物品」（`.info-copy`，`data-action="duplicate-selected"`）与「移除物品」；选中导线时只显示移除按钮。
 
 ## 8. 存储与实验存档
 
@@ -164,6 +165,7 @@ interface ContainerState {
 | 器皿与图标 SVG 素材及预加载 | 已完成（`assets/`、`src/render/shape-assets.ts`、`src/ui/icons.ts`） |
 | 容器倾倒与液体转移（提示、容量限制、撤销重做） | 已完成（`src/chem/pour.ts`、`src/interaction/pour-target.ts`） |
 | 左右侧栏布局（左侧属性、右侧道具） | 已完成（`src/ui/lab.ts`） |
+| 复制选中物品（属性栏「复制物品」按钮与 Ctrl/⌘+D，保留参数与容器内容物，偏移摆放并选中，一次撤销移除） | 已完成（`DuplicateItemsCommand`、`src/interaction/lab-controller.ts`、`src/ui/lab.ts`、`assets/ui/copy.svg`） |
 | 亮暗主题与 Canvas 调色板 | 已完成（`src/ui/theme.ts`、`src/render/palette.ts`） |
 | 力学求解器（重力、支持力、摩擦、胡克定律、速度 Verlet 积分） | 已完成（`src/mechanics/`） |
 | 力学交互与可视化（场景绑定、播放控制、参数读数、受力/速度箭头） | 已完成（`src/mechanics/binding.ts`、`simulation.ts`、`src/modules/mechanics/extension.ts`） |

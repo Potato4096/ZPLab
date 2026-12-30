@@ -247,9 +247,18 @@ export async function mountLab(host: HTMLElement, config: LabConfig): Promise<La
             : ''
         }
       </dl>
-      <button class="info-remove" type="button" data-action="remove-selected">
-        ${ICON.trash}<span>移除物品</span>
-      </button>
+      <div class="info-actions">
+        ${
+          def.circuit?.kind === 'wire'
+            ? ''
+            : `<button class="info-copy" type="button" data-action="duplicate-selected" title="复制物品 (Ctrl+D)" aria-label="复制物品">
+          ${ICON.copy}<span>复制物品</span>
+        </button>`
+        }
+        <button class="info-remove" type="button" data-action="remove-selected" aria-label="移除物品">
+          ${ICON.trash}<span>移除物品</span>
+        </button>
+      </div>
     `;
   };
 
@@ -321,6 +330,9 @@ export async function mountLab(host: HTMLElement, config: LabConfig): Promise<La
         break;
       case 'remove-selected':
         controller.removeSelected();
+        break;
+      case 'duplicate-selected':
+        controller.duplicateSelected();
         break;
     }
   };

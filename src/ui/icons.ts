@@ -4,6 +4,7 @@ import back from '../../assets/ui/back.svg?raw';
 import chem from '../../assets/ui/chem.svg?raw';
 import circuit from '../../assets/ui/circuit.svg?raw';
 import close from '../../assets/ui/close.svg?raw';
+import copy from '../../assets/ui/copy.svg?raw';
 import fit from '../../assets/ui/fit.svg?raw';
 import logo from '../../assets/ui/logo.svg?raw';
 import mechanics from '../../assets/ui/mechanics.svg?raw';
@@ -29,6 +30,7 @@ export const ICON = {
   minus,
   fit,
   trash,
+  copy,
   chem,
   mechanics,
   circuit,

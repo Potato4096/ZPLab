@@ -993,23 +993,50 @@ dt {
   font-variant-numeric: tabular-nums;
 }
 
+.info-actions {
+  display: flex;
+  gap: 8px;
+  margin-top: 14px;
+}
+
+.info-copy,
 .info-remove {
   display: inline-flex;
   align-items: center;
   justify-content: center;
   gap: 6px;
-  width: 100%;
+  flex: 1 1 0;
+  min-width: 0;
   height: 34px;
-  margin-top: 14px;
-  border: 1px solid var(--danger-border);
   border-radius: 9px;
-  background: var(--danger-bg);
-  color: var(--danger-text);
   font-size: 12.5px;
   font-weight: 500;
   transition:
     background 0.15s,
     border-color 0.15s;
+}
+
+.info-copy {
+  border: 1px solid var(--line);
+  background: var(--surface-2);
+  color: var(--text-soft-2);
+}
+
+.info-copy:hover {
+  border-color: var(--line-strong);
+  background: var(--surface-3);
+  color: var(--text-strong);
+}
+
+.info-copy:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.info-remove {
+  border: 1px solid var(--danger-border);
+  background: var(--danger-bg);
+  color: var(--danger-text);
 }
 
 .info-remove:hover {
