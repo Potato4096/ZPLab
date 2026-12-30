@@ -1,5 +1,7 @@
 /** 电学元件类型与规格（纯类型，供物品定义、场景状态与求解器共享）。 */
 
+import type { Vec2 } from '../core/math';
+
 export type CircuitElementKind =
   | 'battery'
   | 'switch'
@@ -38,7 +40,9 @@ export interface TerminalRef {
 /** 拖拽接线时的预览导线数据（世界坐标，cm）。 */
 export interface WireDraft {
   from: TerminalRef;
-  pointer: { x: number; y: number };
+  /** 起拖后指针经过的轨迹采样点（世界坐标 cm，按先后顺序，不含起点）。 */
+  trail: Vec2[];
+  pointer: Vec2;
   target: TerminalRef | null;
 }
 

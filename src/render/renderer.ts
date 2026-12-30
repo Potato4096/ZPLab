@@ -8,7 +8,7 @@ import { cloneContainerState, pourLiquid } from '../chem/pour';
 import { ITEM_DEFS, type ItemDef } from '../data/items';
 import { formatMeterReading } from '../electricity/format';
 import type { TerminalRef, WireDraft } from '../electricity/types';
-import { getWireVisual } from '../electricity/wire';
+import { getWirePath } from '../electricity/wire';
 import { getPourBadgeLayout, type PourControl } from '../interaction/pour-badge';
 import { Camera, type ViewportSize } from './camera';
 import { getScenePalette, type ScenePalette } from './palette';
@@ -279,36 +279,66 @@ export class SceneRenderer {
     }
   }
 
-  /** 导线：按当前两端点（连接端吸附接线柱）绘制可伸缩的线缆素材。 */
+  /** 导线：沿两端点与中间弯折点构成的平滑路径绘制绝缘皮、高光、接触阴影与两端接线夹。 */
   private drawWireItem(ctx: CanvasRenderingContext2D, item: Item, def: ItemDef): void {
     const { camera, viewport, palette } = this;
-    const visual = getWireVisual(this.scene, this.defs, item, def);
-    const a = camera.worldToScreen(visual.left.x, visual.left.y, viewport);
-    const b = camera.worldToScreen(visual.right.x, visual.right.y, viewport);
-    if (Math.hypot(b.x - a.x, b.y - a.y) < 0.5) return;
+    const path = getWirePath(this.scene, this.defs, item, def);
+    if (path.samples.length < 2) return;
+    const points = path.samples.map((point) => camera.worldToScreen(point.x, point.y, viewport));
+    const first = points[0];
+    if (!first) return;
+
+    const trace = (offsetY: number): void => {
+      ctx.beginPath();
+      ctx.moveTo(first.x, first.y + offsetY);
+      for (let i = 1; i < points.length; i += 1) {
+        const point = points[i];
+        if (point) ctx.lineTo(point.x, point.y + offsetY);
+      }
+    };
 
     // 接触阴影：沿导线下方偏移的柔和暗线
     ctx.save();
     ctx.strokeStyle = palette.shadowMid;
     ctx.lineWidth = Math.max(3, 0.42 * camera.zoom);
     ctx.lineCap = 'round';
-    ctx.beginPath();
-    ctx.moveTo(a.x, a.y + 0.32 * camera.zoom);
-    ctx.lineTo(b.x, b.y + 0.32 * camera.zoom);
+    ctx.lineJoin = 'round';
+    trace(0.32 * camera.zoom);
     ctx.stroke();
     ctx.restore();
 
-    const art = getShapeArt(def.shape, this.theme);
-    if (!art) return;
-    const span = def.circuit?.terminalSpanCm ?? Math.max(0.8, def.widthCm - 1.2);
-    const drawWidth = def.widthCm * (visual.length / span);
+    // 导线绝缘层与上缘高光
     ctx.save();
-    ctx.translate((a.x + b.x) / 2, (a.y + b.y) / 2);
-    ctx.rotate(Math.atan2(b.y - a.y, b.x - a.x));
-    ctx.scale(camera.zoom, camera.zoom);
-    ctx.drawImage(art.base, -drawWidth / 2, -def.heightCm / 2, drawWidth, def.heightCm);
-    ctx.drawImage(art.overlay, -drawWidth / 2, -def.heightCm / 2, drawWidth, def.heightCm);
+    ctx.lineCap = 'round';
+    ctx.lineJoin = 'round';
+    ctx.strokeStyle = palette.circuitRed;
+    ctx.lineWidth = Math.max(1.8, 0.42 * camera.zoom);
+    trace(0);
+    ctx.stroke();
+    ctx.strokeStyle = 'rgba(255, 255, 255, 0.3)';
+    ctx.lineWidth = Math.max(0.8, 0.09 * camera.zoom);
+    trace(-0.11 * camera.zoom);
+    ctx.stroke();
     ctx.restore();
+
+    // 两端接线夹：独立 SVG 素材，沿端点处的路径切线摆放
+    const art = getShapeArt('wire-clip', this.theme);
+    if (!art) return;
+    const drawClip = (tip: Vec2, neighbor: Vec2): void => {
+      const angle = Math.atan2(tip.y - neighbor.y, tip.x - neighbor.x);
+      ctx.save();
+      ctx.translate(tip.x, tip.y);
+      ctx.rotate(angle);
+      ctx.scale(camera.zoom, camera.zoom);
+      ctx.drawImage(art.base, -0.5, -0.5, 1.5, 1.0);
+      ctx.drawImage(art.overlay, -0.5, -0.5, 1.5, 1.0);
+      ctx.restore();
+    };
+    const second = points[1];
+    const last = points[points.length - 1];
+    const previous = points[points.length - 2];
+    if (second) drawClip(first, second);
+    if (last && previous) drawClip(last, previous);
   }
 
   /** 小灯泡外发光：随亮度增强的径向光晕。 */

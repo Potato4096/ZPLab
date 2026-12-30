@@ -5,7 +5,15 @@ import { formatAmpere, formatWatt } from '../../electricity/format';
 import { getTerminals, terminalWorldPosition } from '../../electricity/spec';
 import { summarizeCircuit } from '../../electricity/summary';
 import type { TerminalRef } from '../../electricity/types';
-import { getWireVisual, isWireDef, resolveWireEnd } from '../../electricity/wire';
+import {
+  getWirePath,
+  getWireWaypoints,
+  isWireDef,
+  isWireItem,
+  pointAtWirePath,
+  resolveWireEnd,
+  trailWirePath,
+} from '../../electricity/wire';
 import type { SceneRenderer } from '../../render/renderer';
 import type { LabExtension, LabExtensionContext } from '../types';
 
@@ -120,25 +128,23 @@ function drawCurrentDots(
     if (!def || !isWireDef(def)) continue;
     const current = solution.wireCurrents[item.id] ?? 0;
     if (Math.abs(current) < CURRENT_DOT_EPS) continue;
-    const visual = getWireVisual(ctx.scene, ctx.defs, item, def);
-    if (visual.length < 0.5) continue;
-    const a = renderer.camera.worldToScreen(visual.left.x, visual.left.y, renderer.viewport);
-    const b = renderer.camera.worldToScreen(visual.right.x, visual.right.y, renderer.viewport);
-    // 电流越大光点移动越快，但限制在可看清的范围内
+    const path = getWirePath(ctx.scene, ctx.defs, item, def);
+    if (path.length < 0.5) continue;
+    // 电流越大光点沿导线移动越快，但限制在可看清的范围内
     const speedCm = 2.6 + Math.min(6.5, Math.abs(current) * 14);
-    const count = Math.max(1, Math.round(visual.length / 3.2));
-    const phase = (time * speedCm) / visual.length;
+    const count = Math.max(1, Math.round(path.length / 3.2));
+    const phase = (time * speedCm) % path.length;
     for (let i = 0; i < count; i += 1) {
-      let t = (phase + i / count) % 1;
-      if (current < 0) t = 1 - t;
-      const x = a.x + (b.x - a.x) * t;
-      const y = a.y + (b.y - a.y) * t;
+      let along = (phase + (i / count) * path.length) % path.length;
+      if (current < 0) along = (path.length - along) % path.length;
+      const world = pointAtWirePath(path, along);
+      const p = renderer.camera.worldToScreen(world.x, world.y, renderer.viewport);
       g.save();
       g.shadowColor = palette.currentDot;
       g.shadowBlur = 7;
       g.fillStyle = palette.currentDot;
       g.beginPath();
-      g.arc(x, y, 2.5, 0, Math.PI * 2);
+      g.arc(p.x, p.y, 2.5, 0, Math.PI * 2);
       g.fill();
       g.restore();
     }
@@ -155,29 +161,50 @@ function drawWireDraft(g: CanvasRenderingContext2D, renderer: SceneRenderer, ctx
     const targetResolved = resolveWireEnd(ctx.scene, ctx.defs, draft.target);
     if (targetResolved) toWorld = targetResolved.world;
   }
-  const a = renderer.camera.worldToScreen(fromResolved.world.x, fromResolved.world.y, renderer.viewport);
-  const b = renderer.camera.worldToScreen(toWorld.x, toWorld.y, renderer.viewport);
+  const path = trailWirePath(fromResolved.world, draft.trail, toWorld);
+  if (path.samples.length === 0) return;
   const palette = renderer.palette;
-  const mx = (a.x + b.x) / 2;
-  const my = (a.y + b.y) / 2;
-  // 轻微弯曲，模拟自然垂落的软导线
-  const bendX = -(b.y - a.y) * 0.08;
-  const bendY = (b.x - a.x) * 0.08;
   g.save();
   g.strokeStyle = palette.circuitCopper;
   g.fillStyle = palette.circuitAccent;
   g.lineWidth = 2.4;
   g.lineCap = 'round';
+  g.lineJoin = 'round';
   g.setLineDash([7, 6]);
   g.beginPath();
-  g.moveTo(a.x, a.y);
-  g.quadraticCurveTo(mx + bendX, my + bendY, b.x, b.y);
+  path.samples.forEach((point, index) => {
+    const p = renderer.camera.worldToScreen(point.x, point.y, renderer.viewport);
+    if (index === 0) g.moveTo(p.x, p.y);
+    else g.lineTo(p.x, p.y);
+  });
   g.stroke();
   g.setLineDash([]);
+  const tip = renderer.camera.worldToScreen(toWorld.x, toWorld.y, renderer.viewport);
   g.beginPath();
-  g.arc(b.x, b.y, 3.6, 0, Math.PI * 2);
+  g.arc(tip.x, tip.y, 3.6, 0, Math.PI * 2);
   g.fill();
   g.restore();
+}
+
+/** 选中的导线显示中间弯折点手柄，提示可以拖动调整形状。 */
+function drawWireHandles(g: CanvasRenderingContext2D, renderer: SceneRenderer, ctx: LabExtensionContext): void {
+  for (const id of ctx.scene.getSelectedIds()) {
+    const item = ctx.scene.getItem(id);
+    const def = item ? ctx.defs[item.defId] : undefined;
+    if (!item || !isWireItem(item, def)) continue;
+    for (const waypoint of getWireWaypoints(item)) {
+      const p = renderer.camera.worldToScreen(waypoint.x, waypoint.y, renderer.viewport);
+      g.save();
+      g.beginPath();
+      g.arc(p.x, p.y, Math.max(3, 0.32 * renderer.camera.zoom), 0, Math.PI * 2);
+      g.fillStyle = renderer.palette.circuitAccent;
+      g.fill();
+      g.lineWidth = 1.4;
+      g.strokeStyle = renderer.palette.overlayHalo;
+      g.stroke();
+      g.restore();
+    }
+  }
 }
 
 export function createElectricityExtension(ctx: LabExtensionContext): LabExtension {
@@ -259,6 +286,7 @@ export function createElectricityExtension(ctx: LabExtensionContext): LabExtensi
     }
     drawCurrentDots(g, renderer, ctx, latest);
     drawWireDraft(g, renderer, ctx);
+    drawWireHandles(g, renderer, ctx);
   });
 
   recompute();

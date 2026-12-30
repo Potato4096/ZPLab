@@ -34,13 +34,14 @@ export function create(host: HTMLElement, context: LabModuleContext): LabModuleH
     defs: ELECTRICITY_DEFS,
     createInitialScene,
     hints: [
-      ['拖动接线柱到另一接线柱', '连接导线'],
-      ['拖动导线悬空端', '接到接线柱上'],
+      ['从接线柱拖出导线', '沿鼠标轨迹布线，接到另一接线柱'],
+      ['拖动导线两端', '拉伸、改接或拆下'],
+      ['拖动导线中间', '弯折调整形状'],
       ['点击开关', '切换通断'],
       ['空白拖动 / 滚轮', '平移 / 缩放'],
     ],
     canvasLabel:
-      '电学实验台画布：从元件接线柱拖到另一接线柱连接导线，拖动导线悬空端头接到接线柱，点击开关切换通断；选中导线或元件可在左侧查看读数与连接；空白处拖动平移，滚轮或双指缩放',
+      '电学实验台画布：从元件接线柱按住拖到另一接线柱，导线会沿鼠标轨迹绘制并连接两端；拖动导线两端可拉伸或改接，拖动导线中间可弯折形状；点击开关切换通断；选中导线或元件可在左侧查看读数与连接；空白处拖动平移，滚轮或双指缩放',
     extension: createElectricityExtension,
     onExit: () => context.onExit(),
   });

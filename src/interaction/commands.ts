@@ -152,7 +152,7 @@ export class ToggleSwitchCommand implements Command {
   }
 }
 
-/** 导线接线或拖动端头：保存前后快照，撤销/重做可完整恢复连接与几何。 */
+/** 导线接线、端点拉伸或弯折编辑：保存前后快照，撤销/重做可完整恢复连接、几何与弯折形状。 */
 export class EditWireCommand implements Command {
   readonly label = '调整导线';
   private readonly before: WireEditSnapshot;
@@ -185,5 +185,6 @@ function cloneWireSnapshot(snapshot: WireEditSnapshot): WireEditSnapshot {
     lengthCm: snapshot.lengthCm,
     left: snapshot.left ? { ...snapshot.left } : null,
     right: snapshot.right ? { ...snapshot.right } : null,
+    waypoints: snapshot.waypoints.map((point) => ({ x: point.x, y: point.y })),
   };
 }

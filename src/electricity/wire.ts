@@ -1,5 +1,6 @@
-/** 导线与接线柱的世界坐标几何：视觉端点、命中检测、连接与位置更新（无 DOM）。 */
+/** 导线与接线柱的世界坐标几何：端点、弯折路径、命中检测、连接与编辑（无 DOM）。 */
 
+import type { Vec2 } from '../core/math';
 import type { Item, Scene, WireEnd } from '../core/scene';
 import type { ItemDef } from '../data/items';
 import { getTerminals, terminalWorldPosition } from './spec';
@@ -9,6 +10,14 @@ import type { Terminal, TerminalId, TerminalRef } from './types';
 export const MIN_WIRE_LENGTH_CM = 1.2;
 /** 导线最大长度（cm），防止拖拽时产生跨屏的异常长线。 */
 export const MAX_WIRE_LENGTH_CM = 140;
+/** 绘制导线时指针轨迹的最小采样间距（cm）。 */
+export const WIRE_TRAIL_STEP_CM = 0.4;
+/** 轨迹简化为弯折点时允许的最大偏差（cm）。 */
+export const WIRE_TRAIL_TOLERANCE_CM = 0.16;
+/** 轨迹靠近两端时裁掉的长度（cm），让接线夹处保持平顺。 */
+const WIRE_TRAIL_END_TRIM_CM = 0.55;
+/** 导线平滑曲线的采样步长（cm）。 */
+const WIRE_CURVE_SAMPLE_CM = 0.35;
 
 /** 指向某一物品接线柱的局部信息：世界坐标、世界点与接线柱标注。 */
 export interface ResolvedTerminal {
@@ -17,16 +26,32 @@ export interface ResolvedTerminal {
   def: ItemDef;
   terminal: Terminal;
   /** 接线柱中心的世界坐标（cm）。 */
-  world: { x: number; y: number };
+  world: Vec2;
 }
 
 /** 一根导线当前的视觉端点与长度（已考虑哪些端头接在接线柱上）。 */
 export interface WireVisual {
-  left: { x: number; y: number };
-  right: { x: number; y: number };
+  left: Vec2;
+  right: Vec2;
   length: number;
   /** 从左端指向右端的方向角（弧度）。 */
   angle: number;
+}
+
+/** 导线的弯折路径模型：控制点、平滑采样点及弧长信息。 */
+export interface WirePathModel {
+  /** 控制点：左端、中间弯折点、右端（世界坐标 cm）。 */
+  control: Vec2[];
+  /** 中间弯折点（不含两端）。 */
+  waypoints: Vec2[];
+  /** 平滑后的采样点（至少两个，按左端到右端顺序）。 */
+  samples: Vec2[];
+  /** 每个采样段（samples[i] → samples[i+1]）所属的控制段索引。 */
+  spans: number[];
+  /** 每个采样点距起点的累计弧长（cm）。 */
+  cumulative: number[];
+  /** 路径总弧长（cm）。 */
+  length: number;
 }
 
 export function isWireDef(def: ItemDef | undefined): boolean {
@@ -75,7 +100,7 @@ export function resolveWireEnd(
 }
 
 /** 求导线某一端当前在世界中的位置：已连接时取接线柱位置，悬空时取导线本体的端头。 */
-function localEndWorld(wire: Item, end: TerminalId, length: number): { x: number; y: number } {
+function localEndWorld(wire: Item, end: TerminalId, length: number): Vec2 {
   const half = length / 2;
   const cos = Math.cos(wire.rotation);
   const sin = Math.sin(wire.rotation);
@@ -113,12 +138,8 @@ export function getWireVisual(
   };
 }
 
-/** 按左右端点写入导线物品的位置、朝向与长度；连接关系由调用方另行维护。 */
-export function setWireEndpoints(
-  item: Item,
-  left: { x: number; y: number },
-  right: { x: number; y: number },
-): void {
+/** 按左右端点写入导线物品的位置、朝向与长度；连接关系与弯折点由调用方另行维护。 */
+export function setWireEndpoints(item: Item, left: Vec2, right: Vec2): void {
   if (item.state.kind !== 'circuit') return;
   const dx = right.x - left.x;
   const dy = right.y - left.y;
@@ -131,10 +152,7 @@ export function setWireEndpoints(
 }
 
 /** 由两个接线柱世界坐标计算新导线的放置参数（中心、朝向、长度）。 */
-export function wirePlacement(
-  left: { x: number; y: number },
-  right: { x: number; y: number },
-): { x: number; y: number; rotation: number; lengthCm: number } {
+export function wirePlacement(left: Vec2, right: Vec2): { x: number; y: number; rotation: number; lengthCm: number } {
   const dx = right.x - left.x;
   const dy = right.y - left.y;
   const length = Math.max(MIN_WIRE_LENGTH_CM, Math.hypot(dx, dy));
@@ -146,9 +164,189 @@ export function wirePlacement(
   };
 }
 
+/** 读取导线的中间弯折点（返回副本）；无效数据会被忽略。 */
+export function getWireWaypoints(wire: Item): Vec2[] {
+  if (wire.state.kind !== 'circuit') return [];
+  const raw = wire.state.circuit.waypoints;
+  if (!raw) return [];
+  const points: Vec2[] = [];
+  for (const point of raw) {
+    if (Number.isFinite(point.x) && Number.isFinite(point.y)) points.push({ x: point.x, y: point.y });
+  }
+  return points;
+}
+
+/** 追加导线轨迹采样点：仅当与上一个采样点距离不小于 minStep 时才记录。 */
+export function appendWireTrail(trail: Vec2[], point: Vec2, minStep = WIRE_TRAIL_STEP_CM): boolean {
+  if (!Number.isFinite(point.x) || !Number.isFinite(point.y)) return false;
+  const last = trail[trail.length - 1];
+  if (last && Math.hypot(point.x - last.x, point.y - last.y) < minStep) return false;
+  trail.push({ x: point.x, y: point.y });
+  return true;
+}
+
+/** 拉姆齐-道格拉斯-普克简化：保留端点和偏离超过 tolerance 的折点。 */
+export function simplifyPolyline(points: readonly Vec2[], tolerance: number): Vec2[] {
+  if (points.length <= 2) return points.map((point) => ({ x: point.x, y: point.y }));
+  const keep = new Array<boolean>(points.length).fill(false);
+  keep[0] = true;
+  keep[points.length - 1] = true;
+  const stack: Array<[number, number]> = [[0, points.length - 1]];
+  while (stack.length > 0) {
+    const range = stack.pop();
+    if (!range) break;
+    const [first, last] = range;
+    const a = points[first];
+    const b = points[last];
+    if (!a || !b) continue;
+    let maxDistance = 0;
+    let index = -1;
+    for (let i = first + 1; i < last; i += 1) {
+      const p = points[i];
+      if (!p) continue;
+      const distance = distanceToSegment(p, a, b);
+      if (distance > maxDistance) {
+        maxDistance = distance;
+        index = i;
+      }
+    }
+    if (index !== -1 && maxDistance > tolerance) {
+      keep[index] = true;
+      stack.push([first, index], [index, last]);
+    }
+  }
+  return points.filter((_, index) => keep[index] === true).map((point) => ({ x: point.x, y: point.y }));
+}
+
+/**
+ * 把绘制时记录的指针轨迹转换为导线弯折点：
+ * 先裁掉靠近两端的轨迹点，再用折线简化保留主要转折，直线轨迹不产生弯折点。
+ */
+export function trailToWaypoints(start: Vec2, trail: readonly Vec2[], end: Vec2): Vec2[] {
+  const points: Vec2[] = [{ x: start.x, y: start.y }];
+  for (const point of trail) {
+    if (!Number.isFinite(point.x) || !Number.isFinite(point.y)) continue;
+    const last = points[points.length - 1];
+    if (last && Math.hypot(point.x - last.x, point.y - last.y) > 1e-6) points.push({ x: point.x, y: point.y });
+  }
+  points.push({ x: end.x, y: end.y });
+  const simplified = simplifyPolyline(points, WIRE_TRAIL_TOLERANCE_CM).slice(1, -1);
+  while (simplified.length > 0) {
+    const first = simplified[0];
+    if (first && Math.hypot(first.x - start.x, first.y - start.y) < WIRE_TRAIL_END_TRIM_CM) simplified.shift();
+    else break;
+  }
+  while (simplified.length > 0) {
+    const last = simplified[simplified.length - 1];
+    if (last && Math.hypot(last.x - end.x, last.y - end.y) < WIRE_TRAIL_END_TRIM_CM) simplified.pop();
+    else break;
+  }
+  return simplified;
+}
+
+/**
+ * 对控制点做 Catmull-Rom 平滑采样：曲线穿过每个控制点，
+ * 得到足够密的折线供渲染、命中检测与电流光点共用，保证三者位置一致。
+ */
+export function sampleWirePath(control: readonly Vec2[]): Omit<WirePathModel, 'control' | 'waypoints'> {
+  const points: Vec2[] = [];
+  for (const point of control) {
+    if (!Number.isFinite(point.x) || !Number.isFinite(point.y)) continue;
+    const last = points[points.length - 1];
+    if (last && Math.hypot(point.x - last.x, point.y - last.y) <= 1e-6) continue;
+    points.push({ x: point.x, y: point.y });
+  }
+  if (points.length === 0) return { samples: [], spans: [], cumulative: [], length: 0 };
+  if (points.length === 1) return { samples: [points[0]], spans: [], cumulative: [0], length: 0 };
+
+  const samples: Vec2[] = [];
+  const spans: number[] = [];
+  const count = points.length;
+  for (let i = 0; i < count - 1; i += 1) {
+    const p0 = points[Math.max(0, i - 1)] as Vec2;
+    const p1 = points[i] as Vec2;
+    const p2 = points[i + 1] as Vec2;
+    const p3 = points[Math.min(count - 1, i + 2)] as Vec2;
+    const dist = Math.hypot(p2.x - p1.x, p2.y - p1.y);
+    const steps = Math.min(64, Math.max(1, Math.ceil(dist / WIRE_CURVE_SAMPLE_CM)));
+    for (let s = 0; s < steps; s += 1) {
+      const t = s / steps;
+      const t2 = t * t;
+      const t3 = t2 * t;
+      const x =
+        0.5 *
+        (2 * p1.x +
+          (-p0.x + p2.x) * t +
+          (2 * p0.x - 5 * p1.x + 4 * p2.x - p3.x) * t2 +
+          (-p0.x + 3 * p1.x - 3 * p2.x + p3.x) * t3);
+      const y =
+        0.5 *
+        (2 * p1.y +
+          (-p0.y + p2.y) * t +
+          (2 * p0.y - 5 * p1.y + 4 * p2.y - p3.y) * t2 +
+          (-p0.y + 3 * p1.y - 3 * p2.y + p3.y) * t3);
+      if (samples.length > 0) spans.push(s === 0 ? i - 1 : i);
+      samples.push({ x, y });
+    }
+  }
+  spans.push(count - 2);
+  samples.push({ x: (points[count - 1] as Vec2).x, y: (points[count - 1] as Vec2).y });
+
+  const cumulative: number[] = [0];
+  let length = 0;
+  for (let i = 1; i < samples.length; i += 1) {
+    const a = samples[i - 1] as Vec2;
+    const b = samples[i] as Vec2;
+    length += Math.hypot(b.x - a.x, b.y - a.y);
+    cumulative.push(length);
+  }
+  return { samples, spans, cumulative, length };
+}
+
+/** 取得一根导线的完整弯折路径：两端吸附接线柱，中间穿过记录的弯折点。 */
+export function getWirePath(scene: Scene, defs: Readonly<Record<string, ItemDef>>, wire: Item, def: ItemDef): WirePathModel {
+  const visual = getWireVisual(scene, defs, wire, def);
+  const waypoints = getWireWaypoints(wire);
+  const control: Vec2[] = [{ x: visual.left.x, y: visual.left.y }, ...waypoints, { x: visual.right.x, y: visual.right.y }];
+  return { control, waypoints, ...sampleWirePath(control) };
+}
+
+/** 由起终点和指针轨迹直接得到预览路径（与最终创建的导线采用同一套简化与平滑规则）。 */
+export function trailWirePath(start: Vec2, trail: readonly Vec2[], end: Vec2): WirePathModel {
+  const waypoints = trailToWaypoints(start, trail, end);
+  const control: Vec2[] = [{ x: start.x, y: start.y }, ...waypoints, { x: end.x, y: end.y }];
+  return { control, waypoints, ...sampleWirePath(control) };
+}
+
+/** 取路径上距起点弧长为 distance（cm）处的点，用于电流光点沿弯折导线运动。 */
+export function pointAtWirePath(
+  path: Pick<WirePathModel, 'samples' | 'cumulative' | 'length'>,
+  distance: number,
+): Vec2 {
+  const { samples, cumulative, length } = path;
+  const first = samples[0];
+  const last = samples[samples.length - 1];
+  if (!first || !last) return { x: 0, y: 0 };
+  if (distance <= 0 || length <= 1e-9) return { x: first.x, y: first.y };
+  if (distance >= length) return { x: last.x, y: last.y };
+  let low = 0;
+  let high = cumulative.length - 1;
+  while (low + 1 < high) {
+    const mid = Math.floor((low + high) / 2);
+    if ((cumulative[mid] ?? 0) <= distance) low = mid;
+    else high = mid;
+  }
+  const a = samples[low] ?? first;
+  const b = samples[low + 1] ?? last;
+  const c0 = cumulative[low] ?? 0;
+  const c1 = cumulative[low + 1] ?? c0;
+  const t = c1 - c0 > 1e-9 ? (distance - c0) / (c1 - c0) : 0;
+  return { x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t };
+}
+
 /**
  * 拖动导线某一端头：另一端保持不动（若已连接则固定在接线柱上），
- * 被拖端头跟随指针并限制在允许长度范围内；被拖端头的连接被清除。
+ * 被拖端头跟随指针并限制在允许长度范围内；被拖端头的连接被清除，弯折点保持原位。
  */
 export function dragWireEnd(
   scene: Scene,
@@ -156,7 +354,7 @@ export function dragWireEnd(
   wire: Item,
   def: ItemDef,
   end: TerminalId,
-  pointer: { x: number; y: number },
+  pointer: Vec2,
 ): void {
   if (wire.state.kind !== 'circuit') return;
   const visual = getWireVisual(scene, defs, wire, def);
@@ -180,7 +378,7 @@ export function dragWireEnd(
   wire.state.circuit[end] = null;
 }
 
-/** 把导线某一端接到目标接线柱；若另一端悬空则保持原位，另一端已连接则保持其连接。 */
+/** 把导线某一端接到目标接线柱；另一端位置与弯折点保持不变。 */
 export function connectWireEnd(
   scene: Scene,
   defs: Readonly<Record<string, ItemDef>>,
@@ -200,12 +398,30 @@ export function connectWireEnd(
   return true;
 }
 
+/** 在弯折点列表的 index 处插入一个新弯折点（越界时钳制到两端），返回实际索引。 */
+export function insertWireWaypoint(wire: Item, index: number, point: Vec2): number {
+  if (wire.state.kind !== 'circuit') return -1;
+  const waypoints = getWireWaypoints(wire);
+  const clamped = Math.min(Math.max(index, 0), waypoints.length);
+  waypoints.splice(clamped, 0, { x: point.x, y: point.y });
+  wire.state.circuit.waypoints = waypoints;
+  return clamped;
+}
+
+/** 移动第 index 个弯折点到新位置，返回是否成功。 */
+export function moveWireWaypoint(wire: Item, index: number, point: Vec2): boolean {
+  if (wire.state.kind !== 'circuit') return false;
+  const waypoints = getWireWaypoints(wire);
+  const target = waypoints[index];
+  if (!target) return false;
+  target.x = point.x;
+  target.y = point.y;
+  wire.state.circuit.waypoints = waypoints;
+  return true;
+}
+
 /** 点到线段的距离（cm）。 */
-export function distanceToSegment(
-  p: { x: number; y: number },
-  a: { x: number; y: number },
-  b: { x: number; y: number },
-): number {
+export function distanceToSegment(p: Vec2, a: Vec2, b: Vec2): number {
   const dx = b.x - a.x;
   const dy = b.y - a.y;
   const lengthSq = dx * dx + dy * dy;
@@ -215,11 +431,46 @@ export function distanceToSegment(
   return Math.hypot(p.x - (a.x + dx * t), p.y - (a.y + dy * t));
 }
 
+/** 点到路径采样折线的最近点及所属控制段。 */
+function nearestOnPath(
+  point: Vec2,
+  path: WirePathModel,
+): { distance: number; closest: Vec2; spanIndex: number } | null {
+  const { samples, spans } = path;
+  const first = samples[0];
+  if (!first) return null;
+  if (samples.length === 1) {
+    return { distance: Math.hypot(point.x - first.x, point.y - first.y), closest: { ...first }, spanIndex: 0 };
+  }
+  let bestDistance = Number.POSITIVE_INFINITY;
+  let bestPoint: Vec2 = { ...first };
+  let bestSpan = 0;
+  for (let i = 0; i < samples.length - 1; i += 1) {
+    const a = samples[i];
+    const b = samples[i + 1];
+    if (!a || !b) continue;
+    const dx = b.x - a.x;
+    const dy = b.y - a.y;
+    const lengthSq = dx * dx + dy * dy;
+    let t = lengthSq > 1e-12 ? ((point.x - a.x) * dx + (point.y - a.y) * dy) / lengthSq : 0;
+    t = Math.min(1, Math.max(0, t));
+    const px = a.x + dx * t;
+    const py = a.y + dy * t;
+    const distance = Math.hypot(point.x - px, point.y - py);
+    if (distance < bestDistance) {
+      bestDistance = distance;
+      bestPoint = { x: px, y: py };
+      bestSpan = spans[i] ?? 0;
+    }
+  }
+  return { distance: bestDistance, closest: bestPoint, spanIndex: bestSpan };
+}
+
 /** 命中最近的元件接线柱（忽略导线与无效引用）。 */
 export function findTerminalAt(
   scene: Scene,
   defs: Readonly<Record<string, ItemDef>>,
-  point: { x: number; y: number },
+  point: Vec2,
   radiusCm: number,
 ): ResolvedTerminal | null {
   let best: ResolvedTerminal | null = null;
@@ -245,55 +496,108 @@ export function findTerminalAt(
   return best;
 }
 
-/** 命中最近的悬空导线端头；已接在接线柱上的端头不参与（从其接线柱起拖是接新线）。 */
-export function findFreeWireEndAt(
+/** 导线端头命中信息：悬空端与已接端都可拖动（拉伸、改接或拆下）。 */
+export interface WireEndHit {
+  wire: Item;
+  def: ItemDef;
+  end: TerminalId;
+  world: Vec2;
+  /** 该端当前是否接在接线柱上。 */
+  connected: boolean;
+}
+
+/** 命中最近的导线端头（含已连接端）。 */
+export function findWireEndAt(
   scene: Scene,
   defs: Readonly<Record<string, ItemDef>>,
-  point: { x: number; y: number },
+  point: Vec2,
   radiusCm: number,
-): { wire: Item; def: ItemDef; end: TerminalId; world: { x: number; y: number } } | null {
-  let best: { wire: Item; def: ItemDef; end: TerminalId; world: { x: number; y: number } } | null = null;
+): WireEndHit | null {
+  let best: WireEndHit | null = null;
   let bestDistance = radiusCm;
   for (const item of scene.listItems()) {
     const def = defs[item.defId];
     if (!isWireItem(item, def) || !def || item.state.kind !== 'circuit') continue;
     const visual = getWireVisual(scene, defs, item, def);
     for (const end of ['left', 'right'] as const) {
-      if (resolveWireEnd(scene, defs, item.state.circuit[end])) continue;
       const world = end === 'left' ? visual.left : visual.right;
       const distance = Math.hypot(point.x - world.x, point.y - world.y);
       if (distance <= bestDistance) {
         bestDistance = distance;
-        best = { wire: item, def, end, world };
+        best = {
+          wire: item,
+          def,
+          end,
+          world: { x: world.x, y: world.y },
+          connected: resolveWireEnd(scene, defs, item.state.circuit[end]) !== null,
+        };
       }
     }
   }
   return best;
 }
 
-/** 命中导线本体（按当前视觉端点的线段距离）。 */
-export function findWireAt(
+/** 命中导线已有的中间弯折点。 */
+export function findWireWaypointAt(
   scene: Scene,
   defs: Readonly<Record<string, ItemDef>>,
-  point: { x: number; y: number },
+  point: Vec2,
   radiusCm: number,
-): { wire: Item; def: ItemDef } | null {
-  let best: { wire: Item; def: ItemDef } | null = null;
+): { wire: Item; def: ItemDef; index: number; world: Vec2 } | null {
+  let best: { wire: Item; def: ItemDef; index: number; world: Vec2 } | null = null;
   let bestDistance = radiusCm;
   for (const item of scene.listItems()) {
     const def = defs[item.defId];
     if (!isWireItem(item, def) || !def) continue;
-    const visual = getWireVisual(scene, defs, item, def);
-    const distance = distanceToSegment(point, visual.left, visual.right);
-    if (distance <= bestDistance) {
-      bestDistance = distance;
-      best = { wire: item, def };
+    const waypoints = getWireWaypoints(item);
+    for (let index = 0; index < waypoints.length; index += 1) {
+      const world = waypoints[index];
+      if (!world) continue;
+      const distance = Math.hypot(point.x - world.x, point.y - world.y);
+      if (distance <= bestDistance) {
+        bestDistance = distance;
+        best = { wire: item, def, index, world: { x: world.x, y: world.y } };
+      }
     }
   }
   return best;
 }
 
-/** 导线可撤销编辑所需的完整快照：位置、朝向、长度与两端连接。 */
+/** 导线本体命中信息：最近点、所在控制段与完整路径模型。 */
+export interface WireHit {
+  wire: Item;
+  def: ItemDef;
+  distance: number;
+  closest: Vec2;
+  /** 最近点所在控制段的索引，即插入新弯折点时在 waypoints 中的位置。 */
+  spanIndex: number;
+  path: WirePathModel;
+}
+
+/** 命中导线本体（按弯折路径的采样折线计算距离）。 */
+export function findWireAt(
+  scene: Scene,
+  defs: Readonly<Record<string, ItemDef>>,
+  point: Vec2,
+  radiusCm: number,
+): WireHit | null {
+  let best: WireHit | null = null;
+  let bestDistance = radiusCm;
+  for (const item of scene.listItems()) {
+    const def = defs[item.defId];
+    if (!isWireItem(item, def) || !def) continue;
+    const path = getWirePath(scene, defs, item, def);
+    const nearest = nearestOnPath(point, path);
+    if (!nearest) continue;
+    if (nearest.distance <= bestDistance) {
+      bestDistance = nearest.distance;
+      best = { wire: item, def, distance: nearest.distance, closest: nearest.closest, spanIndex: nearest.spanIndex, path };
+    }
+  }
+  return best;
+}
+
+/** 导线可撤销编辑所需的完整快照：位置、朝向、长度、两端连接与弯折点。 */
 export interface WireEditSnapshot {
   x: number;
   y: number;
@@ -301,6 +605,7 @@ export interface WireEditSnapshot {
   lengthCm: number | undefined;
   left: WireEnd | null;
   right: WireEnd | null;
+  waypoints: Vec2[];
 }
 
 function cloneWireEnd(end: WireEnd | null | undefined): WireEnd | null {
@@ -317,6 +622,7 @@ export function captureWireEdit(item: Item): WireEditSnapshot | null {
     lengthCm: circuit.lengthCm,
     left: cloneWireEnd(circuit.left),
     right: cloneWireEnd(circuit.right),
+    waypoints: getWireWaypoints(item),
   };
 }
 
@@ -331,6 +637,7 @@ export function applyWireEdit(scene: Scene, wireId: string, snapshot: WireEditSn
     lengthCm: snapshot.lengthCm,
     left: cloneWireEnd(snapshot.left),
     right: cloneWireEnd(snapshot.right),
+    waypoints: snapshot.waypoints.map((point) => ({ x: point.x, y: point.y })),
   };
   scene.notifyItemChanged(wireId, 'wire');
 }

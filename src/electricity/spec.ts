@@ -136,10 +136,13 @@ export function describeCircuitRuntime(
     case 'voltmeter':
       push('读数', formatMeterReading(spec.kind, state.reading ?? 0, state.overRange ?? false));
       break;
-    case 'wire':
+    case 'wire': {
       push('左端', describeWireEnd(scene, defs, state.left));
       push('右端', describeWireEnd(scene, defs, state.right));
+      const waypointCount = state.waypoints?.length ?? 0;
+      if (waypointCount > 0) push('弯折', `${waypointCount} 处`);
       break;
+    }
   }
   return rows;
 }

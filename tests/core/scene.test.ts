@@ -61,6 +61,16 @@ describe('Scene', () => {
     if (copy.kind === 'circuit') expect(copy.circuit.right).toBeNull();
   });
 
+  it('cloneItemState 与 createCircuitState 深拷贝导线弯折点', () => {
+    const waypoints = [{ x: 1, y: -2 }];
+    const state: ItemState = { kind: 'circuit', circuit: createCircuitState({ waypoints }) };
+    waypoints[0] = { x: 99, y: 99 };
+    expect(state.circuit.waypoints).toEqual([{ x: 1, y: -2 }]);
+    const copy = cloneItemState(state);
+    if (copy.kind === 'circuit' && copy.circuit.waypoints?.[0]) copy.circuit.waypoints[0].x = 42;
+    expect(state.circuit.waypoints).toEqual([{ x: 1, y: -2 }]);
+  });
+
   it('移动物品会发出事件，位置未变或参数非法时不发', () => {
     const scene = new Scene();
     const item = scene.addItem({ defId: 'beaker', x: 0, y: 0 });

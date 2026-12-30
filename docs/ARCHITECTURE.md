@@ -103,10 +103,10 @@ interface ContainerState {
 电学相关代码位于 `src/electricity/`（计算与规格，无 DOM）与 `src/modules/electricity/`（实验台模块），当前已完成元件规格、接线柱几何、场景网表、MNA 求解与交互渲染（T17–T19）：
 
 1. **元件模型**：`CircuitSpec` 记录元件类型（干电池、开关、小灯泡、定值电阻、电流表、电压表、导线）以及电动势、内阻/电阻、额定电压/电流、电表量程与接线柱布局；每件元件有左右两个接线柱，`getTerminals` / `terminalWorldPosition` 给出局部与场景坐标（考虑物品位置与旋转），电源与电表左负右正。
-2. **状态与连接**：场景物品以 `state.kind === 'circuit'` 保存开关开合（`closed`）、灯泡亮度（`brightness`）、电表读数与超量程（`reading` / `overRange`）、求解器写回的电压/电流/功率（`voltageV` / `currentA` / `powerW`）以及导线长度与两端连接的元件接线柱（`lengthCm` / `left` / `right`）；导线为 0 Ω 理想导体，开关断开时视为开路。
+2. **状态与连接**：场景物品以 `state.kind === 'circuit'` 保存开关开合（`closed`）、灯泡亮度（`brightness`）、电表读数与超量程（`reading` / `overRange`）、求解器写回的电压/电流/功率（`voltageV` / `currentA` / `powerW`）以及导线长度、两端连接的元件接线柱与弯折点（`lengthCm` / `left` / `right` / `waypoints`，弯折点为世界坐标 cm、按左端到右端顺序，缺省或空数组表示直线）；导线为 0 Ω 理想导体，开关断开时视为开路。
 3. **场景网表**：`solveSceneCircuit` 用并查集把所有导线连接的接线柱并成节点，闭合开关两端并接为同一节点；电池映射为带内阻电压源（右端子为正），灯泡/电阻/电表映射为电阻，导线与开关不产生支路结果。
 4. **MNA 求解与导线电流**：`solveMna` 列写节点 KCL 与电压源约束 `V+ − V− = E`，带内阻电压源拆为内阻与理想电压源串联并引入内部节点；每个连通分量取最小编号节点为参考地，高斯-约当消元带部分主元。支路约定 `voltageV = V左 − V右`、`currentA` 为左→右电流、`powerW` 为吸收功率（电池放电为负）；灯泡亮度 = 实际功率 / 额定功率（钳制 0–1），电流表读数 = −电流（从“+”流入为正），电压表读数 = −`voltageV`，超量程标记 `overRange`。场景求解另以导线和闭合开关为边在接线柱顶点上建生成森林，按子树注入电流分配每根导线的左→右电流 `wireCurrents`（并联冗余边记 0），供电流光点动画使用。
-5. **交互与渲染**：`src/electricity/wire.ts` 计算导线视觉端点（连接端吸附接线柱、悬空端留在导线本体）、命中检测与端头拖动/连接，元件移动后导线端点无需改写数据即可跟随；`LabController` 支持从接线柱拖出新导线、拖动悬空端接线、点击开关切换（均经命令撤销），悬停接线柱与有效目标分别高亮。电学扩展监听场景事件求解并写回读数，在属性栏底部展示电路状态（未接电源 / 断路 / 通路 / 电路冲突）、最大电流与电源输出功率；渲染器与素材层按状态选用开关闭合素材、拉伸导线、叠加灯泡光晕与灯丝高亮、绘制电表指针与读数胶囊、沿导线绘制电流光点。
+5. **交互与渲染**：`src/electricity/wire.ts` 负责导线几何与命中：端头取当前接线柱世界坐标（悬空端取导线本体端点），路径由两端与 `waypoints` 控制点经 Catmull-Rom 样条采样为带弧长与段索引的折线（`getWirePath`），因此元件移动后导线自然拉伸而弯折形状保持。`LabController` 起拖接线柱时以 `appendWireTrail` 记录轨迹、`trailToWaypoints` 生成弯折点并新建导线；按住导线中间或已有手柄进入弯折手势（首次移动才 `insertWireWaypoint`，随后 `moveWireWaypoint`）；端头手势对所有端头生效，可拖离、改接或拆下并实时拉伸；预览导线用 `trailWirePath` 与成品同规则绘制；以上编辑均经命令撤销，悬停接线柱、端头与有效目标分别高亮。电学扩展监听场景事件求解并写回读数，在属性栏底部展示电路状态（未接电源 / 断路 / 通路 / 电路冲突）、最大电流与电源输出功率；渲染器与素材层按状态选用开关闭合素材、沿路径折线绘制导线与切线方向的接线夹、叠加灯泡光晕与灯丝高亮、绘制电表指针与读数胶囊，并沿路径弧长绘制电流光点，选中导线时叠加弯折点手柄。
 
 ## 7. 多页结构与独立板块页面
 
@@ -125,7 +125,7 @@ interface ContainerState {
 
 - 静态图形一律以独立 SVG 文件存放在 `src/assets/`：界面图标在 `icons/`，物品造型（实验器皿、力学器材、电路元件）在 `shapes/`，业务代码不直接拼路径或内联 SVG。
 - 器皿 SVG 的 `viewBox` 与物品包围盒一致（cm），内部分 `base` / `overlay` 两层并在 `<defs>` 中声明内腔 `#cavity`；加载器按主题替换配色变量后预解码为图像缓存，渲染层只叠合图层并绘制动态液体。
-- 新增物品造型只需添加与 `ItemShape` 同名的 SVG 文件（如开关闭合态 `switch-closed.svg` 由后续渲染按状态选用）；图标与物品素材均为自绘，来源登记在 `docs/CREDITS.md`。
+- 新增物品造型只需添加与 `ItemShape` 同名的 SVG 文件（如开关闭合态 `switch-closed.svg` 由后续渲染按状态选用）；独立于物品形状的叠加素材按名取用，如导线两端按路径切线方向旋转绘制的接线夹 `wire-clip.svg`；图标与物品素材均为自绘，来源登记在 `docs/CREDITS.md`。
 
 ## 8. 存储
 
@@ -151,4 +151,5 @@ interface ContainerState {
 | 电学模块骨架与电路元件（规格、接线柱、状态、SVG 素材） | 已完成（`src/electricity/`、`src/modules/electricity/`） |
 | 电学求解器（MNA 节点法、场景网表、亮度与电表读数） | 已完成（`src/electricity/mna.ts`、`circuit.ts`） |
 | 电学接线交互、开关切换与动态渲染 | 已完成（`src/electricity/wire.ts`、`src/modules/electricity/extension.ts`、`src/render/shapes.ts`、`src/render/renderer.ts`） |
+| 导线自由轨迹、弯折编辑与两端拉伸 | 已完成（`src/electricity/wire.ts`、`src/interaction/lab-controller.ts`、`src/render/renderer.ts`、`src/assets/shapes/wire-clip.svg`） |
 | 本地存档、PWA 离线 | 待办 |

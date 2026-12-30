@@ -6,6 +6,11 @@
 
 ### 新增
 
+- 导线沿轨迹绘制：从接线柱拖出导线时按指针轨迹采样（约 0.4 cm 步长）并在松手时用 Ramer–Douglas–Peucker 简化为弯折点存入 `CircuitState.waypoints`；预览与成品共用 Catmull-Rom 平滑路径，直线轨迹不产生弯折点。
+- 导线弯折编辑：按住导线中间即在按下处插入弯折点并可拖动，选中导线的弯折点显示手柄；弯折、拉伸与改接均以 `EditWireCommand` 记录快照，可撤销/重做，属性栏新增「弯折: N 处」。
+- 导线两端可拖：`findWireEndAt` 同时命中已连接端与悬空端，拖动已连接端会断开并实时拉伸、松手落在其他接线柱即改接；元件移动时导线端点跟随接线柱拉伸/缩短而弯折点保持不动。
+- 导线渲染与素材：`getWirePath` 输出带弧长与段索引的采样折线；渲染器按折线绘制接触阴影、绝缘皮与高光，两端按路径切线方向旋转绘制新增素材 `src/assets/shapes/wire-clip.svg`（接线夹）；电流光点改按路径弧长排布与流动，选中导线显示弯折手柄。
+- 新增测试 9 条（导线轨迹与弯折 8 条、场景弯折点深拷贝 1 条），并改写端头查找与属性栏导线断言，总计 207 条。
 - 多页架构：主页 `index.html` 与各学科板块拆分为独立 HTML 页面（`inorganic.html`、`mechanics.html`、`electricity.html`）；主页板块卡片改为指向对应页面的链接，实验台「板块」按钮整页返回 `index.html`。每个页面只加载自身入口脚本与共享运行时，可直接访问、刷新与分享（ADR 0003）。
 - 板块页面入口：新增 `src/entries/<id>.ts` 与 `src/ui/module-page.ts`，统一处理主题初始化与切换、标题、素材预加载、实验台挂载及加载失败提示；各页首屏前套用本地保存的主题，跨页保持亮暗主题。
 - 构建多入口：`ModuleManifest` 以 `page` 取代 `load`，`src/data/modules.ts` 只保留元信息，`vite.config.ts` 据清单生成 `rollupOptions.input`；开启 `allowImportingTsExtensions`。
@@ -74,6 +79,7 @@
 
 ### 变更
 
+- 导线由「只能两端直连、仅悬空端可拖」改为「沿轨迹自由布线 + 弯折形状编辑」：已连接端头也可直接拖动改接或拆下（原先悬空端编辑函数 `findFreeWireEndAt` 移除），在接线柱上起拖仍优先用于新建导线；电学操作提示与画布说明同步更新。
 - 主页不再在页内动态加载模块：移除 `renderHome` 的加载态、错误提示与 `ModuleManifest.load`，移除对应 `.is-loading`、`.modules__error` 样式与 `breathe` 动画，新增板块页面启动占位与错误样式。
 - 界面图标由内联 SVG 字符串改为导入 `src/assets/icons/*.svg`；器皿渲染改为组合预加载的 SVG 素材图层；`LabModule` 新增可选 `preload()` 钩子，`main.ts` 在挂载模块前等待素材就绪。
 - 提交规范：任务拆分为多个可独立验收的小任务时，每个小任务单独提交，并同步更新 CHANGELOG 与任务文档。
