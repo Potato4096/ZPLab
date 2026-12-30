@@ -1,7 +1,7 @@
 /** 导线与接线柱的世界坐标几何：端点、普通曲线路径、命中检测、连接与编辑（无 DOM）。 */
 
 import type { Vec2 } from '../core/math';
-import type { Item, Scene, WireEnd } from '../core/scene';
+import type { Item, Scene, WireCurveOffset, WireEnd } from '../core/scene';
 import type { ItemDef } from '../data/items';
 import { getTerminals, terminalWorldPosition } from './spec';
 import type { Terminal, TerminalId, TerminalRef } from './types';
@@ -20,6 +20,8 @@ export const WIRE_SAG_MAX_CM = 6;
 const WIRE_CURVE_SAMPLE_CM = 0.35;
 /** 单根导线弧线的最大采样段数。 */
 const WIRE_CURVE_MAX_SEGMENTS = 64;
+/** 自由拉伸时控制点相对弦中点的最大偏移（cm），避免拖出极端夸张的曲线。 */
+export const WIRE_CURVE_OFFSET_LIMIT_CM = 80;
 
 /** 指向某一物品接线柱的局部信息：世界坐标、世界点与接线柱标注。 */
 export interface ResolvedTerminal {
@@ -169,24 +171,59 @@ export function wireSagCm(span: number): number {
 }
 
 /**
- * 普通导线弧线的控制点：取两端中点，沿弦的垂线方向偏移一个下垂量。
- * 水平导线统一向下垂（世界 +y 方向），竖直导线统一向右鼓出，方向与两端先后无关。
+ * 普通导线弧线的控制点：取两端中点，沿弦的垂线方向偏移。
+ * 未自定义时按两端距离自然下垂（水平导线统一朝屏幕 +y 方向，竖直导线统一向右鼓出，与两端先后无关）；
+ * 自定义时使用相对弦中点的偏移（along 沿左→右弦方向，across 沿自然下垂法线方向）。
  */
-export function wireCurveControl(left: Vec2, right: Vec2): Vec2 {
+export function wireCurveControl(left: Vec2, right: Vec2, curve?: WireCurveOffset | null): Vec2 {
   const dx = right.x - left.x;
   const dy = right.y - left.y;
   const span = Math.hypot(dx, dy);
   const mid: Vec2 = { x: (left.x + right.x) / 2, y: (left.y + right.y) / 2 };
   if (span < 1e-6) return mid;
-  let nx = -dy / span;
-  let ny = dx / span;
-  // 让弧线朝屏幕下方（+y）垂；接近竖直时固定向右侧（+x）鼓出
+  const ex = dx / span;
+  const ey = dy / span;
+  let nx = -ey;
+  let ny = ex;
+  // 自然法线：让弧线朝屏幕下方（+y）垂；接近竖直时固定向右侧（+x）鼓出
   if (ny < -1e-9 || (Math.abs(ny) <= 1e-9 && nx < 0)) {
     nx = -nx;
     ny = -ny;
   }
+  if (curve) {
+    const along = clampCurveOffset(curve.along);
+    const across = clampCurveOffset(curve.across);
+    return { x: mid.x + ex * along + nx * across, y: mid.y + ey * along + ny * across };
+  }
   const sag = wireSagCm(span);
   return { x: mid.x + nx * sag, y: mid.y + ny * sag };
+}
+
+function clampCurveOffset(value: number): number {
+  if (!Number.isFinite(value)) return 0;
+  return Math.min(WIRE_CURVE_OFFSET_LIMIT_CM, Math.max(-WIRE_CURVE_OFFSET_LIMIT_CM, value));
+}
+
+/** 由控制点世界坐标反算相对弦中点的偏移（供自由拉伸写入状态）。 */
+export function wireCurveOffsetFromControl(left: Vec2, right: Vec2, control: Vec2): WireCurveOffset | null {
+  const dx = right.x - left.x;
+  const dy = right.y - left.y;
+  const span = Math.hypot(dx, dy);
+  if (span < 1e-6) return null;
+  const ex = dx / span;
+  const ey = dy / span;
+  let nx = -ey;
+  let ny = ex;
+  if (ny < -1e-9 || (Math.abs(ny) <= 1e-9 && nx < 0)) {
+    nx = -nx;
+    ny = -ny;
+  }
+  const ox = control.x - (left.x + right.x) / 2;
+  const oy = control.y - (left.y + right.y) / 2;
+  return {
+    along: clampCurveOffset(ox * ex + oy * ey),
+    across: clampCurveOffset(ox * nx + oy * ny),
+  };
 }
 
 function sampleQuadraticCurve(left: Vec2, control: Vec2, right: Vec2): WirePathModel {
@@ -219,12 +256,12 @@ function sampleQuadraticCurve(left: Vec2, control: Vec2, right: Vec2): WirePathM
   };
 }
 
-/** 由两端点生成一根导线的普通弧线路径（预览与成品共用同一规则）。 */
-export function wireCurvePath(left: Vec2, right: Vec2): WirePathModel {
-  return sampleQuadraticCurve(left, wireCurveControl(left, right), right);
+/** 由两端点生成一根导线的普通弧线路径（预览与成品共用同一规则，可带自由拉伸偏移）。 */
+export function wireCurvePath(left: Vec2, right: Vec2, curve?: WireCurveOffset | null): WirePathModel {
+  return sampleQuadraticCurve(left, wireCurveControl(left, right, curve), right);
 }
 
-/** 取得一根导线的当前路径：两端吸附接线柱或悬空端，中间为自然下垂的普通弧线。 */
+/** 取得一根导线的当前路径：两端吸附接线柱或悬空端，中间为普通弧线（或自由拉伸后的弧线）。 */
 export function getWirePath(
   scene: Scene,
   defs: Readonly<Record<string, ItemDef>>,
@@ -232,7 +269,14 @@ export function getWirePath(
   def: ItemDef,
 ): WirePathModel {
   const visual = getWireVisual(scene, defs, wire, def);
-  return wireCurvePath(visual.left, visual.right);
+  const curve = wire.state.kind === 'circuit' ? wire.state.circuit.curve : undefined;
+  return wireCurvePath(visual.left, visual.right, curve);
+}
+
+/** 清除导线的自由拉伸形状，恢复自然下垂的普通弧线。 */
+export function resetWireCurve(item: Item): void {
+  if (item.state.kind !== 'circuit') return;
+  delete item.state.circuit.curve;
 }
 
 /** 取路径上距起点弧长为 distance（cm）处的点，用于电流光点沿导线运动。 */
@@ -293,6 +337,38 @@ export function dragWireEnd(
   const right = end === 'left' ? fixed : moving;
   setWireEndpoints(wire, left, right);
   wire.state.circuit[end] = null;
+  // 端点被拉伸后弧线按新两端重新自然下垂，不再保留此前的自由拉伸形状
+  delete wire.state.circuit.curve;
+}
+
+/**
+ * 拖动导线弧线自由拉伸：两端保持不动（连接关系不变），让抓取点沿曲线参数 param 跟随指针。
+ * 弧线仍是单条二次贝塞尔普通曲线，只调整控制点偏移并写入导线状态。
+ */
+export function dragWireCurve(
+  scene: Scene,
+  defs: Readonly<Record<string, ItemDef>>,
+  wire: Item,
+  def: ItemDef,
+  param: number,
+  pointer: Vec2,
+): void {
+  if (wire.state.kind !== 'circuit') return;
+  const visual = getWireVisual(scene, defs, wire, def);
+  const span = Math.hypot(visual.right.x - visual.left.x, visual.right.y - visual.left.y);
+  if (span < 1e-6) return;
+  // 限制抓取参数不过分靠近端点，避免求解控制点时放大倍数过大
+  const t = Math.min(0.82, Math.max(0.18, Number.isFinite(param) ? param : 0.5));
+  const u = 1 - t;
+  const weight = 2 * t * u;
+  const control: Vec2 = {
+    x: (pointer.x - u * u * visual.left.x - t * t * visual.right.x) / weight,
+    y: (pointer.y - u * u * visual.left.y - t * t * visual.right.y) / weight,
+  };
+  const offset = wireCurveOffsetFromControl(visual.left, visual.right, control);
+  if (!offset) return;
+  wire.state.circuit.curve = offset;
+  scene.notifyItemChanged(wire.id, 'wire-drag');
 }
 
 /** 把导线某一端接到目标接线柱；另一端位置保持不变。 */
@@ -312,6 +388,8 @@ export function connectWireEnd(
   const right = end === 'left' ? visual.right : resolved.world;
   setWireEndpoints(wire, left, right);
   wire.state.circuit[end] = { itemId: resolved.item.id, terminal: resolved.ref.terminal };
+  // 改接到新的接线柱后弧线按新两端重新自然下垂
+  delete wire.state.circuit.curve;
   return true;
 }
 
@@ -326,17 +404,22 @@ export function distanceToSegment(p: Vec2, a: Vec2, b: Vec2): number {
   return Math.hypot(p.x - (a.x + dx * t), p.y - (a.y + dy * t));
 }
 
-/** 点到曲线采样折线的最近点。 */
-function nearestOnPath(point: Vec2, path: WirePathModel): { distance: number; closest: Vec2 } | null {
+/** 点到曲线采样折线的最近点，并给出最近点对应的曲线参数（0–1）。 */
+function nearestOnPath(
+  point: Vec2,
+  path: WirePathModel,
+): { distance: number; closest: Vec2; param: number } | null {
   const { samples } = path;
   const first = samples[0];
   if (!first) return null;
   if (samples.length === 1) {
-    return { distance: Math.hypot(point.x - first.x, point.y - first.y), closest: { ...first } };
+    return { distance: Math.hypot(point.x - first.x, point.y - first.y), closest: { ...first }, param: 0.5 };
   }
   let bestDistance = Number.POSITIVE_INFINITY;
   let bestPoint: Vec2 = { ...first };
-  for (let i = 0; i < samples.length - 1; i += 1) {
+  let bestParam = 0.5;
+  const segments = samples.length - 1;
+  for (let i = 0; i < segments; i += 1) {
     const a = samples[i];
     const b = samples[i + 1];
     if (!a || !b) continue;
@@ -351,9 +434,10 @@ function nearestOnPath(point: Vec2, path: WirePathModel): { distance: number; cl
     if (distance < bestDistance) {
       bestDistance = distance;
       bestPoint = { x: px, y: py };
+      bestParam = (i + t) / segments;
     }
   }
-  return { distance: bestDistance, closest: bestPoint };
+  return { distance: bestDistance, closest: bestPoint, param: bestParam };
 }
 
 /** 命中最近的元件接线柱（忽略导线与无效引用）。 */
@@ -427,12 +511,14 @@ export function findWireEndAt(
   return best;
 }
 
-/** 导线本体命中信息：最近点与完整路径模型。 */
+/** 导线本体命中信息：最近点、对应曲线参数与完整路径模型。 */
 export interface WireHit {
   wire: Item;
   def: ItemDef;
   distance: number;
   closest: Vec2;
+  /** 最近点在曲线上的参数（0 左端，1 右端），拖动自由拉伸时保持该处跟随指针。 */
+  param: number;
   path: WirePathModel;
 }
 
@@ -453,13 +539,20 @@ export function findWireAt(
     if (!nearest) continue;
     if (nearest.distance <= bestDistance) {
       bestDistance = nearest.distance;
-      best = { wire: item, def, distance: nearest.distance, closest: nearest.closest, path };
+      best = {
+        wire: item,
+        def,
+        distance: nearest.distance,
+        closest: nearest.closest,
+        param: nearest.param,
+        path,
+      };
     }
   }
   return best;
 }
 
-/** 导线可撤销编辑所需的完整快照：位置、朝向、长度与两端连接（形状由端点决定）。 */
+/** 导线可撤销编辑所需的完整快照：位置、朝向、长度、两端连接与自由拉伸形状。 */
 export interface WireEditSnapshot {
   x: number;
   y: number;
@@ -467,6 +560,7 @@ export interface WireEditSnapshot {
   lengthCm: number | undefined;
   left: WireEnd | null;
   right: WireEnd | null;
+  curve: WireCurveOffset | null;
 }
 
 function cloneWireEnd(end: WireEnd | null | undefined): WireEnd | null {
@@ -483,6 +577,7 @@ export function captureWireEdit(item: Item): WireEditSnapshot | null {
     lengthCm: circuit.lengthCm,
     left: cloneWireEnd(circuit.left),
     right: cloneWireEnd(circuit.right),
+    curve: circuit.curve ? { ...circuit.curve } : null,
   };
 }
 
@@ -497,6 +592,8 @@ export function applyWireEdit(scene: Scene, wireId: string, snapshot: WireEditSn
     lengthCm: snapshot.lengthCm,
     left: cloneWireEnd(snapshot.left),
     right: cloneWireEnd(snapshot.right),
+    curve: snapshot.curve ? { ...snapshot.curve } : null,
   };
+  if (!snapshot.curve) delete item.state.circuit.curve;
   scene.notifyItemChanged(wireId, 'wire');
 }

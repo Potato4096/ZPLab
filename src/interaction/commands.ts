@@ -239,5 +239,6 @@ function cloneWireSnapshot(snapshot: WireEditSnapshot): WireEditSnapshot {
     lengthCm: snapshot.lengthCm,
     left: snapshot.left ? { ...snapshot.left } : null,
     right: snapshot.right ? { ...snapshot.right } : null,
+    curve: snapshot.curve ? { ...snapshot.curve } : null,
   };
 }

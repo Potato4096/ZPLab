@@ -380,6 +380,55 @@ describe('场景快照序列化与还原', () => {
     }
   });
 
+  it('导线自由拉伸形状随存档往返，越界偏移被钳制、非法字段被忽略', () => {
+    const scene = new Scene();
+    const wire = scene.addItem({
+      defId: 'wire',
+      x: 0,
+      y: 0,
+      state: { kind: 'circuit', circuit: createCircuitState({ curve: { along: 2.5, across: -4.5 } }) },
+    });
+    const saved = roundTrip(serializeScene(scene));
+    expect(saved.items[0]?.state).toEqual({
+      kind: 'circuit',
+      circuit: { curve: { along: 2.5, across: -4.5 } },
+    });
+    const restored = new Scene();
+    expect(restoreScene(restored, saved, DEFS)).toEqual({ added: 1, skipped: 0 });
+    const restoredWire = restored.getItem(wire.id);
+    expect(restoredWire?.state.kind === 'circuit' && restoredWire.state.circuit.curve).toEqual({
+      along: 2.5,
+      across: -4.5,
+    });
+
+    const dirty = parseSavedScene({
+      items: [
+        {
+          id: 'a',
+          defId: 'wire',
+          x: 0,
+          y: 0,
+          state: { kind: 'circuit', circuit: { curve: { along: 500, across: -300 } } },
+        },
+        {
+          id: 'b',
+          defId: 'wire',
+          x: 0,
+          y: 0,
+          state: { kind: 'circuit', circuit: { curve: { along: 'x', across: 1 } } },
+        },
+        { id: 'c', defId: 'wire', x: 0, y: 0, state: { kind: 'circuit', circuit: { curve: null } } },
+      ],
+    });
+    expect(dirty).not.toBeNull();
+    const a = dirty?.items.find((item) => item.id === 'a');
+    expect(a?.state.kind === 'circuit' && a.state.circuit.curve).toEqual({ along: 80, across: -80 });
+    const b = dirty?.items.find((item) => item.id === 'b');
+    expect(b?.state.kind === 'circuit' && b.state.circuit.curve).toBeUndefined();
+    const c = dirty?.items.find((item) => item.id === 'c');
+    expect(c?.state).toEqual({ kind: 'circuit', circuit: {} });
+  });
+
   it('序列化产生的快照带有当前 schema 版本常量可供存储层校验', () => {
     expect(SAVE_SCHEMA_VERSION).toBe(1);
   });

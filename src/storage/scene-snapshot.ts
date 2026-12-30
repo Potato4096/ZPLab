@@ -13,11 +13,13 @@ import {
   type ItemInit,
   type ItemState,
   type Scene,
+  type WireCurveOffset,
   type WireEnd,
 } from '../core/scene';
 import type { ItemDef } from '../data/items';
 import { CIRCUIT_PARAM_KEYS, sanitizeCircuitParams } from '../electricity/params';
 import type { CircuitParams } from '../electricity/types';
+import { WIRE_CURVE_OFFSET_LIMIT_CM } from '../electricity/wire';
 
 /** 存档数据结构版本；字段变更导致不兼容时递增，并在读取时做迁移。 */
 export const SAVE_SCHEMA_VERSION = 1;
@@ -74,6 +76,16 @@ function parseWireEnd(raw: unknown): WireEnd | null {
   if (typeof itemId !== 'string' || itemId.length === 0) return null;
   if (terminal !== 'left' && terminal !== 'right') return null;
   return { itemId, terminal };
+}
+
+function parseWireCurve(raw: unknown): WireCurveOffset | undefined {
+  if (!isRecord(raw)) return undefined;
+  const along = finiteNumber(raw.along);
+  const across = finiteNumber(raw.across);
+  if (along === null || across === null) return undefined;
+  const clamp = (value: number): number =>
+    Math.min(WIRE_CURVE_OFFSET_LIMIT_CM, Math.max(-WIRE_CURVE_OFFSET_LIMIT_CM, value));
+  return { along: clamp(along), across: clamp(across) };
 }
 
 function parseContainer(raw: unknown): ItemState | null {
@@ -143,6 +155,8 @@ function parseCircuit(raw: unknown): ItemState | null {
   if (left) circuit.left = left;
   const right = parseWireEnd(raw.right);
   if (right) circuit.right = right;
+  const curve = parseWireCurve(raw.curve);
+  if (curve) circuit.curve = curve;
   return { kind: 'circuit', circuit };
 }
 
@@ -223,6 +237,11 @@ function serializeState(state: ItemState): ItemState {
     if (typeof source.lengthCm === 'number' && Number.isFinite(source.lengthCm)) circuit.lengthCm = source.lengthCm;
     if (source.left) circuit.left = { itemId: source.left.itemId, terminal: source.left.terminal };
     if (source.right) circuit.right = { itemId: source.right.itemId, terminal: source.right.terminal };
+    if (source.curve) {
+      const along = finiteNumber(source.curve.along);
+      const across = finiteNumber(source.curve.across);
+      if (along !== null && across !== null) circuit.curve = { along, across };
+    }
     return { kind: 'circuit', circuit };
   }
   return { kind: 'plain' };

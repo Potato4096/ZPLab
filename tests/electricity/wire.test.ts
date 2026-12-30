@@ -10,6 +10,7 @@ import {
   connectWireEnd,
   distanceToSegment,
   dragWireEnd,
+  dragWireCurve,
   findTerminalAt,
   findWireAt,
   findWireEndAt,
@@ -19,6 +20,8 @@ import {
   getWireVisual,
   pointAtWirePath,
   resolveWireEnd,
+  WIRE_CURVE_OFFSET_LIMIT_CM,
+  wireCurveOffsetFromControl,
   wireCurvePath,
   wireCurveControl,
   wirePlacement,
@@ -369,3 +372,110 @@ describe('导线普通弧线路径', () => {
     expect(path).toEqual(wireCurvePath({ x: 3.4, y: 0 }, { x: 18, y: 2.5 }));
   });
 });
+
+describe('导线自由拉伸弧线', () => {
+  it('自定义弧线偏移沿弦方向与自然法线叠加，超出上限被钳制', () => {
+    const left = { x: 0, y: 0 };
+    const right = { x: 10, y: 0 };
+    const control = wireCurveControl(left, right, { along: 2, across: -3 });
+    expect(control.x).toBeCloseTo(7, 8);
+    expect(control.y).toBeCloseTo(-3, 8);
+
+    // 斜向弦：法线始终取自然下垂侧，与左右顺序无关
+    const a = { x: 0, y: 0 };
+    const b = { x: 6, y: 8 };
+    const offset = { along: 1, across: 2 };
+    const reversed = wireCurveControl(b, a, offset);
+    expect(reversed.x).toBeCloseTo(3 - 0.6 - 1.6, 8);
+    expect(reversed.y).toBeCloseTo(4 - 0.8 + 1.2, 8);
+
+    // 反算偏移与正算互逆
+    const round = wireCurveOffsetFromControl(left, right, control);
+    expect(round?.along).toBeCloseTo(2, 8);
+    expect(round?.across).toBeCloseTo(-3, 8);
+
+    // 极端偏移被限制在允许范围内
+    const far = wireCurveControl(left, right, { along: 500, across: -900 });
+    expect(far.x).toBeCloseTo(5 + WIRE_CURVE_OFFSET_LIMIT_CM, 8);
+    expect(far.y).toBeCloseTo(-WIRE_CURVE_OFFSET_LIMIT_CM, 8);
+    expect(wireCurveOffsetFromControl({ x: 0, y: 0 }, { x: 0, y: 0 }, { x: 1, y: 1 })).toBeNull();
+  });
+
+  it('命中导线弧线时给出最近点参数，中点附近约 0.5', () => {
+    const scene = new Scene();
+    const wire = addLooseWire(scene, 0, 0);
+    const def = DEFS.wire;
+    if (!def) return;
+    const path = getWirePath(scene, DEFS, wire, def);
+    const mid = pointAtWirePath(path, path.length / 2);
+    const hit = findWireAt(scene, DEFS, { x: mid.x, y: mid.y + 2 }, 3);
+    expect(hit?.wire.id).toBe(wire.id);
+    expect(hit?.param).toBeCloseTo(0.5, 1);
+    expect(hit?.closest.x).toBeCloseTo(mid.x, 1);
+  });
+
+  it('拖动弧线可自由拉伸：抓取点跟随指针、两端与连接保持不变、快照可恢复形状', () => {
+    const scene = new Scene();
+    const battery = add(scene, 'battery', -10, 0);
+    const bulb = add(scene, 'bulb', 20, 0);
+    const wire = addLooseWire(scene, 10, 0);
+    const def = DEFS.wire;
+    if (!def) return;
+    connectWireEnd(scene, DEFS, wire, def, 'left', { itemId: battery.id, terminal: 'right' });
+    connectWireEnd(scene, DEFS, wire, def, 'right', { itemId: bulb.id, terminal: 'left' });
+    const before = captureWireEdit(wire);
+    const visualBefore = getWireVisual(scene, DEFS, wire, def);
+
+    // 抓住弧线中点向上拉：参数 t = 0.5 处的曲线点应到达指针位置，两端仍在接线柱上
+    dragWireCurve(scene, DEFS, wire, def, 0.5, { x: 10, y: -6 });
+    const path = getWirePath(scene, DEFS, wire, def);
+    const curveAt = (p: typeof path, t: number) => {
+      const l = p.samples[0] as { x: number; y: number };
+      const r = p.samples[p.samples.length - 1] as { x: number; y: number };
+      const c = p.control[1] as { x: number; y: number };
+      const u = 1 - t;
+      return { x: u * u * l.x + 2 * u * t * c.x + t * t * r.x, y: u * u * l.y + 2 * u * t * c.y + t * t * r.y };
+    };
+    const pulled = curveAt(path, 0.5);
+    expect(pulled.x).toBeCloseTo(10, 6);
+    expect(pulled.y).toBeCloseTo(-6, 6);
+    expect(path.samples[0]).toEqual(visualBefore.left);
+    expect(path.samples[path.samples.length - 1]).toEqual(visualBefore.right);
+    if (wire.state.kind === 'circuit') {
+      expect(wire.state.circuit.left).toEqual({ itemId: battery.id, terminal: 'right' });
+      expect(wire.state.circuit.right).toEqual({ itemId: bulb.id, terminal: 'left' });
+      expect(wire.state.circuit.curve).toBeDefined();
+    }
+    // 再次拖动可继续改变形状，而不是锁死在第一次的位置
+    dragWireCurve(scene, DEFS, wire, def, 0.5, { x: 10, y: 9 });
+    const second = getWirePath(scene, DEFS, wire, def);
+    expect(curveAt(second, 0.5).y).toBeCloseTo(9, 6);
+    const after = captureWireEdit(wire);
+    expect(after?.curve).not.toBeNull();
+
+    // 应用快照恢复原有形状（撤销/重做）
+    if (before) applyWireEdit(scene, wire.id, before);
+    expect(getWirePath(scene, DEFS, wire, def)).toEqual(wireCurvePath(visualBefore.left, visualBefore.right));
+    if (after) applyWireEdit(scene, wire.id, after);
+    expect(curveAt(getWirePath(scene, DEFS, wire, def), 0.5).y).toBeCloseTo(9, 6);
+  });
+
+  it('拉伸导线端头或重新接线后，先前的自由拉伸形状被清除并回到自然下垂曲线', () => {
+    const scene = new Scene();
+    const battery = add(scene, 'battery', 0, 0);
+    const bulb = add(scene, 'bulb', 20, 0);
+    const wire = addLooseWire(scene, 10, -10);
+    const def = DEFS.wire;
+    if (!def) return;
+    connectWireEnd(scene, DEFS, wire, def, 'left', { itemId: battery.id, terminal: 'right' });
+    connectWireEnd(scene, DEFS, wire, def, 'right', { itemId: bulb.id, terminal: 'left' });
+    dragWireCurve(scene, DEFS, wire, def, 0.5, { x: 10, y: 14 });
+    if (wire.state.kind === 'circuit') expect(wire.state.circuit.curve).toBeDefined();
+
+    dragWireEnd(scene, DEFS, wire, def, 'left', { x: 0, y: -12 });
+    if (wire.state.kind === 'circuit') expect(wire.state.circuit.curve).toBeUndefined();
+    const visual = getWireVisual(scene, DEFS, wire, def);
+    expect(getWirePath(scene, DEFS, wire, def)).toEqual(wireCurvePath(visual.left, visual.right));
+  });
+});
+

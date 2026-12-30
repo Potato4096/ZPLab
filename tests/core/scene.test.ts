@@ -61,6 +61,17 @@ describe('Scene', () => {
     if (copy.kind === 'circuit') expect(copy.circuit.right).toBeNull();
   });
 
+  it('cloneItemState 深拷贝导线的自由拉伸弧线偏移', () => {
+    const original: ItemState = {
+      kind: 'circuit',
+      circuit: createCircuitState({ curve: { along: 1.5, across: -3 } }),
+    };
+    const copy = cloneItemState(original);
+    if (copy.kind === 'circuit' && copy.circuit.curve) copy.circuit.curve.across = 99;
+    expect(original).toEqual({ kind: 'circuit', circuit: { curve: { along: 1.5, across: -3 } } });
+    if (copy.kind === 'circuit') expect(copy.circuit.curve).toEqual({ along: 1.5, across: 99 });
+  });
+
   it('移动物品会发出事件，位置未变或参数非法时不发', () => {
     const scene = new Scene();
     const item = scene.addItem({ defId: 'beaker', x: 0, y: 0 });

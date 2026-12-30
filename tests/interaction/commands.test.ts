@@ -12,7 +12,7 @@ import {
   ToggleSwitchCommand,
 } from '../../src/interaction/commands';
 import { liquidVolumeMl } from '../../src/chem/container';
-import { captureWireEdit, connectWireEnd, getWireVisual } from '../../src/electricity/wire';
+import { captureWireEdit, connectWireEnd, dragWireCurve, getWireVisual } from '../../src/electricity/wire';
 import { ELECTRICITY_DEFS } from '../../src/modules/electricity/items';
 
 describe('场景命令', () => {
@@ -322,6 +322,40 @@ describe('电路命令', () => {
       itemId: battery.id,
       terminal: 'right',
     });
+  });
+  it('EditWireCommand 保存并恢复导线自由拉伸形状，快照深拷贝不受外部修改影响', () => {
+    const scene = new Scene();
+    const wire = scene.addItem({
+      defId: 'wire',
+      x: 10,
+      y: 10,
+      state: { kind: 'circuit', circuit: createCircuitState() },
+    });
+    const def = ELECTRICITY_DEFS.wire;
+    if (!def) return;
+    const before = captureWireEdit(wire);
+    if (!before) return;
+    expect(before.curve).toBeNull();
+
+    dragWireCurve(scene, ELECTRICITY_DEFS, wire, def, 0.5, { x: 10, y: 20 });
+    const after = captureWireEdit(wire);
+    if (!after || !after.curve) return;
+    const expectedCurve = { ...after.curve };
+
+    const stack = new CommandStack();
+    stack.execute(new EditWireCommand(scene, wire.id, before, after));
+    let current = scene.getItem(wire.id);
+    expect(current?.state.kind === 'circuit' && current.state.circuit.curve).toEqual(expectedCurve);
+
+    stack.undo();
+    current = scene.getItem(wire.id);
+    expect(current?.state.kind === 'circuit' && current.state.circuit.curve).toBeUndefined();
+
+    // 修改命令快照的外部对象不应影响重做结果
+    after.curve.across = 999;
+    stack.redo();
+    current = scene.getItem(wire.id);
+    expect(current?.state.kind === 'circuit' && current.state.circuit.curve).toEqual(expectedCurve);
   });
   it('SetCircuitParamsCommand 修改或清除元件自定义参数，撤销重做恢复原值', () => {
     const scene = new Scene();
