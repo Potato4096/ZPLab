@@ -68,6 +68,7 @@ import {
 } from './pour-badge';
 import { getPourBadgeAnchorWorld, getPourMouthWorld, getPourOpeningWorld } from './pour-geometry';
 import { findPourSnap } from './pour-snap';
+import { snapMoveDurationSeconds, snapMoveOffset } from './snap-motion';
 import { findPourTarget, type PourEntity } from './pour-target';
 import { cycleSelection, nudgeDeltaForKey, revealCenter } from './keyboard-nudge';
 import { LONG_PRESS_MS, LongPressTracker, dragThresholdFor, isPalmContact } from './touch-gesture';
@@ -186,6 +187,8 @@ export class LabController {
   private readonly pointers = new Map<number, ScreenPoint>();
   private gesture: Gesture = { kind: 'none' };
   private pourControlState: PourControl | null = null;
+  /** 松手吸附后的平滑移动：逻辑位置已在吸附位，绘制位置从松手处缓动过来；结束后才给出倾倒按钮。 */
+  private snapMove: { itemId: string; from: Vec2; to: Vec2; elapsed: number; duration: number } | null = null;
   private readonly eventOffs: Array<() => void> = [];
   /** 存档面板等模态层打开时暂停画布键盘快捷键。 */
   private keyboardEnabled = true;
@@ -239,6 +242,7 @@ export class LabController {
     this.renderer.draggingId = null;
     this.renderer.pourControl = null;
     this.renderer.hoveredPourBadge = false;
+    this.renderer.snapOffset = null;
     this.renderer.hoveredTerminal = null;
     this.renderer.connectTarget = null;
     this.renderer.wireDraft = null;
@@ -246,6 +250,7 @@ export class LabController {
     this.cancelLongPress();
     this.gesture = { kind: 'none' };
     this.pourControlState = null;
+    this.snapMove = null;
   }
 
   get viewport(): ViewportSize {
@@ -263,9 +268,53 @@ export class LabController {
     if (!next) this.renderer.hoveredPourBadge = false;
   }
 
+  /** 固定步长推进吸附缓动；缓动结束后重新计算倾倒按钮，让按钮在容器落位后才出现。 */
+  update(dt: number): void {
+    const move = this.snapMove;
+    if (!move) return;
+    if (!this.scene.getItem(move.itemId)) {
+      this.snapMove = null;
+      this.renderer.snapOffset = null;
+      return;
+    }
+    move.elapsed += dt;
+    const offset = snapMoveOffset(move.from, move.to, move.elapsed, move.duration);
+    this.renderer.snapOffset = { itemId: move.itemId, dx: offset.dx, dy: offset.dy };
+    if (offset.done) {
+      this.snapMove = null;
+      this.renderer.snapOffset = null;
+      this.refreshPourControl();
+    }
+  }
+
+  /** 取消吸附缓动并立即刷新倾倒按钮（场景整体替换等场景调用）。 */
+  cancelSnapMove(): void {
+    if (this.clearSnapMove()) this.refreshPourControl();
+  }
+
+  private clearSnapMove(): boolean {
+    if (!this.snapMove) return false;
+    this.snapMove = null;
+    this.renderer.snapOffset = null;
+    return true;
+  }
+
+  /** 松手命中吸附：从松手位置缓动到吸附位置，期间隐藏倾倒按钮。 */
+  private beginSnapMove(itemId: string, from: Vec2, to: Vec2): void {
+    const duration = snapMoveDurationSeconds(from, to);
+    this.snapMove = { itemId, from: { x: from.x, y: from.y }, to: { x: to.x, y: to.y }, elapsed: 0, duration };
+    this.renderer.snapOffset = { itemId, dx: from.x - to.x, dy: from.y - to.y };
+    this.setPourControl(null);
+  }
+
   /** 根据当前选中容器与周围容器重新计算倾倒图标是否出现及可倒体积。 */
   private refreshPourControl(): void {
     if (this.gesture.kind === 'pour') return;
+    // 吸附缓动进行中先隐藏按钮，容器滑到目标右侧后再给出
+    if (this.snapMove) {
+      this.setPourControl(null);
+      return;
+    }
     // 拖动物品过程中先隐藏图标，松手后再按新位置计算
     if (this.gesture.kind === 'item' && this.gesture.moved) {
       this.setPourControl(null);
@@ -302,6 +351,7 @@ export class LabController {
   undo(): void {
     if (this.gesture.kind !== 'none') return;
     this.stack.undo();
+    this.clearSnapMove();
     this.renderer.draggingId = null;
     this.refreshPourControl();
   }
@@ -309,6 +359,7 @@ export class LabController {
   redo(): void {
     if (this.gesture.kind !== 'none') return;
     this.stack.redo();
+    this.clearSnapMove();
     this.renderer.draggingId = null;
     this.refreshPourControl();
   }
@@ -346,6 +397,7 @@ export class LabController {
   clearAll(): void {
     if (this.gesture.kind !== 'none') return;
     if (this.scene.size === 0) return;
+    this.clearSnapMove();
     this.stack.execute(new ClearSceneCommand(this.scene));
     this.renderer.hoveredId = null;
     this.renderer.draggingId = null;
@@ -726,6 +778,8 @@ export class LabController {
     const hitDef = hitItem ? this.defs[hitItem.defId] : undefined;
     if (hitItem && hitDef?.circuit?.kind !== 'wire') {
       const item = hitItem;
+      // 若上一个容器仍在吸附缓动中，点击/拖动它时立即取消缓动，以最终位置为准
+      this.clearSnapMove();
       this.scene.setSelection([item.id]);
       this.gesture = {
         kind: 'item',
@@ -886,11 +940,11 @@ export class LabController {
     }
     if (this.gesture.kind === 'pour' && this.gesture.pointerId === event.pointerId) {
       const g = this.gesture;
-      // 只取向右的位移：拉得越远，倾角越大、倒出量越多
-      const rightwardPx = pt.x - g.startScreen.x;
-      const amount = pourAmountForDrag(rightwardPx, g.maxMl);
-      const tiltRad = pourTiltForDrag(rightwardPx, g.direction);
-      const pullPx = pourPullForDrag(rightwardPx);
+      // 只取向上的位移：拉得越高，倾角越大、倒出量越多
+      const upwardPx = g.startScreen.y - pt.y;
+      const amount = pourAmountForDrag(upwardPx, g.maxMl);
+      const tiltRad = pourTiltForDrag(upwardPx, g.direction);
+      const pullPx = pourPullForDrag(upwardPx);
       if (amount !== g.amountMl || tiltRad !== g.tiltRad) {
         g.amountMl = amount;
         g.tiltRad = tiltRad;
@@ -1175,12 +1229,17 @@ export class LabController {
     if (gesture.kind === 'item' && gesture.pointerId === event.pointerId) {
       if (gesture.moved) {
         let to = gesture.lastValid;
-        // 松手后才判定吸附：容器落点靠近可盛装容器时，贴到其右侧紧贴并使口部对齐
+        // 松手后判定吸附：落点靠近或压在可盛装容器上时，容器平滑移到其右侧紧贴并使口部对齐
         const dragged = this.scene.getItem(gesture.itemId);
         const draggedDef = dragged ? this.defs[dragged.defId] : undefined;
         if (dragged && draggedDef) {
           const placement = findPourSnap({ item: dragged, def: draggedDef }, this.pourCandidates(dragged.id), to);
-          if (placement) to = { x: placement.x, y: placement.y };
+          if (placement) {
+            to = { x: placement.x, y: placement.y };
+            if (Math.hypot(to.x - gesture.lastValid.x, to.y - gesture.lastValid.y) > 1e-3) {
+              this.beginSnapMove(gesture.itemId, gesture.lastValid, to);
+            }
+          }
         }
         this.stack.execute(new MoveItemCommand(this.scene, gesture.itemId, gesture.itemStart, to));
       }

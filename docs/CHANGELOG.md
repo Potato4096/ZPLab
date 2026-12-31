@@ -6,6 +6,13 @@
 
 ### 变更
 
+- 倾倒按钮改回向上拖动，松手吸附改为平滑移动后给出按钮（T59）：
+  - `src/interaction/pour-badge.ts`：倾倒图标仍位于容器右侧中点外侧 34 px，但改为按**向上**位移换算（`upwardPx = startScreen.y - pt.y`），`getPourBadgeLayout` 使图标随上拉升高；比例、倒出量、倾角与图标跟随的文档注释同步。
+  - `src/interaction/pour-snap.ts`：新增 `POUR_SNAP_ON_TARGET_MARGIN_CM = 1.5`；`findPourSnap` 在「落点距右侧吸附位 ≤ 5 cm」之外，落点直接压在另一容器外框（外扩 1.5 cm）上也命中，并按到目标中心距离与其他命中比较取最近目标。
+  - 新增 `src/interaction/snap-motion.ts`：`snapMoveDurationSeconds`（0.18 s + 0.03 s/cm，最长 0.42 s）、`easeOutCubic`、`snapMoveOffset`（返回相对吸附位的剩余偏移与 `done`）。
+  - `src/interaction/lab-controller.ts`：新增 `snapMove` 状态、`update(dt)`、`beginSnapMove`、`clearSnapMove`、`cancelSnapMove`；松手命中吸附时先启动缓动再执行 `MoveItemCommand`，缓动期间 `refreshPourControl` 隐藏按钮，结束后再刷新给出按钮；倾倒手势改用向上位移；撤销 / 重做 / 清空 / 点按物品 / 场景替换 / 销毁时取消缓动。`src/render/renderer.ts` 新增 `snapOffset`，`drawItem` 将绘制位置与倾斜轴心叠加该世界偏移，使容器从松手处滑向吸附位。
+  - `src/ui/lab.ts`：固定步长 `update` 先调用 `controller.update(dt)`，`applySceneData` 取消缓动；提示表、倾倒提示条、无障碍说明与 `src/modules/inorganic/index.ts` 文案改为「向上拖动水滴图标（右侧图标）」与「拖到另一容器上或靠近后松手，会平滑吸附到其右侧」。
+  - 测试：`tests/interaction/pour-badge.test.ts` 更新为向上拖动，`tests/interaction/pour-snap.test.ts` 新增「拖到容器上」用例并调整多容器用例，新增 `tests/interaction/snap-motion.test.ts` 3 条；全量 447 条 / 44 个文件通过，`npx tsc --noEmit`、`npm run build` 通过；无头 Edge 端到端 4/4 通过（拖到烧杯上松手，约 60 ms 时按钮未出现且光标 default，落位后右侧按钮出现且悬停 pointer、自动存档在 `(6.8, -0.5)`；向上拖 46 px 倾倒生成 Cu(OH)₂ 0.0145 mol、升温 27.12 ℃；烧杯拖到烧杯上吸附 `(8.4, -0.45)` 并绕左侧豁口倾斜倒水，撤销两次回到 `(18, 4)`；无脚本异常）。
 - 容器吸附改为松手后触发（T58）：
   - `src/interaction/lab-controller.ts`：拖动物品的移动分支去掉 `findPourSnap` 吸附（拖动中只做网格对齐的自由移动）；改为在 `pointerup` 的 `item` 手势分支判断——拖动过且松手落点命中吸附位（`findPourSnap` ≤ 5 cm、源有液体、目标有余量）时，以吸附坐标作为 `MoveItemCommand` 终点（撤销回到拖动前）；未拖动点击不触发。
   - `src/interaction/pour-snap.ts` 注释改为松手判定；`tests/interaction/pour-snap.test.ts` 5 条与全量 443 条 / 43 个文件通过；无头 Edge 端到端确认拖动中停在落点 `(8.5, 1)`（等待 900 ms 自动存档）、松手后吸附到 `(6.8, -0.5)`。

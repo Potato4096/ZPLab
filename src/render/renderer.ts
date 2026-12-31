@@ -43,6 +43,8 @@ export class SceneRenderer {
   pourControl: PourControl | null = null;
   /** 指针悬停在倾倒图标上。 */
   hoveredPourBadge = false;
+  /** 松手吸附缓动的瞬时绘制偏移（世界坐标 cm）：逻辑位置已在吸附位，绘制时叠加该偏移使其从松手处滑过来。 */
+  snapOffset: { itemId: string; dx: number; dy: number } | null = null;
   /** 指针悬停的元件接线柱（鼠标未按下时）。 */
   hoveredTerminal: TerminalRef | null = null;
   /** 拖拽接线或导线端头时命中的有效目标接线柱。 */
@@ -241,7 +243,8 @@ export class SceneRenderer {
       this.drawWireItem(ctx, item, def);
       return;
     }
-    const p = camera.worldToScreen(item.x, item.y, viewport);
+    const snap = this.snapOffset && this.snapOffset.itemId === item.id ? this.snapOffset : null;
+    const p = camera.worldToScreen(item.x + (snap?.dx ?? 0), item.y + (snap?.dy ?? 0), viewport);
     const dragging = this.draggingId === item.id;
     const control = this.pourControl;
     const pourTarget = control?.targetId === item.id;
@@ -252,6 +255,10 @@ export class SceneRenderer {
     const tiltActive = Math.abs(tiltRad) > 1e-6;
     const mouthLocal = getPourMouthLocal(def);
     const pivotWorld = localPointToWorld(item, mouthLocal);
+    if (snap) {
+      pivotWorld.x += snap.dx;
+      pivotWorld.y += snap.dy;
+    }
     const halfW = def.widthCm / 2;
     const halfH = def.heightCm / 2;
     const cos = Math.cos(rotation);
@@ -551,7 +558,7 @@ export class SceneRenderer {
     ctx.restore();
   }
 
-  /** 选中容器右侧的倾倒图标：待操作时显示水滴，向右拖动时显示进度环与倒出量。 */
+  /** 选中容器右侧的倾倒图标：待操作时显示水滴，向上拖动时显示进度环与倒出量。 */
   private drawPourControl(ctx: CanvasRenderingContext2D): void {
     const control = this.pourControl;
     if (!control) return;
@@ -560,7 +567,7 @@ export class SceneRenderer {
     const sourceDef = this.defs[source.defId];
     if (!sourceDef) return;
     const palette = this.palette;
-    // 图标位于容器右侧中点外侧，随向右拖动而右移，但不拖出画布
+    // 图标位于容器右侧中点外侧，随向上拖动而升高，但不拖出画布
     const anchorWorld = getPourBadgeAnchorWorld(source, sourceDef);
     const side = this.camera.worldToScreen(anchorWorld.x, anchorWorld.y, this.viewport);
     const layout = getPourBadgeLayout(side, control.pullPx);

@@ -84,6 +84,25 @@ describe('容器靠近吸附', () => {
     expect(findPourSnap(source, candidates, far)).toBeNull();
   });
 
+  it('容器直接拖到另一容器上（落点压在目标上）即使离右侧吸附位较远也吸附', () => {
+    const scene = new Scene();
+    const target = addContainer(scene, 'beaker', 0, 0, 500, 20);
+    const source = addContainer(scene, 'reagent-cuso4', 0, 0, 100, 80);
+    const expected = getPourSnapPosition(source.def, target.def, target.item);
+    // 落点在烧杯正中，离右侧吸附位 (6.8, -0.5) 超过吸附半径，但压在烧杯上
+    expect(Math.hypot(expected.x - 0, expected.y - 0)).toBeGreaterThan(POUR_SNAP_RADIUS_CM);
+    const snapped = findPourSnap(source, [source, target], { x: 0, y: 0 });
+    expect(snapped).not.toBeNull();
+    expect(snapped?.targetId).toBe(target.item.id);
+    expect(snapped?.x).toBeCloseTo(expected.x, 6);
+    expect(snapped?.y).toBeCloseTo(expected.y, 6);
+
+    // 两个目标都在落点下方时，选落点更靠近中心（或更近）的一个
+    const other = addContainer(scene, 'beaker', 3, 0, 500, 20);
+    const onOther = findPourSnap(source, [source, target, other], { x: 3, y: 0 });
+    expect(onOther?.targetId).toBe(other.item.id);
+  });
+
   it('源无液体、目标已满或目标不是容器时不吸附', () => {
     const scene = new Scene();
     const emptySource = addContainer(scene, 'reagent-cuso4', 0, 0, 100, 0);
@@ -104,11 +123,13 @@ describe('容器靠近吸附', () => {
     const scene = new Scene();
     const source = addContainer(scene, 'reagent-cuso4', 0, 0, 100, 80);
     const near = addContainer(scene, 'beaker', 8, 0, 500, 20);
-    const far = addContainer(scene, 'flask', 16, 0, 250, 20);
+    const far = addContainer(scene, 'flask', 28, 0, 250, 20);
     const nearPos = getPourSnapPosition(source.def, near.def, near.item);
     const farPos = getPourSnapPosition(source.def, far.def, far.item);
     const closerToNear = { x: nearPos.x + 2.5, y: nearPos.y };
     expect(findPourSnap(source, [source, near, far], closerToNear)?.targetId).toBe(near.item.id);
     expect(findPourSnap(source, [source, near, far], farPos)?.targetId).toBe(far.item.id);
+    // 落点直接压在远处容器上时，即使离它的右侧吸附位较远也吸附它
+    expect(findPourSnap(source, [source, near, far], { x: far.item.x, y: far.item.y })?.targetId).toBe(far.item.id);
   });
 });
