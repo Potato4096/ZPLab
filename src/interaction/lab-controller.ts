@@ -31,10 +31,12 @@ import {
   getWireVisual,
   getWireWaypoints,
   insertWireWaypoint,
+  isWaypointFlattened,
   isWireDef,
+  removeWireWaypoint,
   resolveWireEnd,
   trailToWaypoints,
-  waypointFractions,
+  waypointArcLengths,
   wirePlacement,
   wireShapeWeights,
   type WireEditSnapshot,
@@ -138,7 +140,14 @@ type Gesture =
       grabWorld: Vec2;
       moved: boolean;
       /** 首次拖动时记录的基准弯折点、整线权重与抓取索引；拖动过程中据此对整根导线形变。 */
-      dragBase: { waypoints: Vec2[]; weights: number[]; index: number } | null;
+      dragBase: {
+        waypoints: Vec2[];
+        weights: number[];
+        index: number;
+        /** 拖动开始前抓取点两侧的控制点（弯折点或导线端点），用于松手时判断是否已拉平。 */
+        prev: Vec2;
+        next: Vec2;
+      } | null;
     }
   | {
       kind: 'rheostat';
@@ -951,9 +960,17 @@ export class LabController {
         if (g.waypointIndex < 0) return;
         const base = getWireWaypoints(wire);
         const visual = getWireVisual(this.scene, this.defs, wire, wireDef);
-        const fractions = waypointFractions(visual, base);
-        const grab = fractions[g.waypointIndex] ?? 0.5;
-        g.dragBase = { waypoints: base, weights: wireShapeWeights(fractions, grab), index: g.waypointIndex };
+        const arcs = waypointArcLengths(visual, base);
+        const grab = arcs[g.waypointIndex] ?? 0;
+        const prev = g.waypointIndex > 0 ? (base[g.waypointIndex - 1] as Vec2) : visual.left;
+        const next = g.waypointIndex < base.length - 1 ? (base[g.waypointIndex + 1] as Vec2) : visual.right;
+        g.dragBase = {
+          waypoints: base,
+          weights: wireShapeWeights(arcs, grab),
+          index: g.waypointIndex,
+          prev: { x: prev.x, y: prev.y },
+          next: { x: next.x, y: next.y },
+        };
       }
       if (!g.dragBase) return;
       // 以指针相对按下的位移驱动整根导线：抓取处完全跟随，其余弯折点按权重一起轻微调整
@@ -1095,6 +1112,16 @@ export class LabController {
       const wire = this.scene.getItem(g.wireId);
       const wireDef = wire ? this.defs[wire.defId] : undefined;
       if (wire && wireDef && isWireDef(wireDef) && g.moved) {
+        // 把弯折点拖回两侧控制点连线上（或拖到相邻点旁）再松手，即自动移除该弯折点，让导线更平滑
+        if (g.dragBase) {
+          const waypoints = getWireWaypoints(wire);
+          const moved = waypoints[g.waypointIndex ?? -1];
+          if (moved && isWaypointFlattened(moved, g.dragBase.prev, g.dragBase.next)) {
+            if (removeWireWaypoint(wire, g.waypointIndex as number)) {
+              this.scene.notifyItemChanged(wire.id, 'wire-bend');
+            }
+          }
+        }
         const after = captureWireEdit(wire);
         if (after && !sameWireEdit(g.before, after)) {
           this.stack.execute(new EditWireCommand(this.scene, wire.id, g.before, after));

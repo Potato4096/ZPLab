@@ -35,10 +35,16 @@ export const WIRE_TRAIL_MAX_SHIFT_CM = 0.8;
 export const WIRE_STRAIGHT_TOLERANCE_CM = 0.4;
 /** 导线平滑曲线的采样步长（cm）。 */
 const WIRE_CURVE_SAMPLE_CM = 0.35;
-/** 拖动导线时的影响范围（按导线全长的归一化弧长）：离抓取点越远，跟随位移越小。 */
-export const WIRE_SHAPE_FALLOFF = 0.32;
+/** 拖动导线时的影响半径（cm，沿导线弧长）：离抓取点越远，跟随位移越小。 */
+export const WIRE_SHAPE_FALLOFF = 1.8;
 /** 拖动导线时远离抓取点的保底跟随比例：让整根导线都随之轻微调整，而不是只有局部移动。 */
 export const WIRE_SHAPE_BASE_WEIGHT = 0.08;
+/** 弯折点允许的最大偏转角（弧度）：偏转超过该值（内角小于 70°）视为锐角，轨迹简化后会被抹平。 */
+export const WIRE_SHARP_TURN_MAX_RAD = (110 * Math.PI) / 180;
+/** 拖动弯折点时，目标位置到两侧基准控制点连线的距离不超过该值（cm）即视为已拉平，松手后自动移除。 */
+export const WIRE_WAYPOINT_FLATTEN_CM = 1.0;
+/** 拖动弯折点时，目标位置到相邻基准控制点的距离不超过该值（cm）即视为合并，松手后自动移除。 */
+export const WIRE_WAYPOINT_MERGE_CM = 1.4;
 
 /** 指向某一物品接线柱的局部信息：世界坐标、世界点与接线柱标注。 */
 export interface ResolvedTerminal {
@@ -329,6 +335,50 @@ export function smoothPolyline(points: readonly Vec2[], radiusCm: number, maxShi
   return result;
 }
 
+/** 三个连续控制点 a → b → c 在 b 处的偏转角（弧度）：0 为直线，π 为完全折返。 */
+export function turnAngleRad(a: Vec2, b: Vec2, c: Vec2): number {
+  const inX = b.x - a.x;
+  const inY = b.y - a.y;
+  const outX = c.x - b.x;
+  const outY = c.y - b.y;
+  const inLength = Math.hypot(inX, inY);
+  const outLength = Math.hypot(outX, outY);
+  if (inLength <= 1e-9 || outLength <= 1e-9) return 0;
+  const cos = (inX * outX + inY * outY) / (inLength * outLength);
+  return Math.acos(Math.min(1, Math.max(-1, cos)));
+}
+
+/**
+ * 抹平弯折点中的锐角：反复移除偏转角超过上限的弯折点（每次移除最尖的一个），
+ * 让 Catmull-Rom 曲线自然圆滑地绕过急转与回钩；正常转角与直角弯保持不动。
+ */
+export function smoothSharpWaypoints(
+  start: Vec2,
+  waypoints: readonly Vec2[],
+  end: Vec2,
+  maxTurn = WIRE_SHARP_TURN_MAX_RAD,
+): Vec2[] {
+  let current = waypoints.map((point) => ({ x: point.x, y: point.y }));
+  while (current.length > 0) {
+    const control: Vec2[] = [{ x: start.x, y: start.y }, ...current, { x: end.x, y: end.y }];
+    let worstIndex = -1;
+    let worstTurn = maxTurn;
+    for (let i = 1; i < control.length - 1; i += 1) {
+      const a = control[i - 1] as Vec2;
+      const b = control[i] as Vec2;
+      const c = control[i + 1] as Vec2;
+      const turn = turnAngleRad(a, b, c);
+      if (turn > worstTurn) {
+        worstTurn = turn;
+        worstIndex = i - 1;
+      }
+    }
+    if (worstIndex < 0) break;
+    current = [...current.slice(0, worstIndex), ...current.slice(worstIndex + 1)];
+  }
+  return current;
+}
+
 /**
  * 把绘制时记录的指针轨迹转换为导线弯折点：
  * 先按固定步长重采样并做限幅平滑修整（抹平手绘抖动、让急弯变圆缓，允许略微偏离原轨迹），
@@ -384,6 +434,8 @@ export function trailToWaypoints(start: Vec2, trail: readonly Vec2[], end: Vec2)
     spaced.push(point);
   }
   simplified = spaced;
+  // 急转折与回钩形成的锐角会被抹平，避免曲线在这里出现尖点
+  simplified = smoothSharpWaypoints(start, simplified, end);
   // 轨迹极其曲折时仍不超过弯折点数量上限：按顺序均匀抽取保留点
   if (simplified.length > WIRE_WAYPOINT_MAX) {
     const picked: Vec2[] = [];
@@ -560,6 +612,35 @@ export function connectWireEnd(
   return true;
 }
 
+/** 删除指定索引的弯折点；删除最后一个后清除空数组。 */
+export function removeWireWaypoint(wire: Item, index: number): boolean {
+  if (wire.state.kind !== 'circuit') return false;
+  const waypoints = getWireWaypoints(wire);
+  if (index < 0 || index >= waypoints.length) return false;
+  waypoints.splice(index, 1);
+  if (waypoints.length > 0) wire.state.circuit.waypoints = waypoints;
+  else delete wire.state.circuit.waypoints;
+  return true;
+}
+
+/**
+ * 判断被拖动的弯折点是否已拉平：目标位置贴到两侧基准控制点的连线上，
+ * 或贴到相邻基准控制点上，松手后即可移除该弯折点让导线更平滑。
+ */
+export function isWaypointFlattened(
+  point: Vec2,
+  prev: Vec2,
+  next: Vec2,
+  flattenCm = WIRE_WAYPOINT_FLATTEN_CM,
+  mergeCm = WIRE_WAYPOINT_MERGE_CM,
+): boolean {
+  if (distanceToSegment(point, prev, next) <= flattenCm) return true;
+  return (
+    Math.hypot(point.x - prev.x, point.y - prev.y) <= mergeCm ||
+    Math.hypot(point.x - next.x, point.y - next.y) <= mergeCm
+  );
+}
+
 /** 在弯折点列表的 index 处插入一个新弯折点（越界时钳制到两端），返回实际索引。 */
 export function insertWireWaypoint(wire: Item, index: number, point: Vec2): number {
   if (wire.state.kind !== 'circuit') return -1;
@@ -592,18 +673,37 @@ export function waypointFractions(visual: WireVisual, waypoints: readonly Vec2[]
   return waypoints.map((_, index) => (cumulative[index + 1] ?? 0) / total);
 }
 
+/** 各弯折点沿控制折线（左端 → 弯折点 → 右端）距左端的弧长（cm）。 */
+export function waypointArcLengths(visual: WireVisual, waypoints: readonly Vec2[]): number[] {
+  if (waypoints.length === 0) return [];
+  const control: Vec2[] = [
+    { x: visual.left.x, y: visual.left.y },
+    ...waypoints.map((point) => ({ x: point.x, y: point.y })),
+  ];
+  const arcs: number[] = [];
+  let total = 0;
+  for (let i = 1; i < control.length; i += 1) {
+    const a = control[i - 1] as Vec2;
+    const b = control[i] as Vec2;
+    total += Math.hypot(b.x - a.x, b.y - a.y);
+    arcs.push(total);
+  }
+  return arcs;
+}
+
 /**
  * 拖动导线时的弯折点权重：抓取处为 1（完全跟随指针），
- * 沿导线向两侧按高斯核平滑衰减，同时保留保底权重，使整根导线的形状都随之轻微调整。
+ * 沿导线弧长向两侧按高斯核衰减，同时保留保底权重，使整根导线的形状都随之轻微调整。
+ * 参数为各弯折点距左端的弧长（cm）与抓取点弧长（cm）。
  */
 export function wireShapeWeights(
-  fractions: readonly number[],
+  arcs: readonly number[],
   grab: number,
   falloff = WIRE_SHAPE_FALLOFF,
   base = WIRE_SHAPE_BASE_WEIGHT,
 ): number[] {
-  return fractions.map((fraction) => {
-    const d = fraction - grab;
+  return arcs.map((arc) => {
+    const d = arc - grab;
     const kernel = Math.exp(-(d * d) / (falloff * falloff));
     return base + (1 - base) * kernel;
   });
