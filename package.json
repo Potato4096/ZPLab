@@ -3,7 +3,7 @@
   "version": "0.1.0",
   "private": true,
   "description": "ZPLab 扎啤实验室 —— 浏览器里的 2D 模拟实验平台",
-  "license": "MIT",
+  "license": "GPL-3.0-or-later",
   "type": "module",
   "scripts": {
     "dev": "vite",

@@ -119,7 +119,7 @@ interface ContainerState {
 站点是多页应用（MPA，决策见 [ADR 0003](adr/0003-板块独立页面.md)）：主页与每个实验板块各自一份独立的 HTML 文件，互不挤在同一个页面里。
 
 - **页面划分**：根目录 `index.html` 是主页；每个开放的板块有同级的独立 HTML（`inorganic.html`、`mechanics.html`、`electricity.html`），各自拥有独立标题、描述与入口脚本，可以单独访问、刷新和分享。
-- **主页**：`src/main.ts` 只初始化主题并渲染板块卡片（`src/ui/home.ts`），卡片是指向对应板块 HTML 的普通链接（`href="./<page>"`）；主页不加载任何板块代码。未开放的板块渲染为不可点击的「筹备中」卡片。
+- **主页**：`src/main.ts` 只初始化主题并渲染板块卡片与页脚声明（`src/ui/home.ts`），卡片是指向对应板块 HTML 的普通链接（`href="./<page>"`），列出各板块可做的实验内容，页脚标注源码仓库地址、GitHub Pages 在线地址与 GPL-3.0 开源声明；主页不加载任何板块代码。未开放的板块渲染为不可点击的「筹备中」卡片。
 - **板块页面**：每个板块的入口脚本在 `src/entries/<id>.ts`，静态引入本板块模块、共享样式与 `src/ui/module-page.ts`。`startModulePage()` 负责初始化主题与主题切换事件委托、设置页面标题、等待 `module.preload()` 预加载素材、等待 `module.create()`（可返回 Promise）完成实验台挂载；素材或模块加载失败时显示错误提示与返回主页链接。实验台左上角「板块」按钮通过整页跳转到 `index.html` 返回主页。
 - **主题与状态**：所有 HTML 都带同一段首屏前内联脚本，读取 `localStorage['zplab:settings']` 并设置根元素 `data-theme` 与 `color-scheme`，避免闪烁；页面间通过本地设置保持亮暗主题。板块之间不共享运行时状态，切换页面即整页跳转。
 - **模块清单**：`src/data/modules.ts` 只保存轻量元信息与页面文件名 `page`，不引入模块实现。`vite.config.ts` 据此为 `rollupOptions.input` 收集主页与各板块 HTML 入口。

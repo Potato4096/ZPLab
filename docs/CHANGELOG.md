@@ -4,6 +4,14 @@
 
 ## [未发布]
 
+### 变更
+
+- 许可证调整为 GPL-3.0 与主页改版（T54）：
+  - `LICENSE` 由 MIT 替换为 GNU 通用公共许可证第 3 版官方全文，`package.json` 与 `package-lock.json` 根包 `license` 改为 `GPL-3.0-or-later`；`README.md`、`docs/CREDITS.md` 自绘素材许可同步；新增 `docs/adr/0005-许可证调整为GPL-3.0.md` 并注明取代 ADR 0001 第 6 条，ADR 索引与 0001 状态行加注。
+  - `src/ui/home.ts`：导出 `REPO_URL`（`https://github.com/Potato4096/ZPLab`）与 `SITE_URL`（`https://potato4096.github.io/ZPLab/`）；新增 `EXPERIMENT_HIGHLIGHTS`，每张板块卡片列出 4 项当前可做的实验（化学：器皿取用与溶液配制、量筒量取与倾倒转移、容器容量与液面观察、初中化学基础操作；力学：斜面受力与摩擦、弹簧振子与胡克定律、速度与加速度测量、动能与势能转化；电学：串联与并联电路、电流、电压与电阻、滑动变阻器调光、电功率与电动机）；卡片底部改为通栏「进入实验台 →」按钮；主标题改为「打开浏览器，直接做实验。」，板块小标题与开放板块数实时统计；页头徽标改为「开源 · GPL-3.0」；页脚改为「项目与在线访问」（仓库地址、GitHub Pages 链接，新标签打开带 `noopener noreferrer`）、「开源声明」（GPL-3.0 及衍生作品继续开源要求，链接仓库 `LICENSE`）与托管 / 数据 / 无担保说明。
+  - `src/styles.css`：首屏 hero 留白与标题字号收紧；板块卡片最小高度 300 → 356 px、标题 24 px、板块图标 96 px；新增 `.module-card__highlights` 胶囊列表、通栏按钮式 `.module-card__cta`、页脚两栏 `.home-footer__grid` 与声明说明样式；≤680 px 页脚单栏。
+  - 验证：`npx tsc --noEmit`、`npx vitest run`（412 条 / 41 个文件）、`npm run build` 通过；无头 Edge 端到端 6/6 通过（首屏 1440×1000 可见三张卡片、页头 / 页脚链接与声明文字正确、亮暗主题与 390×844 单列无溢出、点击卡片进入电学实验台、全程无脚本异常）。
+
 ### 修复
 
 - 导线按鼠标轨迹自由绘制与自由拖拽编辑（T53）：

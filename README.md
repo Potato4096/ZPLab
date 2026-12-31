@@ -5,7 +5,7 @@
 - 纯前端、纯 2D，所有内容在浏览器本地运行与存储
 - 无需注册登录，无需后端
 - 首次打开后缓存构建产物，断网也能继续使用（PWA 离线，支持安装到桌面/主屏幕）
-- 开源（MIT），可直接部署到 GitHub Pages
+- 开源（GPL-3.0），可直接部署到 GitHub Pages
 - 面向初中、高中物理与化学
 
 ## 当前状态
@@ -76,4 +76,6 @@ docs/                 架构、路线图、任务、ADR、变更日志
 
 ## 许可
 
-[MIT](LICENSE) © ZPLab contributors
+[GPL-3.0-or-later](LICENSE) © ZPLab contributors
+
+本项目以 GNU 通用公共许可证第 3 版（或更高版本）开源：可自由使用、修改与再分发，但转载或发布衍生作品时须同样以 GPL-3.0 开放源代码，并保留版权与许可声明。详见 [LICENSE](LICENSE)。
