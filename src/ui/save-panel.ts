@@ -256,7 +256,7 @@ export function createSavePanel(options: SavePanelOptions): SavePanelHandle {
   function renderCloudList(): void {
     cloudCountEl.textContent = cloudSaves.length > 0 ? `${cloudSaves.length} 个` : '';
     if (cloudSaves.length === 0) {
-      cloudListEl.innerHTML = '<p class="save-empty">暂无云存档。后续按课程准备的预设实验会以云存档的形式出现在这里。</p>';
+      cloudListEl.innerHTML = '<p class="save-empty">暂无云存档。</p>';
       return;
     }
     cloudListEl.innerHTML = cloudSaves
