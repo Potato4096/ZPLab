@@ -6,7 +6,13 @@ import {
   SFX_SILENCE,
   SfxPlayer,
 } from '../../src/audio/sfx';
-import { DEFAULT_SOUND_ENABLED, parseSoundEnabled } from '../../src/audio/sfx-settings';
+import {
+  DEFAULT_SOUND_ENABLED,
+  DEFAULT_SOUND_VOLUME,
+  parseSoundEnabled,
+  parseSoundVolume,
+  volumeToPercent,
+} from '../../src/audio/sfx-settings';
 
 class FakeAudioParam {
   value = 0;
@@ -160,6 +166,34 @@ describe('SfxPlayer', () => {
     const quiet = setup({ gain: -1 });
     quiet.player.unlock();
     expect(quiet.fake.gains[0]?.gain.value).toBe(0);
+  });
+
+  it('setVolume 实时更新主增益并钳制越界值，未解锁时在创建上下文时生效', () => {
+    const { fake, player } = setup();
+    expect(player.volume).toBe(DEFAULT_SFX_GAIN);
+    // 尚未解锁时只记录音量，不创建上下文
+    player.setVolume(0.3);
+    expect(player.volume).toBe(0.3);
+    expect(fake.gains).toHaveLength(0);
+
+    player.unlock();
+    const master = fake.gains[0];
+    expect(master?.gain.value).toBe(0.3);
+
+    player.setVolume(0.85);
+    expect(player.volume).toBe(0.85);
+    expect(master?.gain.value).toBe(0.85);
+
+    player.setVolume(2);
+    expect(player.volume).toBe(1);
+    expect(master?.gain.value).toBe(1);
+    player.setVolume(-0.5);
+    expect(player.volume).toBe(0);
+    expect(master?.gain.value).toBe(0);
+    // 非数字回落到 0，不抛出
+    expect(() => player.setVolume(Number.NaN)).not.toThrow();
+    expect(player.volume).toBe(0);
+    expect(master?.gain.value).toBe(0);
   });
 
   it('尚未经过用户手势解锁时 play 静默跳过，不会主动创建上下文', () => {
@@ -369,5 +403,36 @@ describe('parseSoundEnabled', () => {
     expect(parseSoundEnabled({ sound: 'off' })).toBe(true);
     expect(parseSoundEnabled({ sound: 0 })).toBe(true);
     expect(parseSoundEnabled('light')).toBe(true);
+  });
+});
+
+describe('parseSoundVolume 与 volumeToPercent', () => {
+  it('默认音量为 0.7，缺失或非法值回落默认', () => {
+    expect(DEFAULT_SOUND_VOLUME).toBe(DEFAULT_SFX_GAIN);
+    expect(parseSoundVolume(undefined)).toBe(0.7);
+    expect(parseSoundVolume(null)).toBe(0.7);
+    expect(parseSoundVolume({})).toBe(0.7);
+    expect(parseSoundVolume({ schemaVersion: 1, theme: 'light', sound: false })).toBe(0.7);
+    expect(parseSoundVolume({ volume: '0.5' })).toBe(0.7);
+    expect(parseSoundVolume({ volume: Number.NaN })).toBe(0.7);
+    expect(parseSoundVolume({ volume: Number.POSITIVE_INFINITY })).toBe(0.7);
+  });
+
+  it('读取 0–1 之间的音量，0 表示静音，越界钳制', () => {
+    expect(parseSoundVolume({ schemaVersion: 1, volume: 0 })).toBe(0);
+    expect(parseSoundVolume({ volume: 0.35 })).toBe(0.35);
+    expect(parseSoundVolume({ volume: 1 })).toBe(1);
+    expect(parseSoundVolume({ volume: 2.5 })).toBe(1);
+    expect(parseSoundVolume({ volume: -1 })).toBe(0);
+  });
+
+  it('百分比换算四舍五入并在 0–100 内钳制', () => {
+    expect(volumeToPercent(0)).toBe(0);
+    expect(volumeToPercent(0.7)).toBe(70);
+    expect(volumeToPercent(0.304)).toBe(30);
+    expect(volumeToPercent(0.305)).toBe(31);
+    expect(volumeToPercent(3)).toBe(100);
+    expect(volumeToPercent(-1)).toBe(0);
+    expect(volumeToPercent(Number.NaN)).toBe(70);
   });
 });

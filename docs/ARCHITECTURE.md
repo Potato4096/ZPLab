@@ -146,9 +146,9 @@ interface ContainerState {
 
 ## 7.3 音效
 
-- **合成引擎**（`src/audio/sfx.ts`，无 DOM 全局依赖）：`SFX_DEFINITIONS` 用数据描述 7 种短音——`add`（上行双音）、`remove`（下行单音）、`pour`（7 个音高起伏逐渐减弱的气泡音）、`switch`（短促咔哒）、`play` / `pause` / `reset`；每个音指定波形、起止频率（指数滑音）、相对开始时间、时长与峰值。`SfxPlayer` 在首次用户手势（`unlock()`）时创建音频上下文与主增益（默认 `DEFAULT_SFX_GAIN = 0.7`，钳制 0–1）并唤醒挂起状态；`play(name)` 把各音排成「振荡器 → 指数包络增益（起音 ≤ 12 ms、收尾回到 `SFX_SILENCE`）→ 主增益」，同一音效 70 ms 节流避免叠声；关闭、尚未解锁、环境不支持或任意步骤抛错时静默跳过。所有音效均为程序化合成，不加载任何音频文件。
-- **开关与设置**：音效开关与主题共用 `zplab:settings`（`schemaVersion: 1`）的 `sound` 字段；`src/ui/theme.ts` 的 `readSettings()` / `updateSettings(patch)` 负责版本校验与合并写入（互不覆盖），`src/audio/sfx-settings.ts` 的 `parseSoundEnabled` 对缺失、旧数据或非法类型默认开启。开关状态刷新后保持。
-- **界面接入**（`src/ui/sfx.ts`）：`getSfx()` 维护按本地设置初始化的单例播放器；`toggleSound()` 切换并写回设置、开启时解锁并播放确认音；`syncSoundToggle()` 同步按钮图标（`assets/ui/sound-on.svg` / `sound-off.svg`）、`aria-pressed` 与「关闭音效 / 开启音效」提示；`installSfxUnlock()` 在 `document` 捕获阶段监听首次 `pointerdown` / `keydown` 解锁（`passive`）；`disposeSfx()` 在离开实验台时释放。
+- **合成引擎**（`src/audio/sfx.ts`，无 DOM 全局依赖）：`SFX_DEFINITIONS` 用数据描述 7 种短音——`add`（上行双音）、`remove`（下行单音）、`pour`（7 个音高起伏逐渐减弱的气泡音）、`switch`（短促咔哒）、`play` / `pause` / `reset`；每个音指定波形、起止频率（指数滑音）、相对开始时间、时长与峰值。`SfxPlayer` 在首次用户手势（`unlock()`）时创建音频上下文与主增益（默认 `DEFAULT_SFX_GAIN = 0.7`，钳制 0–1）并唤醒挂起状态；主音量可用 `setVolume(volume)` 实时调整（写入主增益节点，未解锁时留待创建上下文时生效）；`play(name)` 把各音排成「振荡器 → 指数包络增益（起音 ≤ 12 ms、收尾回到 `SFX_SILENCE`）→ 主增益」，同一音效 70 ms 节流避免叠声；关闭、尚未解锁、环境不支持或任意步骤抛错时静默跳过。所有音效均为程序化合成，不加载任何音频文件。
+- **开关、音量与设置**：音效开关与音量跟主题共用 `zplab:settings`（`schemaVersion: 1`）的 `sound` 与 `volume`（0–1）字段；`src/ui/theme.ts` 的 `readSettings()` / `updateSettings(patch)` 负责版本校验与合并写入（互不覆盖），`src/audio/sfx-settings.ts` 的 `parseSoundEnabled` 对缺失、旧数据或非法类型默认开启，`parseSoundVolume` 对缺失或非法值默认 `0.7`、越界钳制到 0–1（`0` 为有效静音），`volumeToPercent` 换算界面百分比。开关与音量刷新后保持，跨板块共享。
+- **界面接入**（`src/ui/sfx.ts`）：`getSfx()` 维护按本地设置（`sound` 与 `volume`）初始化的单例播放器；`toggleSound()` 切换并写回设置、开启时解锁并播放确认音；`setSoundVolume(volume)` 设置主音量并写回设置；`syncSoundToggle()` 同步按钮图标（`assets/ui/sound-on.svg` / `sound-off.svg`）、`aria-pressed` 与「关闭音效 / 开启音效」提示；`syncSoundVolume(input, enabled, volume)` 同步工具栏音量滑杆（`input[data-sound-volume]`，`0–100` 步进 5）的取值、关闭音效时的禁用状态与读屏百分比文案；`mountLab` 在滑杆 `input` 时实时改主音量并保存、`change` 时按当前音量试听 `switch`；`installSfxUnlock()` 在 `document` 捕获阶段监听首次 `pointerdown` / `keydown` 解锁（`passive`）；`disposeSfx()` 在离开实验台时释放。滑杆在 ≤ 680 px 与横屏矮窗口下隐藏以保持顶栏不溢出。
 - **触发点**：`mountLab`（`src/ui/lab.ts`）订阅场景事件——`item:add` → `add`，`item:remove` → `remove`，`item:change` 原因为 `pour` → `pour`、`switch` → `switch`；恢复通用存档与存档面板 `applyScene`（读取 / 导入模板）时用 `withoutSfx` 静默。力学扩展（`src/modules/mechanics/extension.ts`）的播放 / 暂停与重置按钮、空格与 R 键经 `togglePlayback()` / `resetPlayback()` 播放 `play` / `pause` / `reset`。主页不提供音效开关。
 
 ## 7.4 触屏手势与防误触
@@ -173,7 +173,7 @@ interface ContainerState {
 
 ## 8. 存储与实验存档
 
-- 设置类小数据存 `localStorage`（如主题与音效开关 `zplab:settings`，其中 `theme` 与 `sound` 字段并列，`schemaVersion: 1`）；实验存档统一由 `src/storage/` 管理，所有持久化结构都带 `schemaVersion`，读取时容错解析、损坏或旧版本数据忽略而非报错。
+- 设置类小数据存 `localStorage`（如主题、音效开关与音量 `zplab:settings`，其中 `theme`、`sound`、`volume` 字段并列，`schemaVersion: 1`）；实验存档统一由 `src/storage/` 管理，所有持久化结构都带 `schemaVersion`，读取时容错解析、损坏或旧版本数据忽略而非报错。
 - 不使用 cookies 存储实验数据。不提供云同步与后端上传，模板分享通过本地文件导出 / 导入完成。
 - **统一存档格式**：`SavedScene { items: SavedItem[], view?: SavedView }`（`SAVE_SCHEMA_VERSION = 1`，`src/storage/scene-snapshot.ts`）。`serializeScene(scene, view?)` 只保留用户可编辑状态——容器完整保留；电路只保留 `closed / lengthCm / left / right / waypoints / params`，剔除求解器写回的亮度、读数、功率、机械功率、转速等动态量；`params` 只含用户改过的参数键，读取与还原时按元件类型经 `sanitizeCircuitParams` 校验、钳制并丢弃未知字段；`parseSavedScene` 逐条校验（重复 id、非法数值、非法状态、容器缺容量或温度、内容物非法相态或负摩尔数等一律过滤）；`restoreScene(scene, saved, defs)` 清空后按快照还原、跳过未知 `defId` 并按物品定义归一状态，返回 `{ added, skipped }`。
 - **存档记录**：`StoredSave { id, moduleId, kind: 'auto' | 'local', name, schemaVersion, savedAt, scene }`（`src/storage/save-store.ts`）。`kind: 'auto'` 为「通用存档」，每个板块固定一条 `auto:<moduleId>`；`kind: 'local'` 为本地存档，id 以 `local:` 开头，支持保存、按时间倒序列出、读取与删除（`removeLocalSave` 拒绝删除非 `local:` 记录）。
@@ -210,7 +210,7 @@ interface ContainerState {
 | 移动端横竖屏与屏幕比例适配（竖屏底部道具栏 / 横屏右侧竖向道具栏、紧凑顶栏、旋转后相机重算、安全区） | 已完成（`src/styles.css`、`src/render/camera.ts` 的 `benchFitZoom` / `adaptCameraForViewport`、`src/ui/lab.ts`） |
 | 电学可调参数、预设与属性栏参数面板（`CircuitParams`、`presets.ts`、`param-panel.ts`、`SetCircuitParamsCommand`） | 已完成（`src/electricity/params.ts`、`src/modules/electricity/presets.ts`、`param-panel.ts`、`src/interaction/commands.ts`、`src/storage/scene-snapshot.ts`） |
 | 电学动态部件渲染与可调元件画布交互（LED 发光、电动机转子、变阻器滑片、电阻箱旋钮） | 已完成（`src/electricity/chassis.ts`、`src/render/shapes.ts`、`renderer.ts`、`palette.ts`、`src/interaction/lab-controller.ts`） |
-| 音效与开关（WebAudio 程序化合成、首次手势解锁、工具栏开关与本地设置、场景事件与力学播放控制触发） | 已完成（`src/audio/sfx.ts`、`src/audio/sfx-settings.ts`、`src/ui/sfx.ts`、`assets/ui/sound-on.svg` / `sound-off.svg`、`src/ui/lab.ts`、`src/modules/mechanics/extension.ts`、`src/ui/theme.ts`） |
+| 音效、开关与音量（WebAudio 程序化合成、首次手势解锁、工具栏开关与音量滑杆、主增益实时调节与试听、本地设置、场景事件与力学播放控制触发） | 已完成（`src/audio/sfx.ts`、`src/audio/sfx-settings.ts`、`src/ui/sfx.ts`、`assets/ui/sound-on.svg` / `sound-off.svg`、`src/ui/lab.ts`、`src/modules/mechanics/extension.ts`、`src/ui/theme.ts`） |
 | 触屏手势与防误触（触屏 / 触控笔 / 鼠标分档拖动阈值、手掌面积过滤、额外手指忽略、长按 550 ms 复制物品） | 已完成（`src/interaction/touch-gesture.ts`、`src/interaction/lab-controller.ts`、`src/ui/lab.ts`） |
 | 键盘操作与可见焦点（方向键按网格步长移动选中物品并合并撤销、Shift 加速、`[ ]` 循环选中并拉回视野、画布焦点框） | 已完成（`src/interaction/keyboard-nudge.ts`、`src/interaction/commands.ts` 的 `NudgeItemsCommand`、`src/interaction/lab-controller.ts`、`src/ui/lab.ts`、`src/styles.css`） |
 | 课程预设云存档内容接入、色弱友好配色 | 待办 |

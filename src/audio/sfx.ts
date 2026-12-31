@@ -128,14 +128,14 @@ export class SfxPlayer {
   private context: AudioContext | null = null;
   private master: GainNode | null = null;
   private enabledState: boolean;
-  private readonly gain: number;
+  private gainState: number;
   private readonly throttleMs: number;
   private readonly now: () => number;
   private readonly lastPlayed = new Map<SfxName, number>();
 
   constructor(private readonly options: SfxPlayerOptions) {
     this.enabledState = options.enabled ?? true;
-    this.gain = options.gain === undefined ? DEFAULT_SFX_GAIN : clamp01(options.gain);
+    this.gainState = options.gain === undefined ? DEFAULT_SFX_GAIN : clamp01(options.gain);
     this.throttleMs = Math.max(0, options.throttleMs ?? DEFAULT_SFX_THROTTLE_MS);
     this.now = options.now ?? (() => Date.now());
   }
@@ -145,7 +145,19 @@ export class SfxPlayer {
   }
 
   get volume(): number {
-    return this.gain;
+    return this.gainState;
+  }
+
+  /** 设置主音量（0–1，越界钳制）；音频上下文已创建时立即生效，尚未解锁时在下次创建时使用。 */
+  setVolume(volume: number): void {
+    this.gainState = clamp01(volume);
+    if (this.master) {
+      try {
+        this.master.gain.value = this.gainState;
+      } catch {
+        // 增益参数不可写时保持原值，不影响后续播放。
+      }
+    }
   }
 
   /** 音频上下文是否已创建（不代表已经发出过声音）。 */
@@ -218,7 +230,7 @@ export class SfxPlayer {
     if (!ctx) return null;
     try {
       const master = ctx.createGain();
-      master.gain.value = this.gain;
+      master.gain.value = this.gainState;
       master.connect(ctx.destination);
       this.context = ctx;
       this.master = master;

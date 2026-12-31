@@ -6,6 +6,9 @@
 
 ### 新增
 
+- 音效音量滑杆：工具栏音效开关右侧新增 `0–100%` 音量滑杆（`step=5`，`data-sound-volume`），拖动时经 `setSoundVolume()` 实时调整 `SfxPlayer` 主增益并写入 `zplab:settings` 的 `volume` 字段（保留两位小数），松手在开启且音量大于 0 时按当前音量轻响一声 `switch` 试听；关闭音效时滑杆禁用并保留音量，重新开启后恢复，刷新与切换板块沿用；滑杆带 `aria-label` 与 `aria-valuetext`，支持键盘方向键调节，宽度 ≤ 680 px 或横屏矮窗口下隐藏以保持顶栏不溢出。
+- `SfxPlayer` 新增 `setVolume(volume)`（钳制 0–1，非数字回落到 0）：音频上下文已存在时立即写入主增益节点，尚未解锁时在创建上下文时生效；`src/audio/sfx-settings.ts` 新增 `DEFAULT_SOUND_VOLUME`、`parseSoundVolume`（缺失或非法值回落 0.7，`0` 为有效静音）与 `volumeToPercent`。
+- 新增 2 条音效测试（`setVolume` 实时更新与钳制、`parseSoundVolume` 与 `volumeToPercent`），音效测试共 18 条；无头 Edge 端到端回归 10/10 通过（默认 70%、拖动实时改主增益与保存、静音不试听、关闭开关禁用滑杆并保留音量、刷新沿用、键盘步进、亮暗主题布局、390×844 与 844×390 隐藏滑杆且不溢出、力学页沿用音量、无脚本异常）。
 - 键盘微调选中物品：方向键按网格步长移动选中物品（`0.5 cm`，与拖拽吸附一致），按住 Shift 一次跨 5 格（`2.5 cm`）；焦点停留在道具栏或工具栏按钮上同样生效，焦点在输入框 / 下拉框或存档面板等模态界面打开时不触发；一次方向键位移经 `NudgeItemsCommand` 入撤销栈，`700 ms` 合并窗口内对同一组选中物品的连续按键并入同一条命令，撤销一次回到首次按键前的位置，超过窗口或选中集合变化后另起一步撤销；导线由接线柱定位不参与微调。
 - 键盘循环选中：`]` 选中下一个物品、`[` 选中上一个物品（按绘制层级顺序首尾环绕，未选中时正向从首个、反向从末个开始），属性栏同步显示名称与属性；被选中的物品若在视野外，相机以最小幅度平移将其完整拉回可视区域（四周保留 `2 cm` 边距，物品大于视野时居中）。
 - 新增 `src/interaction/keyboard-nudge.ts`（无 DOM 依赖）：`nudgeDeltaForKey`（方向键 → 位移，含 Shift 加速）、`cycleSelection`（循环选中顺序与环绕）、`revealCenter`（视野最小平移修正）、`selectionKey`（无序选中集合标识）与常量 `NUDGE_STEP_CM = 0.5`、`NUDGE_FAST_MULTIPLIER = 5`、`NUDGE_MERGE_WINDOW_MS = 700`、`REVEAL_MARGIN_CM = 2`。

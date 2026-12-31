@@ -871,6 +871,32 @@ dt {
   background: var(--line);
 }
 
+/* 音效音量滑杆：紧挨音效开关，关闭音效时禁用并变淡 */
+.tool-volume {
+  display: inline-flex;
+  align-items: center;
+  height: 34px;
+  padding: 0 2px 0 4px;
+}
+
+.tool-volume__range {
+  width: 64px;
+  margin: 0;
+  accent-color: var(--accent);
+  cursor: pointer;
+}
+
+.tool-volume__range:disabled {
+  opacity: 0.35;
+  cursor: not-allowed;
+}
+
+.tool-volume__range:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 3px;
+  border-radius: 6px;
+}
+
 .lab-body {
   position: relative;
   display: grid;
@@ -2441,6 +2467,10 @@ dt {
     padding: 0;
   }
 
+  .tool-volume {
+    display: none;
+  }
+
   .tool-btn--zoom {
     min-width: 54px;
   }
@@ -2514,6 +2544,10 @@ dt {
   .tool-btn--icon {
     width: 30px;
     padding: 0;
+  }
+
+  .tool-volume {
+    display: none;
   }
 
   .tool-btn--zoom {

@@ -18,7 +18,7 @@ import { restoreScene, serializeScene, type RestoreResult, type SavedScene } fro
 import type { LabExtensionFactory } from '../modules/types';
 import { ICON } from './icons';
 import { createSavePanel, type SavePanelHandle } from './save-panel';
-import { disposeSfx, getSfx, installSfxUnlock, syncSoundToggle, toggleSound } from './sfx';
+import { disposeSfx, getSfx, installSfxUnlock, setSoundVolume, syncSoundToggle, syncSoundVolume, toggleSound } from './sfx';
 import { getTheme, onThemeChange } from './theme';
 
 export interface LabConfig {
@@ -109,6 +109,9 @@ export async function mountLab(host: HTMLElement, config: LabConfig): Promise<La
           <span class="lab-ext-toolbar"></span>
           <span class="tool-divider" aria-hidden="true"></span>
           <button class="tool-btn tool-btn--icon" type="button" data-action="sound-toggle" aria-pressed="true" title="关闭音效" aria-label="关闭音效">${ICON.soundOn}</button>
+          <label class="tool-volume" title="音效音量">
+            <input class="tool-volume__range" type="range" min="0" max="100" step="5" value="70" aria-label="音效音量" aria-valuetext="70%" data-sound-volume />
+          </label>
           <button class="tool-btn tool-btn--icon" type="button" data-action="theme-toggle" title="切换亮暗主题" aria-label="切换亮暗主题">${ICON.sun}</button>
         </div>
       </header>
@@ -309,7 +312,9 @@ export async function mountLab(host: HTMLElement, config: LabConfig): Promise<La
   // 音效：首次用户手势后解锁音频上下文；添加 / 移除物品、倾倒与开关切换播放对应合成音
   const sfx = getSfx();
   const soundButton = host.querySelector<HTMLButtonElement>('[data-action="sound-toggle"]');
+  const volumeInput = host.querySelector<HTMLInputElement>('[data-sound-volume]');
   syncSoundToggle(soundButton, sfx.enabled);
+  syncSoundVolume(volumeInput, sfx.enabled, sfx.volume);
   const removeSfxUnlock = installSfxUnlock(document);
   let sfxSuppressed = false;
   /** 恢复存档等批量还原场景时静默，避免一次冒出许多音效；返回回调结果。 */
@@ -383,10 +388,28 @@ export async function mountLab(host: HTMLElement, config: LabConfig): Promise<La
         break;
       case 'sound-toggle':
         syncSoundToggle(soundButton, toggleSound());
+        syncSoundVolume(volumeInput, sfx.enabled, sfx.volume);
         break;
     }
   };
   root.addEventListener('click', onClick);
+
+  // 音量滑杆：拖动时实时调整主音量并保存；松手后按当前音量轻响一声，方便感知大小
+  const onVolumeInput = (event: Event): void => {
+    const target = event.target;
+    if (!(target instanceof HTMLInputElement) || !target.hasAttribute('data-sound-volume')) return;
+    const volume = setSoundVolume(Number(target.value) / 100);
+    syncSoundVolume(target, sfx.enabled, volume);
+  };
+  const onVolumeChange = (event: Event): void => {
+    const target = event.target;
+    if (!(target instanceof HTMLInputElement) || !target.hasAttribute('data-sound-volume')) return;
+    if (!sfx.enabled || sfx.volume <= 0) return;
+    sfx.unlock();
+    sfx.play('switch');
+  };
+  root.addEventListener('input', onVolumeInput);
+  root.addEventListener('change', onVolumeChange);
 
   // 工具栏状态（撤销/重做可用性、缩放读数）
   const undoButton = host.querySelector<HTMLButtonElement>('[data-action="undo"]');
@@ -582,6 +605,8 @@ export async function mountLab(host: HTMLElement, config: LabConfig): Promise<La
       removeSfxUnlock();
       disposeSfx();
       root.removeEventListener('click', onClick);
+      root.removeEventListener('input', onVolumeInput);
+      root.removeEventListener('change', onVolumeChange);
       host.replaceChildren();
     },
   };
