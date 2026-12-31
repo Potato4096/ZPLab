@@ -6,6 +6,7 @@ import type { TrackBinding } from '../../mechanics/binding';
 import { MechanicsSimulation, type BodyReadout, type BodyVectors } from '../../mechanics/simulation';
 import type { SceneRenderer } from '../../render/renderer';
 import { ICON } from '../../ui/icons';
+import { getSfx } from '../../ui/sfx';
 import type { LabExtension, LabExtensionContext } from '../types';
 
 const FONT_STACK =
@@ -452,12 +453,21 @@ export function createMechanicsExtension(ctx: LabExtensionContext): LabExtension
   };
 
   // ---------- 交互事件 ----------
+  const togglePlayback = (): void => {
+    sim.toggle();
+    getSfx().play(sim.playing ? 'play' : 'pause');
+  };
+  const resetPlayback = (): void => {
+    sim.reset();
+    getSfx().play('reset');
+  };
+
   const onToolbarClick = (event: MouseEvent): void => {
     const button = (event.target as HTMLElement | null)?.closest<HTMLElement>('[data-sim-action]');
     if (!button || !ctx.toolbar.contains(button)) return;
     const action = button.dataset.simAction;
-    if (action === 'toggle') sim.toggle();
-    else if (action === 'reset') sim.reset();
+    if (action === 'toggle') togglePlayback();
+    else if (action === 'reset') resetPlayback();
     if (currentItemId) refreshControls();
   };
   ctx.toolbar.addEventListener('click', onToolbarClick);
@@ -517,10 +527,10 @@ export function createMechanicsExtension(ctx: LabExtensionContext): LabExtension
     if (event.ctrlKey || event.metaKey || event.altKey) return;
     if (event.code === 'Space') {
       event.preventDefault();
-      sim.toggle();
+      togglePlayback();
     } else if (event.key.toLowerCase() === 'r') {
       event.preventDefault();
-      sim.reset();
+      resetPlayback();
     }
   };
   window.addEventListener('keydown', onKeyDown);

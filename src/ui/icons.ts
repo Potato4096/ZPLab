@@ -16,6 +16,8 @@ import plus from '../../assets/ui/plus.svg?raw';
 import redo from '../../assets/ui/redo.svg?raw';
 import reset from '../../assets/ui/reset.svg?raw';
 import save from '../../assets/ui/save.svg?raw';
+import soundOff from '../../assets/ui/sound-off.svg?raw';
+import soundOn from '../../assets/ui/sound-on.svg?raw';
 import sun from '../../assets/ui/sun.svg?raw';
 import trash from '../../assets/ui/trash.svg?raw';
 import undo from '../../assets/ui/undo.svg?raw';
@@ -40,4 +42,6 @@ export const ICON = {
   reset,
   save,
   close,
+  soundOn,
+  soundOff,
 } as const;

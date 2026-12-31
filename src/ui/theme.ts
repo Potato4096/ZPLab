@@ -25,20 +25,28 @@ function readRawSettings(): Record<string, unknown> {
   }
 }
 
-function readStoredTheme(): Theme | null {
+/** 读取当前版本的本地设置；版本不符或数据损坏时返回空对象。 */
+export function readSettings(): Record<string, unknown> {
   const settings = readRawSettings();
-  if (settings.schemaVersion !== SCHEMA_VERSION) return null;
-  return isTheme(settings.theme) ? settings.theme : null;
+  return settings.schemaVersion === SCHEMA_VERSION ? settings : {};
 }
 
-function writeStoredTheme(theme: Theme): void {
+/** 合并写入本地设置（保留其他字段，如音效开关），并统一带上 schemaVersion。 */
+export function updateSettings(patch: Record<string, unknown>): void {
   try {
-    const previous = readRawSettings();
-    const kept = previous.schemaVersion === SCHEMA_VERSION ? previous : {};
-    localStorage.setItem(SETTINGS_KEY, JSON.stringify({ ...kept, schemaVersion: SCHEMA_VERSION, theme }));
+    localStorage.setItem(SETTINGS_KEY, JSON.stringify({ ...readSettings(), ...patch, schemaVersion: SCHEMA_VERSION }));
   } catch {
     // 本地存储不可用（隐私模式等）时只在本次会话生效。
   }
+}
+
+function readStoredTheme(): Theme | null {
+  const theme = readSettings().theme;
+  return isTheme(theme) ? theme : null;
+}
+
+function writeStoredTheme(theme: Theme): void {
+  updateSettings({ theme });
 }
 
 function applyTheme(theme: Theme, persist: boolean): void {

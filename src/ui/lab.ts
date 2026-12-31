@@ -18,6 +18,7 @@ import { restoreScene, serializeScene, type RestoreResult, type SavedScene } fro
 import type { LabExtensionFactory } from '../modules/types';
 import { ICON } from './icons';
 import { createSavePanel, type SavePanelHandle } from './save-panel';
+import { disposeSfx, getSfx, installSfxUnlock, syncSoundToggle, toggleSound } from './sfx';
 import { getTheme, onThemeChange } from './theme';
 
 export interface LabConfig {
@@ -101,6 +102,7 @@ export async function mountLab(host: HTMLElement, config: LabConfig): Promise<La
           </button>
           <span class="lab-ext-toolbar"></span>
           <span class="tool-divider" aria-hidden="true"></span>
+          <button class="tool-btn tool-btn--icon" type="button" data-action="sound-toggle" aria-pressed="true" title="关闭音效" aria-label="关闭音效">${ICON.soundOn}</button>
           <button class="tool-btn tool-btn--icon" type="button" data-action="theme-toggle" title="切换亮暗主题" aria-label="切换亮暗主题">${ICON.sun}</button>
         </div>
       </header>
@@ -287,6 +289,34 @@ export async function mountLab(host: HTMLElement, config: LabConfig): Promise<La
   updatePropsPanel();
   updateEmptyState();
 
+  // 音效：首次用户手势后解锁音频上下文；添加 / 移除物品、倾倒与开关切换播放对应合成音
+  const sfx = getSfx();
+  const soundButton = host.querySelector<HTMLButtonElement>('[data-action="sound-toggle"]');
+  syncSoundToggle(soundButton, sfx.enabled);
+  const removeSfxUnlock = installSfxUnlock(document);
+  let sfxSuppressed = false;
+  /** 恢复存档等批量还原场景时静默，避免一次冒出许多音效；返回回调结果。 */
+  const withoutSfx = <T,>(run: () => T): T => {
+    const previous = sfxSuppressed;
+    sfxSuppressed = true;
+    try {
+      return run();
+    } finally {
+      sfxSuppressed = previous;
+    }
+  };
+  scene.events.on('item:add', () => {
+    if (!sfxSuppressed) sfx.play('add');
+  });
+  scene.events.on('item:remove', () => {
+    if (!sfxSuppressed) sfx.play('remove');
+  });
+  scene.events.on('item:change', ({ reason }) => {
+    if (sfxSuppressed) return;
+    if (reason === 'pour') sfx.play('pour');
+    else if (reason === 'switch') sfx.play('switch');
+  });
+
   let savePanel: SavePanelHandle | null = null;
   let saver: SceneAutoSaver | null = null;
 
@@ -333,6 +363,9 @@ export async function mountLab(host: HTMLElement, config: LabConfig): Promise<La
         break;
       case 'duplicate-selected':
         controller.duplicateSelected();
+        break;
+      case 'sound-toggle':
+        syncSoundToggle(soundButton, toggleSound());
         break;
     }
   };
@@ -396,7 +429,7 @@ export async function mountLab(host: HTMLElement, config: LabConfig): Promise<La
   const store = await openSaveStore();
   const autoRecord = await readAutoSave(store, config.moduleId);
   if (autoRecord) {
-    const restored = restoreScene(scene, autoRecord.scene, defs);
+    const restored = withoutSfx(() => restoreScene(scene, autoRecord.scene, defs));
     if (autoRecord.scene.view) controller.setView(autoRecord.scene.view);
     else fitBenchView(camera, renderer.viewport);
     scene.setSelection([]);
@@ -438,7 +471,7 @@ export async function mountLab(host: HTMLElement, config: LabConfig): Promise<La
     saver?.suspend();
     let result: RestoreResult;
     try {
-      result = restoreScene(scene, saved, defs);
+      result = withoutSfx(() => restoreScene(scene, saved, defs));
       scene.setSelection([]);
       commandStack.clear();
       renderer.hoveredId = null;
@@ -529,6 +562,8 @@ export async function mountLab(host: HTMLElement, config: LabConfig): Promise<La
       extension?.destroy();
       loop.stop();
       controller.destroy();
+      removeSfxUnlock();
+      disposeSfx();
       root.removeEventListener('click', onClick);
       host.replaceChildren();
     },

@@ -6,6 +6,10 @@
 
 ### 新增
 
+- 音效与音效开关：新增 `src/audio/sfx.ts` 用 WebAudio 振荡器与指数包络实时合成 7 种短音（`add` 添加、`remove` 移除、`pour` 气泡倾倒声、`switch` 开关咔哒、`play` / `pause` / `reset` 力学播放控制），不引入任何音频文件；`SfxPlayer` 在首次用户手势（`pointerdown` / `keydown`）时创建并唤醒音频上下文，关闭音效时不创建，同一音效 70 ms 节流避免叠声，环境不支持或异常时静默降级。
+- 音效开关：实验台工具栏「存档」与主题切换之间新增音效按钮（`data-action="sound-toggle"`，`aria-pressed` 与提示在「关闭音效 / 开启音效」间切换），新素材 `assets/ui/sound-on.svg`（扬声器 + 两声波）与 `assets/ui/sound-off.svg`（扬声器 + 叉号）；开关写入 `zplab:settings` 的 `sound` 字段（与主题共用 `schemaVersion: 1`），`src/ui/theme.ts` 抽出 `readSettings()` / `updateSettings()` 供两者互不覆盖地读写，`src/audio/sfx-settings.ts` 的 `parseSoundEnabled` 对缺失或非法值默认开启。
+- 音效触发：添加 / 移除物品（含撤销重做与复制）、倾倒液体、切换开关自动播放对应音效；力学工具栏与空格、R 键的播放 / 暂停 / 重置分别播放 `play` / `pause` / `reset`；开启音效时播放一声确认音；恢复通用存档、读取存档与导入模板等批量还原场景时静默。
+- 新增 14 条音效测试（`tests/audio/sfx.test.ts`），覆盖关闭不创建上下文、解锁与主增益钳制、未解锁静默、音调与包络时间点、气泡音序、定义合法性、节流、关闭重开、异常降级、释放与设置解析，总计 297 条 / 31 个文件；无头 Edge 端到端回归 31/31 通过。
 - 模板文件导出：存档面板新增「导出与导入模板」卡片，可填写模板名称（可选，≤ 40 字）把当前实验台导出为 `ZPLab-<板块>-<标题>.zplab.json`（缩进 JSON，经 `SavedScene` 保留容器内容物、电路参数、开关状态与导线连接 / 弯折点，剔除求解器动态读数）；空实验台提示「实验台是空的，没有可导出的内容」且不下载，超过 512 KB 提示无法导出；导出成功后提示模板标题与物品件数。
 - 模板文件导入：选择本地 `.zplab.json` 文件后校验大小、JSON 格式、`zplab-template` 标记、整数 `schemaVersion`（未来版本提示当前仅支持 v1）、`moduleId` 与场景数据，跨板块时提示所属与当前板块；成功后经 `createLocalSave` 另存为本地存档并载入实验台（重置撤销栈、按模板视野恢复相机、自动保存即时落盘），关闭面板并提示导入的物品数；失败时在面板内显示中文原因且不改动当前实验台；导入期间禁用导出 / 导入按钮防止重复操作。
 - 新增 `src/storage/scene-file.ts`（无 DOM 依赖）：`TEMPLATE_FILE_FORMAT = 'zplab-template'`、`TEMPLATE_SCHEMA_VERSION = 1`、`TEMPLATE_FILE_MAX_BYTES = 512 KB`、`createTemplateFile`、`serializeTemplateFile`、`parseTemplateFile`、`checkTemplateModule`、`normalizeTemplateTitle`、`buildTemplateFileName`（替换文件系统非法字符）。
@@ -108,6 +112,7 @@
 
 ### 变更
 
+- 本地设置读写通用化：`src/ui/theme.ts` 新增 `readSettings()`（仅接受当前 `schemaVersion`）与 `updateSettings(patch)`（合并写入并保留未知字段），主题与音效开关共用 `zplab:settings`；`SfxPlayer` 支持主音量选项（默认 0.7，钳制到 0–1），界面暂只提供开 / 关。
 - 复制选中物品：选中物品后属性栏在「移除物品」旁新增「复制物品」按钮，画布支持 `Ctrl/⌘+D`；副本由 `DuplicateItemsCommand` 生成新 id 并深拷贝状态（保留自定义元件参数、开关开合与容器内容物），向右下偏移 4 cm 叠放在最上层并自动选中，一次撤销移除本次复制的全部副本；导线不参与复制（选中导线时不显示复制按钮）。新增独立图标 `assets/ui/copy.svg`，新增 2 条命令测试，总计 272 条。
 - 导线恢复按鼠标轨迹绘制：从接线柱拖出时按 0.4 cm 采样指针轨迹，经等弧长重采样、半宽 1.2 cm 限幅高斯平滑与 RDP 简化为最多 6 个弯折点存入 `CircuitState.waypoints`（近直线不产生弯折），绘制预览与成品共用 `trailWirePath`，取消 T39/T41 的普通下垂弧线与 `curve` 偏移。
 - 整线微调：按住导线拖动时抓取处先插入（或复用）弯折点并精确跟随指针，其余弯折点按沿导线全长的归一化位置计算权重（高斯衰减 0.32 + 保底 0.08），整条导线一起轻微形变，两端与连接保持不变；一次拖动合并为一步 `EditWireCommand` 可撤销 / 重做，属性栏恢复「弯折：N 处」读数行。

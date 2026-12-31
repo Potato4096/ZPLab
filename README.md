@@ -43,6 +43,7 @@ src/
   mechanics/          力学求解器、场景绑定与模拟控制
   electricity/        电路元件规格、接线柱几何与电学求解器（MNA）
   render/             Canvas 渲染与相机
+  audio/              WebAudio 程序化音效与开关设置（无音频文件，可在工具栏关闭）
   interaction/        指针、拾取、拖拽、吸附、倾倒判定
   modules/            学科模块（力学、电学、无机化学等）
   ui/                 主页、板块页面启动、工具栏、面板
