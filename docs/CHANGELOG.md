@@ -6,6 +6,11 @@
 
 ### 新增
 
+- 化学物质库与自动配平（T20 / T48）：
+  - 新增 `src/chem/formula.ts`：56 种常见元素的 IUPAC 常规原子量；`parseFormula` 支持元素符号、下标、括号分组与 `·` 结晶水（`Ca(OH)2`、`Al2(SO4)3`、`CuSO4·5H2O` 等），非法化学式抛出中文错误；`molarMassOf` / `formulaMolarMass` 计算摩尔质量。
+  - `src/data/substances.ts` 扩展为 111 种初高中常见物质的完整物质库：每种物质记录化学式、元素组成、相态（`solid` / `liquid` / `gas` / `aqueous`）、颜色、密度、外观描述、298.15 K 下标准生成焓 ΔfH° 与标准生成吉布斯自由能 ΔfG°（kJ/mol），并按需给出弱酸 pKa 与难溶物 Ksp；化学式定义时自动解析组成并计算摩尔质量、拒绝重复 id；保留 `WATER`、`getSubstanceVisual`、`hasSubstance` 与液体体积换算接口，新增 `getSubstance` 与 `ALL_SUBSTANCES`。
+  - 新增 `src/chem/balance.ts`：`balanceSpecies` / `balanceReaction` 对“元素 × 物种”矩阵用 `BigInt` 精确有理数做 RREF 求零空间，按符号约束得到最简整数配比，多解、无解、方向矛盾、未知物质等分别返回原因；`formatBalancedReaction` 输出去系数为 1 省略的方程式；`standardGibbsChangeKJPerMol` / `standardEnthalpyChangeKJPerMol` 由数据表计算反应标准 ΔrG° 与 ΔrH°。
+  - 新增 `tests/chem/formula.test.ts`（7 条）、`tests/chem/substances.test.ts`（6 条）、`tests/chem/balance.test.ts`（9 条），化学测试共 34 条，全量测试 355 条 / 38 个文件。
 - 课程预设云存档内容：新增 `src/storage/course-presets.ts` 整理 7 个只读预设实验并登记为 `CLOUD_SAVES`（`listCloudSaves` 按板块过滤）——电学「伏安法测小灯泡电阻」「并联电路：电阻之比与电流分配」「滑动变阻器改变电路电流」，力学「斜面与小车：匀加速下滑」「水平弹簧振子：胡克定律与能量转化」「竖直悬挂的钩码与弹簧」，无机化学「量取并转移 40 mL 水」。电学场景由 `circuitScene` 按接线柱世界坐标自动生成导线中心、朝向与长度（只声明连接与可选弯折点 `via`），力学斜面预设用 `onIncline` 让小车贴合坡面，化学预设借 `createContainerState` 与 `liquidMolesForVolume` 注入液体；所有预设只保存物品摆放与静态状态、不含求解器读数，读取后由各板块引擎重新求解。
 - 伏安法预设走线整理：顶边自左向右为小灯泡、开关与旋转 180°（正极朝左）的干电池，电压表置于灯泡正上方使两支路引线笔直平行不交叉，电流表置于灯泡左下方、电流表左端沿下方与右侧绕回电池负极；全部元件位于初始视野内，读数标签不遮挡灯泡。
 - 存档面板云存档空态文案精简为「暂无云存档。」。

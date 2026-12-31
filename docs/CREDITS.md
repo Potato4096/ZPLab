@@ -16,7 +16,7 @@
 
 ## 数据
 
-暂无。化学引擎的物质热力学数据将整理自公开教科书与 NIST 标准参考数据，并在录入时注明来源；不直接复制受版权保护的数据库整表。
+- **物质热力学数据**（`src/data/substances.ts`）：标准生成焓 ΔfH°、标准生成吉布斯自由能 ΔfG°（298.15 K，kJ/mol）、摩尔质量、密度与溶度积 / 酸解离常数整理自公开教科书与 NIST Chemistry WebBook、CRC Handbook of Chemistry and Physics 等常用标准参考数据，由 ZPLab contributors 手工核对录入并保留约 0.1 kJ/mol 的展示精度；仅记录物质自身性质，不含受版权保护的数据库整表；元素原子量采用 IUPAC 常规值（`src/chem/formula.ts`）。
 
 ## 字体
 
