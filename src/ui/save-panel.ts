@@ -1,4 +1,4 @@
-/** 存档面板：展示通用存档（自动保存）状态，管理本地存档、只读云存档与模板文件的导出 / 导入。 */
+/** 存档面板：展示通用存档（自动保存）状态，管理本地存档、只读教材同步实验（云存档）与模板文件的导出 / 导入。 */
 
 import type { AutoSaveState } from '../storage/auto-save';
 import type { CloudSave } from '../storage/cloud-saves';
@@ -166,10 +166,10 @@ export function createSavePanel(options: SavePanelOptions): SavePanelHandle {
         </section>
         <section class="save-card">
           <div class="save-card__head">
-            <h3>云存档</h3>
+            <h3>教材同步实验</h3>
             <span class="save-count" data-save="cloud-count"></span>
           </div>
-          <p class="save-card__desc">按课程准备的预设实验以只读云存档提供，读取后可保存为自己的本地存档。</p>
+          <p class="save-card__desc">按人教版教材章节同步整理的只读实验，读取后可在实验台上动手操作，并另存为本地存档。</p>
           <div class="save-list" data-save="cloud-list"></div>
         </section>
       </div>
@@ -223,7 +223,7 @@ export function createSavePanel(options: SavePanelOptions): SavePanelHandle {
     originEl.dataset.kind = origin.kind;
     originEl.textContent =
       origin.kind === 'cloud'
-        ? `当前场景来自云存档《${origin.name}》，读取后可保存为本地存档。`
+        ? `当前场景来自教材同步实验《${origin.name}》，读取后可保存为本地存档。`
         : `当前场景来自本地存档《${origin.name}》。`;
   }
 
@@ -256,25 +256,39 @@ export function createSavePanel(options: SavePanelOptions): SavePanelHandle {
   function renderCloudList(): void {
     cloudCountEl.textContent = cloudSaves.length > 0 ? `${cloudSaves.length} 个` : '';
     if (cloudSaves.length === 0) {
-      cloudListEl.innerHTML = '<p class="save-empty">暂无云存档。</p>';
+      cloudListEl.innerHTML = '<p class="save-empty">该板块暂无教材同步实验。</p>';
       return;
     }
-    cloudListEl.innerHTML = cloudSaves
-      .map((cloud) => {
+    const groups = new Map<string, { title: string; items: CloudSave[] }>();
+    for (const cloud of cloudSaves) {
+      const key = `${cloud.textbook.stage}|${cloud.textbook.edition}|${cloud.textbook.volume}`;
+      const title = `${cloud.textbook.stage} · ${cloud.textbook.edition} · ${cloud.textbook.volume}`;
+      const group = groups.get(key) ?? { title, items: [] };
+      group.items.push(cloud);
+      groups.set(key, group);
+    }
+    const html: string[] = [];
+    for (const group of groups.values()) {
+      html.push(
+        `<div class="save-group__head"><span class="save-group__title">${escapeHtml(group.title)}</span><span class="save-group__count">${group.items.length} 个</span></div>`,
+      );
+      for (const cloud of group.items) {
         const isCurrent = origin.kind === 'cloud' && origin.id === cloud.id;
-        return `
+        html.push(`
           <div class="save-row" data-cloud-id="${escapeHtml(cloud.id)}">
             <div class="save-row__main">
               <span class="save-row__name">${escapeHtml(cloud.title)}${isCurrent ? '<span class="save-tag">当前</span>' : ''}</span>
+              <span class="save-row__textbook">${escapeHtml(cloud.textbook.chapter)} · ${escapeHtml(cloud.textbook.section)}</span>
               <span class="save-row__meta">${cloud.scene.items.length} 件物品${cloud.description ? ` · ${escapeHtml(cloud.description)}` : ''}</span>
             </div>
             <div class="save-row__actions">
               <button class="save-btn save-btn--small" type="button" data-save-action="load-cloud" data-cloud-id="${escapeHtml(cloud.id)}">读取</button>
             </div>
           </div>
-        `;
-      })
-      .join('');
+        `);
+      }
+    }
+    cloudListEl.innerHTML = html.join('');
   }
 
   function showFeedback(message: string): void {
@@ -362,7 +376,7 @@ export function createSavePanel(options: SavePanelOptions): SavePanelHandle {
     renderLocalList();
     renderCloudList();
     const skipped = result.skipped > 0 ? `（跳过 ${result.skipped} 件未知物品）` : '';
-    showFeedback(`已读取云存档《${cloud.title}》${skipped}，可点击「存为本地存档」保存到本地`);
+    showFeedback(`已读取教材同步实验《${cloud.title}》${skipped}，可点击「存为本地存档」保存到本地`);
   }
 
   async function handleDeleteLocal(id: string): Promise<void> {

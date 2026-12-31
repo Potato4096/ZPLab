@@ -129,7 +129,14 @@ describe('存档仓库（内存与 localStorage）', () => {
       id: 'cloud-1',
       moduleId: 'electricity',
       title: '串联电路',
-      description: '按课程准备的预设',
+      description: '按教材章节整理的同步实验',
+      textbook: {
+        edition: '人教版',
+        stage: '初中',
+        volume: '九年级全一册',
+        chapter: '第十五章 电流和电路',
+        section: '第3节 串联和并联',
+      },
       scene: cloudScene,
     };
     const local = await saveCloudAsLocal(store, cloud, undefined, 4000);
