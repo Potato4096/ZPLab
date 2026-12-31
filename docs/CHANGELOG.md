@@ -6,6 +6,15 @@
 
 ### 变更
 
+- 倾倒吸附、右侧按钮与容器口旋转轴（T56）：
+  - 新增 `src/interaction/pour-geometry.ts`（纯函数）：`getPourMouthLocal`（源倒出嘴：烧杯取左侧杯沿豁口 `(-3.9, -4.85)`，其余器皿取瓶口顶部中心 `(0, -height/2)`）、`getPourOpeningLocal`（目标接收口取顶部中心）、`localPointToWorld`、`getPourMouthWorld`、`getPourOpeningWorld`、`getPourBadgeAnchorWorld`（容器右侧中点）。
+  - 新增 `src/interaction/pour-snap.ts`：`POUR_SNAP_RADIUS_CM = 5`；`getPourSnapPosition` 把源放到目标右侧紧贴（外框 x 相切）并使源倒出嘴与目标接收口同高；`findPourSnap(source, candidates, at)` 只在源有液体、目标有余量时返回距落点最近且在吸附半径内的目标。
+  - `src/interaction/lab-controller.ts`：拖动盛液容器时落点进入吸附半径即自动改用吸附坐标（拖动中持续判断，移出即脱离；松开按吸附位置记一步 `MoveItemCommand`）；抽出 `pourCandidates` 复用；倾倒手势改为取向右位移 `pt.x - startScreen.x`；`isOnPourBadge` 改用右侧锚点；液流动效起止点改到源口部与目标接收口。
+  - `src/interaction/pour-badge.ts`：`POUR_BADGE_OFFSET_Y_PX` 改为 `POUR_BADGE_OFFSET_X_PX = 34`，`getPourBadgeLayout(sideAnchor, pullPx)` 定位到容器右侧中点外侧并随向右拖动右移。
+  - `src/render/renderer.ts`：倾斜时以口部为旋转轴（口部屏幕位置保持不动，`translate(口部) → rotate → scale → translate(-mouthLocal)`），阴影跟随绕口旋转后的容器中心；倾倒箭头从源口部指向目标接收口；按钮改用右侧锚点并在画布内钳制，读数气泡增加纵向钳制。
+  - `src/ui/lab.ts`、`src/modules/inorganic/index.ts`：提示表、倾倒提示条与无障碍说明改为「向右拖动水滴图标 / 右侧图标」，并写明靠近自动吸附与绕容器口倾斜。
+  - 测试：`tests/interaction/pour-badge.test.ts` 更新为右侧布局与向右拖动；新增 `tests/interaction/pour-snap.test.ts`（5 条：烧杯豁口与瓶口坐标、世界坐标与右侧锚点、吸附位置紧贴且口部同高、吸附半径内外与最近目标、空源 / 满目标 / 非容器不吸附）；全量测试 439 条 / 43 个文件；`npx tsc --noEmit`、`npm run build` 通过。
+  - 无头 Edge 端到端 4/4 通过：拖动试剂瓶靠近烧杯自动吸附到 `(6.8, -0.5)`（右侧紧贴、口部同高）而目标容器不动；容器右侧图标悬停显示 pointer，向右拖 46 px 倾斜倾倒后烧杯生成氢氧化铜 0.0145 mol 并升温至 27.12 ℃，源容器留在吸附位；烧杯作为源吸附到 `(8.4, -0.45)` 并绕左侧豁口倾斜倒出水；全程无脚本异常（截图确认吸附贴靠、右侧按钮、瓶口 / 杯沿为轴倾斜与沉淀层）。
 - 许可证调整为 GPL-3.0 与主页改版（T54）：
   - `LICENSE` 由 MIT 替换为 GNU 通用公共许可证第 3 版官方全文，`package.json` 与 `package-lock.json` 根包 `license` 改为 `GPL-3.0-or-later`；`README.md`、`docs/CREDITS.md` 自绘素材许可同步；新增 `docs/adr/0005-许可证调整为GPL-3.0.md` 并注明取代 ADR 0001 第 6 条，ADR 索引与 0001 状态行加注。
   - `src/ui/home.ts`：导出 `REPO_URL`（`https://github.com/Potato4096/ZPLab`）与 `SITE_URL`（`https://potato4096.github.io/ZPLab/`）；新增 `EXPERIMENT_HIGHLIGHTS`，每张板块卡片列出 4 项当前可做的实验（化学：器皿取用与溶液配制、量筒量取与倾倒转移、容器容量与液面观察、初中化学基础操作；力学：斜面受力与摩擦、弹簧振子与胡克定律、速度与加速度测量、动能与势能转化；电学：串联与并联电路、电流、电压与电阻、滑动变阻器调光、电功率与电动机）；卡片底部改为通栏「进入实验台 →」按钮；主标题改为「打开浏览器，直接做实验。」，板块小标题与开放板块数实时统计；页头徽标改为「开源 · GPL-3.0」；页脚改为「项目与在线访问」（仓库地址、GitHub Pages 链接，新标签打开带 `noopener noreferrer`）、「开源声明」（GPL-3.0 及衍生作品继续开源要求，链接仓库 `LICENSE`）与托管 / 数据 / 无担保说明。

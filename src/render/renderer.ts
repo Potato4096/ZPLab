@@ -11,6 +11,13 @@ import { formatMeterReading } from '../electricity/format';
 import type { TerminalRef, WireDraft } from '../electricity/types';
 import { getWirePath } from '../electricity/wire';
 import { getPourBadgeLayout, type PourControl } from '../interaction/pour-badge';
+import {
+  getPourBadgeAnchorWorld,
+  getPourMouthLocal,
+  getPourMouthWorld,
+  getPourOpeningWorld,
+  localPointToWorld,
+} from '../interaction/pour-geometry';
 import { Camera, type ViewportSize } from './camera';
 import { getScenePalette, type ScenePalette } from './palette';
 import { getShapeArt } from './shape-assets';
@@ -239,9 +246,12 @@ export class SceneRenderer {
     const control = this.pourControl;
     const pourTarget = control?.targetId === item.id;
     const palette = this.palette;
-    // 拖动倾倒图标时，源容器朝目标一侧实时倾斜
+    // 拖动倾倒图标时，源容器绕口部朝目标一侧实时倾斜
     const tiltRad = control && control.sourceId === item.id && control.amountMl !== null ? control.tiltRad : 0;
     const rotation = item.rotation + tiltRad;
+    const tiltActive = Math.abs(tiltRad) > 1e-6;
+    const mouthLocal = getPourMouthLocal(def);
+    const pivotWorld = localPointToWorld(item, mouthLocal);
     const halfW = def.widthCm / 2;
     const halfH = def.heightCm / 2;
     const cos = Math.cos(rotation);
@@ -249,9 +259,19 @@ export class SceneRenderer {
     const extentY = Math.abs(sin) * halfW + Math.abs(cos) * halfH;
     const extentX = Math.abs(cos) * halfW + Math.abs(sin) * halfH;
 
-    // 接触阴影
-    const shadowX = p.x;
-    const shadowY = p.y + (extentY * 0.86 + 0.35) * camera.zoom;
+    // 接触阴影：倾斜时跟随绕口旋转后的容器中心
+    let bodyCenter = p;
+    if (tiltActive) {
+      const dx = -mouthLocal.x;
+      const dy = -mouthLocal.y;
+      bodyCenter = camera.worldToScreen(
+        pivotWorld.x + dx * cos - dy * sin,
+        pivotWorld.y + dx * sin + dy * cos,
+        viewport,
+      );
+    }
+    const shadowX = bodyCenter.x;
+    const shadowY = bodyCenter.y + (extentY * 0.86 + 0.35) * camera.zoom;
     const radiusX = Math.max(extentX * 0.72, 1.1) * camera.zoom;
     const radiusY = Math.max(0.8, extentX * 0.2) * camera.zoom;
     ctx.save();
@@ -303,11 +323,20 @@ export class SceneRenderer {
       if (item.id === control.sourceId) state = { kind: 'container', container: preview.source };
       else if (item.id === control.targetId) state = { kind: 'container', container: preview.target };
     }
-    ctx.save();
-    ctx.translate(p.x, p.y);
-    ctx.rotate(rotation);
     const lift = dragging ? 1.025 : 1;
-    ctx.scale(camera.zoom * lift, camera.zoom * lift);
+    ctx.save();
+    if (tiltActive) {
+      // 旋转轴放在容器口（瓶口或烧杯豁口），倾斜时口部位置保持不动
+      const pivot = camera.worldToScreen(pivotWorld.x, pivotWorld.y, viewport);
+      ctx.translate(pivot.x, pivot.y);
+      ctx.rotate(rotation);
+      ctx.scale(camera.zoom * lift, camera.zoom * lift);
+      ctx.translate(-mouthLocal.x, -mouthLocal.y);
+    } else {
+      ctx.translate(p.x, p.y);
+      ctx.rotate(rotation);
+      ctx.scale(camera.zoom * lift, camera.zoom * lift);
+    }
     const effect = state.kind === 'container' ? this.reactionEffectFor(item.id, now) : undefined;
     drawItemShape(ctx, def, state, this.theme, rotation, effect);
     ctx.restore();
@@ -486,14 +515,11 @@ export class SceneRenderer {
     const targetDef = this.defs[target.defId];
     if (!sourceDef || !targetDef) return;
 
-    const halfH = sourceDef.heightCm / 2;
-    const rotation = source.rotation + control.tiltRad;
-    const from = this.camera.worldToScreen(
-      source.x + Math.sin(rotation) * halfH,
-      source.y - Math.cos(rotation) * halfH,
-      this.viewport,
-    );
-    const to = this.camera.worldToScreen(target.x, target.y - targetDef.heightCm / 2, this.viewport);
+    // 从源容器口部（旋转轴）指向目标容器接收口
+    const fromWorld = getPourMouthWorld(source, sourceDef);
+    const toWorld = getPourOpeningWorld(target, targetDef);
+    const from = this.camera.worldToScreen(fromWorld.x, fromWorld.y, this.viewport);
+    const to = this.camera.worldToScreen(toWorld.x, toWorld.y, this.viewport);
     const bend = { x: (from.x + to.x) / 2, y: Math.min(from.y, to.y) - 42 };
 
     ctx.save();
@@ -525,7 +551,7 @@ export class SceneRenderer {
     ctx.restore();
   }
 
-  /** 选中容器上方的倾倒图标：待操作时显示水滴，拖动时显示进度环与倒出量。 */
+  /** 选中容器右侧的倾倒图标：待操作时显示水滴，向右拖动时显示进度环与倒出量。 */
   private drawPourControl(ctx: CanvasRenderingContext2D): void {
     const control = this.pourControl;
     if (!control) return;
@@ -534,15 +560,17 @@ export class SceneRenderer {
     const sourceDef = this.defs[source.defId];
     if (!sourceDef) return;
     const palette = this.palette;
-    const top = this.camera.worldToScreen(source.x, source.y - sourceDef.heightCm / 2, this.viewport);
-    const layout = getPourBadgeLayout(top, control.pullPx);
+    // 图标位于容器右侧中点外侧，随向右拖动而右移，但不拖出画布
+    const anchorWorld = getPourBadgeAnchorWorld(source, sourceDef);
+    const side = this.camera.worldToScreen(anchorWorld.x, anchorWorld.y, this.viewport);
+    const layout = getPourBadgeLayout(side, control.pullPx);
     const dragging = control.amountMl !== null;
     const amount = control.amountMl ?? 0;
     const fraction = control.maxMl > 0 ? Math.min(1, Math.max(0, amount / control.maxMl)) : 0;
     const active = dragging || this.hoveredPourBadge;
     const radius = layout.radius;
-    // 图标随上拉而升高，但不要被拖出画布顶部
-    layout.y = Math.max(radius + 6, layout.y);
+    layout.x = Math.min(this.cssWidth - radius - 6, Math.max(radius + 6, layout.x));
+    layout.y = Math.min(this.cssHeight - radius - 6, Math.max(radius + 6, layout.y));
 
     // 进度环（仅拖动时显示）
     if (dragging) {
@@ -614,7 +642,10 @@ export class SceneRenderer {
       const pillWidth = Math.max(74, textWidth + 24);
       const pillHeight = 25;
       const above = layout.y - radius - 36;
-      const centerY = above < 16 ? layout.y + radius + 36 : above;
+      const centerY = Math.min(
+        this.cssHeight - 18,
+        Math.max(18, above < 16 ? layout.y + radius + 36 : above),
+      );
       const centerX = Math.max(pillWidth / 2 + 6, Math.min(this.cssWidth - pillWidth / 2 - 6, layout.x));
       ctx.beginPath();
       ctx.roundRect(centerX - pillWidth / 2, centerY - pillHeight / 2, pillWidth, pillHeight, 12.5);

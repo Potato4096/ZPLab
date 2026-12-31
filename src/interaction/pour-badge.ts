@@ -1,4 +1,4 @@
-/** 倾倒控件：选中容器靠近另一容器时出现的水滴图标，以及向上拖动图标控制倾角与倒出量的换算。 */
+/** 倾倒控件：选中容器靠近另一容器时出现在容器右侧的水滴图标，以及向右拖动图标控制倾角与倒出量的换算。 */
 
 export type PourDirection = 1 | -1;
 
@@ -13,7 +13,7 @@ export interface PourControl {
   direction: PourDirection;
   /** 源容器当前附加的倾角（弧度，带方向）。 */
   tiltRad: number;
-  /** 图标已被向上拉动的距离（CSS px），用于图标跟随与进度显示。 */
+  /** 图标已被向右拉动的距离（CSS px），用于图标跟随与进度显示。 */
   pullPx: number;
 }
 
@@ -25,24 +25,24 @@ export interface PourBadgeLayout {
 
 /** 图标半径（CSS px）。 */
 export const POUR_BADGE_RADIUS_PX = 17;
-/** 图标圆心相对容器顶部中心的向上偏移（CSS px）。 */
-export const POUR_BADGE_OFFSET_Y_PX = 34;
+/** 图标圆心相对容器右侧中点的向右偏移（CSS px）。 */
+export const POUR_BADGE_OFFSET_X_PX = 34;
 /** 点击命中半径，比图标本身略大，便于触屏操作。 */
 export const POUR_BADGE_HIT_RADIUS_PX = 26;
 /** 按下图标后的拖动死区（CSS px）。 */
 export const POUR_DRAG_DEADZONE_PX = 6;
-/** 超过死区后，再多向上拖多少像素对应倒出全部可倒体积与最大倾角。 */
+/** 超过死区后，再多向右拖多少像素对应倒出全部可倒体积与最大倾角。 */
 export const POUR_DRAG_RANGE_PX = 110;
 /** 拖满行程时源容器的最大倾角（度）。 */
 export const POUR_MAX_TILT_DEG = 80;
 /** 最大倾角（弧度）。 */
 export const POUR_MAX_TILT_RAD = (POUR_MAX_TILT_DEG * Math.PI) / 180;
 
-export function getPourBadgeLayout(topCenter: { x: number; y: number }, pullPx = 0): PourBadgeLayout {
+export function getPourBadgeLayout(sideAnchor: { x: number; y: number }, pullPx = 0): PourBadgeLayout {
   const pull = Number.isFinite(pullPx) ? Math.max(0, pullPx) : 0;
   return {
-    x: topCenter.x,
-    y: topCenter.y - POUR_BADGE_OFFSET_Y_PX - pull,
+    x: sideAnchor.x + POUR_BADGE_OFFSET_X_PX + pull,
+    y: sideAnchor.y,
     radius: POUR_BADGE_RADIUS_PX,
   };
 }
@@ -56,7 +56,7 @@ export function pourDirectionFor(targetX: number, sourceX: number): PourDirectio
   return targetX < sourceX ? -1 : 1;
 }
 
-/** 向上拖动的距离（CSS px）映射为倾倒比例 0–1；向下或死区内为 0。 */
+/** 向右拖动的距离（CSS px）映射为倾倒比例 0–1；向左或死区内为 0。 */
 export function pourFractionForDrag(distancePx: number): number {
   if (!Number.isFinite(distancePx)) return 0;
   const usable = distancePx - POUR_DRAG_DEADZONE_PX;
@@ -64,20 +64,20 @@ export function pourFractionForDrag(distancePx: number): number {
   return Math.min(1, usable / POUR_DRAG_RANGE_PX);
 }
 
-/** 向上拖动距离映射为实际倒出体积（mL），保留一位小数。 */
+/** 向右拖动距离映射为实际倒出体积（mL），保留一位小数。 */
 export function pourAmountForDrag(distancePx: number, maxVolumeMl: number): number {
   if (!(maxVolumeMl > 0)) return 0;
   const raw = pourFractionForDrag(distancePx) * maxVolumeMl;
   return Math.min(maxVolumeMl, Math.round(raw * 10) / 10);
 }
 
-/** 向上拖动距离映射为带方向的倾角（弧度）：拉得越高，倾角越大。 */
+/** 向右拖动距离映射为带方向的倾角（弧度）：拉得越远，倾角越大。 */
 export function pourTiltForDrag(distancePx: number, direction: PourDirection): number {
   const tilt = pourFractionForDrag(distancePx) * POUR_MAX_TILT_RAD;
   return tilt === 0 ? 0 : direction * tilt;
 }
 
-/** 向上拖动距离映射为图标自身被拉起的像素距离。 */
+/** 向右拖动距离映射为图标自身被拉向右侧的像素距离。 */
 export function pourPullForDrag(distancePx: number): number {
   return pourFractionForDrag(distancePx) * POUR_DRAG_RANGE_PX;
 }

@@ -66,6 +66,8 @@ import {
   type PourControl,
   type PourDirection,
 } from './pour-badge';
+import { getPourBadgeAnchorWorld, getPourMouthWorld, getPourOpeningWorld } from './pour-geometry';
+import { findPourSnap } from './pour-snap';
 import { findPourTarget, type PourEntity } from './pour-target';
 import { cycleSelection, nudgeDeltaForKey, revealCenter } from './keyboard-nudge';
 import { LONG_PRESS_MS, LongPressTracker, dragThresholdFor, isPalmContact } from './touch-gesture';
@@ -280,13 +282,7 @@ export class LabController {
       this.setPourControl(null);
       return;
     }
-    const candidates: PourEntity[] = [];
-    for (const item of this.scene.listItems()) {
-      if (item.id === source.id) continue;
-      const def = this.defs[item.defId];
-      if (def) candidates.push({ item, def });
-    }
-    const target = findPourTarget({ item: source, def: sourceDef }, candidates);
+    const target = findPourTarget({ item: source, def: sourceDef }, this.pourCandidates(source.id));
     if (!target) {
       this.setPourControl(null);
       return;
@@ -635,7 +631,7 @@ export class LabController {
       return;
     }
 
-    // 优先响应选中容器上方的倾倒图标
+    // 优先响应选中容器右侧的倾倒图标
     const control = this.pourControlState;
     if (event.button === 0 && control && this.isOnPourBadge(control, pt)) {
       this.gesture = {
@@ -790,16 +786,24 @@ export class LabController {
     event.preventDefault();
   };
 
+  /** 除指定物品外的场景物品（附带定义），供倾倒目标判定与拖拽吸附使用。 */
+  private pourCandidates(excludeId: string): PourEntity[] {
+    const entities: PourEntity[] = [];
+    for (const item of this.scene.listItems()) {
+      if (item.id === excludeId) continue;
+      const def = this.defs[item.defId];
+      if (def) entities.push({ item, def });
+    }
+    return entities;
+  }
+
   private isOnPourBadge(control: PourControl, point: ScreenPoint): boolean {
     const source = this.scene.getItem(control.sourceId);
     const def = source ? this.defs[source.defId] : undefined;
     if (!source || !def) return false;
-    const top = this.camera.worldToScreen(
-      source.x,
-      source.y - def.heightCm / 2,
-      this.viewport,
-    );
-    return isInPourBadge(point, getPourBadgeLayout(top));
+    const anchor = getPourBadgeAnchorWorld(source, def);
+    const side = this.camera.worldToScreen(anchor.x, anchor.y, this.viewport);
+    return isInPourBadge(point, getPourBadgeLayout(side));
   }
 
   private beginPinch(): void {
@@ -882,11 +886,11 @@ export class LabController {
     }
     if (this.gesture.kind === 'pour' && this.gesture.pointerId === event.pointerId) {
       const g = this.gesture;
-      // 只取向上的位移：拉得越高，倾角越大、倒出量越多
-      const upwardPx = g.startScreen.y - pt.y;
-      const amount = pourAmountForDrag(upwardPx, g.maxMl);
-      const tiltRad = pourTiltForDrag(upwardPx, g.direction);
-      const pullPx = pourPullForDrag(upwardPx);
+      // 只取向右的位移：拉得越远，倾角越大、倒出量越多
+      const rightwardPx = pt.x - g.startScreen.x;
+      const amount = pourAmountForDrag(rightwardPx, g.maxMl);
+      const tiltRad = pourTiltForDrag(rightwardPx, g.direction);
+      const pullPx = pourPullForDrag(rightwardPx);
       if (amount !== g.amountMl || tiltRad !== g.tiltRad) {
         g.amountMl = amount;
         g.tiltRad = tiltRad;
@@ -999,8 +1003,21 @@ export class LabController {
       }
       if (g.moved) {
         const world = this.camera.screenToWorld(pt.x, pt.y, this.viewport);
-        const x = snap(world.x + g.grabOffset.x, GRID_SNAP_CM);
-        const y = snap(world.y + g.grabOffset.y, GRID_SNAP_CM);
+        let x = snap(world.x + g.grabOffset.x, GRID_SNAP_CM);
+        let y = snap(world.y + g.grabOffset.y, GRID_SNAP_CM);
+        // 拖动的容器靠近可盛装容器时自动吸附到其右侧紧贴，口部对齐
+        const dragged = this.scene.getItem(g.itemId);
+        const draggedDef = dragged ? this.defs[dragged.defId] : undefined;
+        if (dragged && draggedDef) {
+          const snapPlacement = findPourSnap({ item: dragged, def: draggedDef }, this.pourCandidates(dragged.id), {
+            x,
+            y,
+          });
+          if (snapPlacement) {
+            x = snapPlacement.x;
+            y = snapPlacement.y;
+          }
+        }
         if (x !== g.lastValid.x || y !== g.lastValid.y) {
           this.scene.moveItem(g.itemId, x, y);
           g.lastValid = { x, y };
@@ -1224,8 +1241,8 @@ export class LabController {
       const command = new PourCommand(this.scene, gesture.sourceId, gesture.targetId, amount);
       this.stack.execute(command);
       this.renderer.addPourEffect(
-        { x: source.x, y: source.y - sourceDef.heightCm / 2 },
-        { x: target.x, y: target.y - targetDef.heightCm / 2 },
+        getPourMouthWorld(source, sourceDef),
+        getPourOpeningWorld(target, targetDef),
         color ?? '#4fa3e0',
       );
       this.renderer.addReactionEffect(gesture.targetId, command.reaction);

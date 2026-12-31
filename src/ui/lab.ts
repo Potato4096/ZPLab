@@ -48,11 +48,11 @@ const DEFAULT_HINTS: readonly (readonly [string, string])[] = [
   ['拖动', '移动物品'],
   ['空白拖动', '平移'],
   ['滚轮 / 双指', '缩放'],
-  ['向上拖动水滴图标', '控制倾斜与倒出量'],
+  ['向右拖动水滴图标', '控制倾斜与倒出量'],
 ];
 
 const DEFAULT_CANVAS_LABEL =
-  '实验台画布：从道具栏添加物品，拖动摆放；空白处拖动平移，滚轮或双指缩放，触屏长按物品可复制一份；选中容器靠近另一容器后向上拖动上方图标控制倾斜角度与倒出量；键盘可用方向键移动选中物品（按住 Shift 加速），[ 与 ] 切换选中物品，Delete 移除，Ctrl+Z 撤销；场景会自动保存为通用存档';
+  '实验台画布：从道具栏添加物品，拖动摆放；空白处拖动平移，滚轮或双指缩放，触屏长按物品可复制一份；拖动盛液容器靠近另一容器会自动吸附到其右侧，向右拖动右侧图标控制倾斜角度与倒出量（绕容器口倾斜）；键盘可用方向键移动选中物品（按住 Shift 加速），[ 与 ] 切换选中物品，Delete 移除，Ctrl+Z 撤销；场景会自动保存为通用存档';
 
 function escapeHtml(value: string): string {
   return value
@@ -452,7 +452,7 @@ export async function mountLab(host: HTMLElement, config: LabConfig): Promise<La
         const targetDef = target ? defs[target.defId] : undefined;
         const targetName = escapeHtml(targetDef?.name ?? '容器');
         if (pour.amountMl === null) {
-          pourHintEl.innerHTML = `按住上方图标向上拖动，向 <strong>${targetName}</strong> 倾倒（最多 ${escapeHtml(formatMl(pour.maxMl))} mL；拉得越高，倾斜越大、倒得越多）`;
+          pourHintEl.innerHTML = `按住右侧图标向右拖动，向 <strong>${targetName}</strong> 倾倒（最多 ${escapeHtml(formatMl(pour.maxMl))} mL；拉得越远，倾斜越大、倒得越多）`;
         } else {
           const tiltDeg = Math.round((Math.abs(pour.tiltRad) * 180) / Math.PI);
           pourHintEl.innerHTML = `向 <strong>${targetName}</strong> 倒入 <strong>${escapeHtml(formatMl(pour.amountMl))}</strong> / ${escapeHtml(formatMl(pour.maxMl))} mL · 倾斜 ${tiltDeg}°`;

@@ -1,6 +1,6 @@
 import {
   POUR_BADGE_HIT_RADIUS_PX,
-  POUR_BADGE_OFFSET_Y_PX,
+  POUR_BADGE_OFFSET_X_PX,
   POUR_DRAG_DEADZONE_PX,
   POUR_DRAG_RANGE_PX,
   POUR_MAX_TILT_RAD,
@@ -13,22 +13,23 @@ import {
   pourTiltForDrag,
 } from '../../src/interaction/pour-badge';
 
-describe('倾倒图标与向上拖动换算', () => {
-  it('图标位于容器顶部上方，命中范围覆盖图标及外圈', () => {
+describe('倾倒图标与向右拖动换算', () => {
+  it('图标位于容器右侧外侧，命中范围覆盖图标及外圈', () => {
     const layout = getPourBadgeLayout({ x: 200, y: 100 });
-    expect(layout.y).toBe(100 - POUR_BADGE_OFFSET_Y_PX);
-    expect(isInPourBadge({ x: 200, y: layout.y }, layout)).toBe(true);
-    expect(isInPourBadge({ x: 200 + POUR_BADGE_HIT_RADIUS_PX - 1, y: layout.y }, layout)).toBe(true);
-    expect(isInPourBadge({ x: 200 + POUR_BADGE_HIT_RADIUS_PX + 2, y: layout.y }, layout)).toBe(false);
+    expect(layout.x).toBe(200 + POUR_BADGE_OFFSET_X_PX);
+    expect(layout.y).toBe(100);
+    expect(isInPourBadge({ x: layout.x, y: 100 }, layout)).toBe(true);
+    expect(isInPourBadge({ x: layout.x, y: 100 + POUR_BADGE_HIT_RADIUS_PX - 1 }, layout)).toBe(true);
+    expect(isInPourBadge({ x: layout.x, y: 100 + POUR_BADGE_HIT_RADIUS_PX + 2 }, layout)).toBe(false);
   });
 
-  it('向上拉得越高，图标向上跟随的距离越大', () => {
-    const top = { x: 200, y: 100 };
-    const pulled = getPourBadgeLayout(top, 60);
-    expect(pulled.x).toBe(200);
-    expect(pulled.y).toBe(100 - POUR_BADGE_OFFSET_Y_PX - 60);
-    expect(getPourBadgeLayout(top, -40).y).toBe(100 - POUR_BADGE_OFFSET_Y_PX);
-    expect(getPourBadgeLayout(top, 300).y).toBe(100 - POUR_BADGE_OFFSET_Y_PX - 300);
+  it('向右拉得越远，图标向右跟随的距离越大', () => {
+    const side = { x: 200, y: 100 };
+    const pulled = getPourBadgeLayout(side, 60);
+    expect(pulled.y).toBe(100);
+    expect(pulled.x).toBe(200 + POUR_BADGE_OFFSET_X_PX + 60);
+    expect(getPourBadgeLayout(side, -40).x).toBe(200 + POUR_BADGE_OFFSET_X_PX);
+    expect(getPourBadgeLayout(side, 300).x).toBe(200 + POUR_BADGE_OFFSET_X_PX + 300);
 
     expect(pourPullForDrag(0)).toBe(0);
     expect(pourPullForDrag(POUR_DRAG_DEADZONE_PX)).toBe(0);
@@ -39,7 +40,7 @@ describe('倾倒图标与向上拖动换算', () => {
     expect(pourPullForDrag(10000)).toBe(POUR_DRAG_RANGE_PX);
   });
 
-  it('死区内不倾倒，向上拖过死区后线性增加，拖满范围对应全部可倒体积', () => {
+  it('死区内不倾倒，向右拖过死区后线性增加，拖满范围对应全部可倒体积', () => {
     expect(pourFractionForDrag(POUR_DRAG_DEADZONE_PX)).toBe(0);
     expect(pourFractionForDrag(POUR_DRAG_DEADZONE_PX - 10)).toBe(0);
     expect(pourFractionForDrag(POUR_DRAG_DEADZONE_PX + POUR_DRAG_RANGE_PX / 2)).toBeCloseTo(0.5, 6);
@@ -51,7 +52,7 @@ describe('倾倒图标与向上拖动换算', () => {
     expect(pourAmountForDrag(Number.NaN, 100)).toBe(0);
   });
 
-  it('向上拖动同时驱动倾斜：方向随目标所在左右侧变化，拉得越高倾角越大', () => {
+  it('向右拖动同时驱动倾斜：方向随目标所在左右侧变化，拉得越远倾角越大', () => {
     expect(pourDirectionFor(10, 0)).toBe(1);
     expect(pourDirectionFor(-10, 0)).toBe(-1);
     expect(pourDirectionFor(0, 0)).toBe(1);
