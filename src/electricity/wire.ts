@@ -559,8 +559,50 @@ export function pointAtWirePath(
 }
 
 /**
+ * 端点移动时按两端点变化对弯折点做相似变换（绕固定端等比缩放并旋转）：
+ * 固定端保持不动，移动端从 oldEnd 变到 newEnd，弯折点相对固定端的距离按两端点间距同比例缩放，
+ * 方向随两端点连线一起旋转。因此向外拉伸导线时弧线随跨度等比展开，往回拉时弧线同步收缩，
+ * 弯折点与两端点的相对形状保持不变。
+ */
+export function scaleWireWaypoints(
+  waypoints: readonly Vec2[],
+  fixed: Vec2,
+  oldEnd: Vec2,
+  newEnd: Vec2,
+): Vec2[] {
+  const d0x = oldEnd.x - fixed.x;
+  const d0y = oldEnd.y - fixed.y;
+  const l0sq = d0x * d0x + d0y * d0y;
+  if (l0sq <= 1e-12) return waypoints.map((point) => ({ x: point.x, y: point.y }));
+  const d1x = newEnd.x - fixed.x;
+  const d1y = newEnd.y - fixed.y;
+  // 复数比 d1 / d0 = (d1 · conj(d0)) / |d0|²：实部 re 为缩放因子（无旋转时），虚部 im 为旋转分量
+  const re = (d1x * d0x + d1y * d0y) / l0sq;
+  const im = (d1y * d0x - d1x * d0y) / l0sq;
+  return waypoints.map((point) => {
+    const rx = point.x - fixed.x;
+    const ry = point.y - fixed.y;
+    return {
+      x: fixed.x + rx * re - ry * im,
+      y: fixed.y + rx * im + ry * re,
+    };
+  });
+}
+
+/** 写入导线中间弯折点（空列表时移除字段）。 */
+function setWireWaypoints(wire: Item, waypoints: readonly Vec2[]): void {
+  if (wire.state.kind !== 'circuit') return;
+  if (waypoints.length > 0) {
+    wire.state.circuit.waypoints = waypoints.map((point) => ({ x: point.x, y: point.y }));
+  } else {
+    delete wire.state.circuit.waypoints;
+  }
+}
+
+/**
  * 拖动导线某一端头：另一端保持不动（若已连接则固定在接线柱上），
- * 被拖端头跟随指针并限制在允许长度范围内；被拖端头的连接被清除，弯折点保持原位。
+ * 被拖端头跟随指针并限制在允许长度范围内；弯折点随两端点同比缩放（拉长时展开、回拉时收缩），
+ * 被拖端头的连接被清除。
  */
 export function dragWireEnd(
   scene: Scene,
@@ -573,6 +615,7 @@ export function dragWireEnd(
   if (wire.state.kind !== 'circuit') return;
   const visual = getWireVisual(scene, defs, wire, def);
   const fixed = end === 'left' ? visual.right : visual.left;
+  const oldEnd = end === 'left' ? visual.left : visual.right;
   let dx = pointer.x - fixed.x;
   let dy = pointer.y - fixed.y;
   let dist = Math.hypot(dx, dy);
@@ -586,13 +629,15 @@ export function dragWireEnd(
   const uy = dy / dist;
   const length = Math.min(MAX_WIRE_LENGTH_CM, Math.max(MIN_WIRE_LENGTH_CM, dist));
   const moving = { x: fixed.x + ux * length, y: fixed.y + uy * length };
+  const waypoints = scaleWireWaypoints(getWireWaypoints(wire), fixed, oldEnd, moving);
   const left = end === 'left' ? moving : fixed;
   const right = end === 'left' ? fixed : moving;
   setWireEndpoints(wire, left, right);
+  setWireWaypoints(wire, waypoints);
   wire.state.circuit[end] = null;
 }
 
-/** 把导线某一端接到目标接线柱；另一端位置与弯折点保持不变。 */
+/** 把导线某一端接到目标接线柱；另一端点保持不动，弯折点随该端点的移动同比缩放。 */
 export function connectWireEnd(
   scene: Scene,
   defs: Readonly<Record<string, ItemDef>>,
@@ -605,9 +650,13 @@ export function connectWireEnd(
   const resolved = resolveWireEnd(scene, defs, target);
   if (!resolved) return false;
   const visual = getWireVisual(scene, defs, wire, def);
+  const fixed = end === 'left' ? visual.right : visual.left;
+  const oldEnd = end === 'left' ? visual.left : visual.right;
+  const waypoints = scaleWireWaypoints(getWireWaypoints(wire), fixed, oldEnd, resolved.world);
   const left = end === 'left' ? resolved.world : visual.left;
   const right = end === 'left' ? visual.right : resolved.world;
   setWireEndpoints(wire, left, right);
+  setWireWaypoints(wire, waypoints);
   wire.state.circuit[end] = { itemId: resolved.item.id, terminal: resolved.ref.terminal };
   return true;
 }

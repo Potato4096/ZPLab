@@ -32,6 +32,7 @@ import {
   resamplePolyline,
   resolveWireEnd,
   sampleWirePath,
+  scaleWireWaypoints,
   simplifyPolyline,
   smoothPolyline,
   smoothSharpWaypoints,
@@ -350,11 +351,13 @@ describe('导线自由路径与弯折编辑', () => {
     const scene = new Scene();
     const battery = add(scene, 'battery', 0, 0);
     const bulb = add(scene, 'bulb', 20, 0);
-    const wire = addShapedWire(scene, [{ x: 10, y: -8 }]);
+    const wire = addShapedWire(scene, []);
     const def = DEFS.wire;
     if (!def) return;
     connectWireEnd(scene, DEFS, wire, def, 'left', { itemId: battery.id, terminal: 'right' });
     connectWireEnd(scene, DEFS, wire, def, 'right', { itemId: bulb.id, terminal: 'left' });
+    // 接线完成后在最终两端点之间设置弯折点，后续只观察元件移动时弯折点是否原位不动
+    insertWireWaypoint(wire, 0, { x: 10, y: -8 });
 
     let path = getWirePath(scene, DEFS, wire, def);
     expect(path.control).toHaveLength(3);
@@ -432,16 +435,23 @@ describe('导线自由路径与弯折编辑', () => {
     expect(getWireWaypoints(wire)).toHaveLength(3);
   });
 
-  it('拖动已连接端头会断开该端并拉伸导线，弯折点保持不动；重新连接后仍保留弯折', () => {
+  it('拖动已连接端头会断开该端并拉伸导线，弯折点随端点等比缩放，拉回后恢复原形', () => {
     const scene = new Scene();
     const battery = add(scene, 'battery', 0, 0);
     const bulb = add(scene, 'bulb', 20, 0);
-    const wire = addShapedWire(scene, [{ x: 10, y: -8 }]);
+    const wire = addShapedWire(scene, []);
     const def = DEFS.wire;
     if (!def) return;
     connectWireEnd(scene, DEFS, wire, def, 'left', { itemId: battery.id, terminal: 'right' });
     connectWireEnd(scene, DEFS, wire, def, 'right', { itemId: bulb.id, terminal: 'left' });
+    insertWireWaypoint(wire, 0, { x: 10, y: -8 });
+    const original = getWireWaypoints(wire);
+    const originalPoint = original[0] as { x: number; y: number };
+    const beforeLength = getWirePath(scene, DEFS, wire, def).length;
 
+    // 固定端为右端 (18, 2.5)，把左端从 (3.4, 0) 拉到 (0, -12)
+    const fixed = { x: 18, y: 2.5 };
+    const stretch = Math.hypot(18, 14.5) / Math.hypot(14.6, 2.5);
     dragWireEnd(scene, DEFS, wire, def, 'left', { x: 0, y: -12 });
     if (wire.state.kind !== 'circuit') return;
     expect(wire.state.circuit.left).toBeNull();
@@ -450,14 +460,88 @@ describe('导线自由路径与弯折编辑', () => {
     expect(visual.left.x).toBeCloseTo(0, 6);
     expect(visual.left.y).toBeCloseTo(-12, 6);
     expect(visual.right.x).toBeCloseTo(18, 8);
-    expect(getWireWaypoints(wire)).toEqual([{ x: 10, y: -8 }]);
+    const stretched = getWireWaypoints(wire);
+    expect(stretched).toHaveLength(1);
+    const stretchedPoint = stretched[0] as { x: number; y: number };
+    // 弯折点相对固定端的距离随跨度同比例放大，且不再停留在原位
+    expect(stretchedPoint.x).not.toBeCloseTo(originalPoint.x, 1);
+    expect(Math.hypot(stretchedPoint.x - fixed.x, stretchedPoint.y - fixed.y)).toBeCloseTo(
+      Math.hypot(originalPoint.x - fixed.x, originalPoint.y - fixed.y) * stretch,
+      8,
+    );
+    const stretchedLength = getWirePath(scene, DEFS, wire, def).length;
+    expect(stretchedLength).toBeGreaterThan(beforeLength * 1.4);
 
-    expect(connectWireEnd(scene, DEFS, wire, def, 'left', { itemId: battery.id, terminal: 'right' })).toBe(true);
+    // 往回拉回原处：弯折点与整条路径同步收缩，恢复到拉伸前的形状
+    dragWireEnd(scene, DEFS, wire, def, 'left', { x: 3.4, y: 0 });
     visual = getWireVisual(scene, DEFS, wire, def);
     expect(visual.left.x).toBeCloseTo(3.4, 8);
     expect(visual.left.y).toBeCloseTo(0, 8);
-    expect(getWireWaypoints(wire)).toEqual([{ x: 10, y: -8 }]);
+    const restored = getWireWaypoints(wire)[0] as { x: number; y: number };
+    expect(restored.x).toBeCloseTo(originalPoint.x, 6);
+    expect(restored.y).toBeCloseTo(originalPoint.y, 6);
+    expect(getWirePath(scene, DEFS, wire, def).length).toBeCloseTo(beforeLength, 3);
+
+    // 重新接回原接线柱：端点已重合，弯折点形状保持不变
+    expect(connectWireEnd(scene, DEFS, wire, def, 'left', { itemId: battery.id, terminal: 'right' })).toBe(true);
+    const after = getWireWaypoints(wire)[0] as { x: number; y: number };
+    expect(after.x).toBeCloseTo(originalPoint.x, 6);
+    expect(after.y).toBeCloseTo(originalPoint.y, 6);
     expect(getWirePath(scene, DEFS, wire, def).control).toHaveLength(3);
+  });
+
+  it('改接端头到其他接线柱时弯折点随新端点同比缩放，跨度缩短时整条导线同步缩短', () => {
+    const scene = new Scene();
+    const battery = add(scene, 'battery', 0, 0);
+    const bulb = add(scene, 'bulb', 20, 0);
+    const wire = addShapedWire(scene, []);
+    const def = DEFS.wire;
+    if (!def) return;
+    connectWireEnd(scene, DEFS, wire, def, 'left', { itemId: battery.id, terminal: 'right' });
+    connectWireEnd(scene, DEFS, wire, def, 'right', { itemId: bulb.id, terminal: 'left' });
+    insertWireWaypoint(wire, 0, { x: 10, y: -8 });
+    const originalPoint = getWireWaypoints(wire)[0] as { x: number; y: number };
+    const beforeLength = getWirePath(scene, DEFS, wire, def).length;
+
+    // 把右端拖开后改接到电池左端 (-3.4, 0)：固定端为电池右端子 (3.4, 0)，跨度由 √(14.6² + 2.5²) 缩为 6.8
+    dragWireEnd(scene, DEFS, wire, def, 'right', { x: 12, y: -6 });
+    expect(connectWireEnd(scene, DEFS, wire, def, 'right', { itemId: battery.id, terminal: 'left' })).toBe(true);
+    const visual = getWireVisual(scene, DEFS, wire, def);
+    expect(visual.left.x).toBeCloseTo(3.4, 8);
+    expect(visual.right.x).toBeCloseTo(-3.4, 8);
+    const fixed = { x: 3.4, y: 0 };
+    const shrink = 6.8 / Math.hypot(14.6, 2.5);
+    const point = getWireWaypoints(wire)[0] as { x: number; y: number };
+    expect(Math.hypot(point.x - fixed.x, point.y - fixed.y)).toBeCloseTo(
+      Math.hypot(originalPoint.x - fixed.x, originalPoint.y - fixed.y) * shrink,
+      8,
+    );
+    expect(getWirePath(scene, DEFS, wire, def).length).toBeLessThan(beforeLength * 0.6);
+  });
+
+  it('scaleWireWaypoints 绕固定端相似变换：等比缩放、随连线旋转、空列表与退化跨度安全', () => {
+    const fixed = { x: 0, y: 0 };
+    const way = [
+      { x: 5, y: -4 },
+      { x: 8, y: -6 },
+    ];
+    // 跨度翻倍：各点相对固定端整体 ×2
+    expect(scaleWireWaypoints(way, fixed, { x: 10, y: 0 }, { x: 20, y: 0 })).toEqual([
+      { x: 10, y: -8 },
+      { x: 16, y: -12 },
+    ]);
+    // 往回拉一半：整体 ×0.5
+    const half = scaleWireWaypoints(way, fixed, { x: 10, y: 0 }, { x: 5, y: 0 });
+    expect(half[0]?.x).toBeCloseTo(2.5, 8);
+    expect(half[0]?.y).toBeCloseTo(-2, 8);
+    // 端点绕固定端转 90°：弯折点同步旋转且到固定端距离不变
+    const rotated = scaleWireWaypoints(way, fixed, { x: 10, y: 0 }, { x: 0, y: 10 });
+    expect(rotated[0]?.x).toBeCloseTo(4, 8);
+    expect(rotated[0]?.y).toBeCloseTo(5, 8);
+    expect(Math.hypot(rotated[0]?.x ?? 0, rotated[0]?.y ?? 0)).toBeCloseTo(Math.hypot(5, -4), 8);
+    // 空弯折点与退化跨度（固定端与旧端点重合）不产生异常坐标
+    expect(scaleWireWaypoints([], fixed, { x: 10, y: 0 }, { x: 20, y: 0 })).toEqual([]);
+    expect(scaleWireWaypoints(way, fixed, { x: 0, y: 0 }, { x: 20, y: 0 })).toEqual(way);
   });
 
   it('导线快照深拷贝弯折点，撤销可恢复弯折形状', () => {
