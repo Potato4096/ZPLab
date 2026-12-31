@@ -39,3 +39,28 @@ export const CLOUD_SAVES: readonly CloudSave[] = COURSE_PRESETS;
 export function listCloudSaves(moduleId: string): CloudSave[] {
   return CLOUD_SAVES.filter((save) => save.moduleId === moduleId);
 }
+
+/** 教材同步实验按册别分组的结果（供选择面板按册别展示）。 */
+export interface PresetGroup {
+  /** 分组键：学段 | 版本 | 册别。 */
+  key: string;
+  /** 分组标题，如“初中 · 人教版 · 九年级全一册”。 */
+  title: string;
+  presets: CloudSave[];
+}
+
+/** 把教材同步实验按「学段 · 版本 · 册别」分组，保持实验原有顺序与册别首次出现的顺序。 */
+export function groupPresetsByVolume(presets: readonly CloudSave[]): PresetGroup[] {
+  const groups = new Map<string, PresetGroup>();
+  for (const preset of presets) {
+    const { stage, edition, volume } = preset.textbook;
+    const key = `${stage}|${edition}|${volume}`;
+    let group = groups.get(key);
+    if (!group) {
+      group = { key, title: `${stage} · ${edition} · ${volume}`, presets: [] };
+      groups.set(key, group);
+    }
+    group.presets.push(preset);
+  }
+  return [...groups.values()];
+}

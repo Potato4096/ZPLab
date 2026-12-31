@@ -1815,7 +1815,8 @@ dt {
 
 /* ============================== 存档面板 ============================== */
 
-.save-layer {
+.save-layer,
+.preset-layer {
   position: fixed;
   inset: 0;
   z-index: 60;
@@ -1827,11 +1828,13 @@ dt {
   backdrop-filter: blur(3px);
 }
 
-[data-theme='light'] .save-layer {
+[data-theme='light'] .save-layer,
+[data-theme='light'] .preset-layer {
   background: rgba(28, 40, 55, 0.28);
 }
 
-.save-layer[hidden] {
+.save-layer[hidden],
+.preset-layer[hidden] {
   display: none;
 }
 
@@ -1853,6 +1856,21 @@ dt {
 
 .save-dialog:focus {
   outline: none;
+}
+
+.preset-dialog {
+  width: min(600px, 100%);
+}
+
+.preset-desc {
+  padding: 12px 20px 0;
+  color: var(--muted);
+  font-size: 11.5px;
+  line-height: 1.65;
+}
+
+.preset-dialog .save-dialog__scroll {
+  padding-top: 10px;
 }
 
 .save-dialog__head {
@@ -2266,7 +2284,8 @@ dt {
 }
 
 @media (max-width: 520px) {
-  .save-layer {
+  .save-layer,
+  .preset-layer {
     align-items: flex-end;
     padding: 10px;
   }
@@ -2280,6 +2299,11 @@ dt {
   .save-dialog__head,
   .save-dialog__scroll,
   .save-dialog__foot {
+    padding-right: 14px;
+    padding-left: 14px;
+  }
+
+  .preset-desc {
     padding-right: 14px;
     padding-left: 14px;
   }
@@ -2529,16 +2553,34 @@ dt {
     display: none;
   }
 
+  .lab-top {
+    gap: 4px;
+  }
+
   .lab-title__name {
     font-size: 13px;
   }
 
-  .tool-btn--zoom {
+  /* 窄屏按钮较多（含「教材实验」入口）：压缩按钮宽度并隐藏分隔线，保证标题不被挤没且不溢出 */
+  .lab-actions {
+    gap: 0;
+  }
+
+  .tool-divider {
     display: none;
   }
 
-  .lab-actions {
-    gap: 1px;
+  .tool-btn {
+    padding: 0 5px;
+  }
+
+  .tool-btn--icon {
+    width: 30px;
+    padding: 0;
+  }
+
+  .tool-btn--zoom {
+    display: none;
   }
 }
 
@@ -2697,7 +2739,8 @@ dt {
     bottom: 40px;
   }
 
-  .save-layer {
+  .save-layer,
+  .preset-layer {
     padding: 10px max(10px, env(safe-area-inset-right, 0px)) 10px max(10px, env(safe-area-inset-left, 0px));
   }
 

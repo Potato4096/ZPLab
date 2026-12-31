@@ -1,7 +1,6 @@
-/** 存档面板：展示通用存档（自动保存）状态，管理本地存档、只读教材同步实验（云存档）与模板文件的导出 / 导入。 */
+/** 存档面板：展示通用存档（自动保存）状态，管理本地存档与模板文件的导出 / 导入；教材同步实验由独立的预设选择面板提供。 */
 
 import type { AutoSaveState } from '../storage/auto-save';
-import type { CloudSave } from '../storage/cloud-saves';
 import {
   buildTemplateFileName,
   checkTemplateModule,
@@ -32,7 +31,10 @@ export interface SavePanelOptions {
   layer: HTMLElement;
   moduleId: string;
   store: SaveStore;
-  cloudSaves: readonly CloudSave[];
+  /** 获取当前场景来源（由界面层统一维护，与教材实验选择面板共用）。 */
+  getOrigin(): SceneOrigin;
+  /** 更新当前场景来源。 */
+  setOrigin(origin: SceneOrigin): void;
   /** 获取当前实验台的场景快照，用于保存为本地存档。 */
   captureScene(): SavedScene;
   /** 把快照载入实验台（由界面层负责重置历史、视野与自动保存）。 */
@@ -103,11 +105,10 @@ function downloadTextFile(fileName: string, text: string): void {
 }
 
 export function createSavePanel(options: SavePanelOptions): SavePanelHandle {
-  const { layer, store, moduleId, cloudSaves } = options;
+  const { layer, store, moduleId } = options;
   let opened = false;
   let destroyed = false;
   let localSaves: StoredSave[] = [];
-  let origin: SceneOrigin = { kind: 'auto' };
   let autoState: AutoSaveState = options.getAutoState();
   let busy = false;
   let pendingDeleteId: string | null = null;
@@ -164,14 +165,6 @@ export function createSavePanel(options: SavePanelOptions): SavePanelHandle {
           </div>
           <div class="save-list" data-save="local-list"></div>
         </section>
-        <section class="save-card">
-          <div class="save-card__head">
-            <h3>教材同步实验</h3>
-            <span class="save-count" data-save="cloud-count"></span>
-          </div>
-          <p class="save-card__desc">按人教版教材章节同步整理的只读实验，读取后可在实验台上动手操作，并另存为本地存档。</p>
-          <div class="save-list" data-save="cloud-list"></div>
-        </section>
       </div>
       <footer class="save-dialog__foot">
         <button class="save-link-danger" type="button" data-save="clear">清空当前实验台</button>
@@ -190,8 +183,6 @@ export function createSavePanel(options: SavePanelOptions): SavePanelHandle {
   const submitBtn = requireEl<HTMLButtonElement>(layer, '[data-save="submit"]');
   const localCountEl = requireEl<HTMLElement>(layer, '[data-save="local-count"]');
   const localListEl = requireEl<HTMLElement>(layer, '[data-save="local-list"]');
-  const cloudCountEl = requireEl<HTMLElement>(layer, '[data-save="cloud-count"]');
-  const cloudListEl = requireEl<HTMLElement>(layer, '[data-save="cloud-list"]');
   const clearBtn = requireEl<HTMLButtonElement>(layer, '[data-save="clear"]');
   const templateFormEl = requireEl<HTMLFormElement>(layer, '[data-save="template-form"]');
   const templateTitleEl = requireEl<HTMLInputElement>(layer, '[data-save="template-title"]');
@@ -213,6 +204,7 @@ export function createSavePanel(options: SavePanelOptions): SavePanelHandle {
   }
 
   function renderOrigin(): void {
+    const origin = options.getOrigin();
     if (origin.kind === 'auto') {
       originEl.hidden = true;
       originEl.textContent = '';
@@ -223,11 +215,12 @@ export function createSavePanel(options: SavePanelOptions): SavePanelHandle {
     originEl.dataset.kind = origin.kind;
     originEl.textContent =
       origin.kind === 'cloud'
-        ? `当前场景来自教材同步实验《${origin.name}》，读取后可保存为本地存档。`
+        ? `当前场景来自教材同步实验《${origin.name}》，可点击「存为本地存档」保存到本地。`
         : `当前场景来自本地存档《${origin.name}》。`;
   }
 
   function renderLocalList(): void {
+    const origin = options.getOrigin();
     localCountEl.textContent = localSaves.length > 0 ? `${localSaves.length} 个` : '';
     if (localSaves.length === 0) {
       localListEl.innerHTML = '<p class="save-empty">还没有本地存档。给当前实验起个名字保存，之后可随时读取。</p>';
@@ -251,44 +244,6 @@ export function createSavePanel(options: SavePanelOptions): SavePanelHandle {
         `;
       })
       .join('');
-  }
-
-  function renderCloudList(): void {
-    cloudCountEl.textContent = cloudSaves.length > 0 ? `${cloudSaves.length} 个` : '';
-    if (cloudSaves.length === 0) {
-      cloudListEl.innerHTML = '<p class="save-empty">该板块暂无教材同步实验。</p>';
-      return;
-    }
-    const groups = new Map<string, { title: string; items: CloudSave[] }>();
-    for (const cloud of cloudSaves) {
-      const key = `${cloud.textbook.stage}|${cloud.textbook.edition}|${cloud.textbook.volume}`;
-      const title = `${cloud.textbook.stage} · ${cloud.textbook.edition} · ${cloud.textbook.volume}`;
-      const group = groups.get(key) ?? { title, items: [] };
-      group.items.push(cloud);
-      groups.set(key, group);
-    }
-    const html: string[] = [];
-    for (const group of groups.values()) {
-      html.push(
-        `<div class="save-group__head"><span class="save-group__title">${escapeHtml(group.title)}</span><span class="save-group__count">${group.items.length} 个</span></div>`,
-      );
-      for (const cloud of group.items) {
-        const isCurrent = origin.kind === 'cloud' && origin.id === cloud.id;
-        html.push(`
-          <div class="save-row" data-cloud-id="${escapeHtml(cloud.id)}">
-            <div class="save-row__main">
-              <span class="save-row__name">${escapeHtml(cloud.title)}${isCurrent ? '<span class="save-tag">当前</span>' : ''}</span>
-              <span class="save-row__textbook">${escapeHtml(cloud.textbook.chapter)} · ${escapeHtml(cloud.textbook.section)}</span>
-              <span class="save-row__meta">${cloud.scene.items.length} 件物品${cloud.description ? ` · ${escapeHtml(cloud.description)}` : ''}</span>
-            </div>
-            <div class="save-row__actions">
-              <button class="save-btn save-btn--small" type="button" data-save-action="load-cloud" data-cloud-id="${escapeHtml(cloud.id)}">读取</button>
-            </div>
-          </div>
-        `);
-      }
-    }
-    cloudListEl.innerHTML = html.join('');
   }
 
   function showFeedback(message: string): void {
@@ -323,9 +278,10 @@ export function createSavePanel(options: SavePanelOptions): SavePanelHandle {
       localSaves = [];
     }
     if (!opened || destroyed) return;
+    const origin = options.getOrigin();
     if (origin.kind === 'local') {
       const currentId = origin.id;
-      if (!localSaves.some((record) => record.id === currentId)) origin = { kind: 'auto' };
+      if (!localSaves.some((record) => record.id === currentId)) options.setOrigin({ kind: 'auto' });
     }
     renderLocalList();
     renderOrigin();
@@ -341,12 +297,11 @@ export function createSavePanel(options: SavePanelOptions): SavePanelHandle {
       const record = await createLocalSave(store, moduleId, name, options.captureScene());
       localSaves = [record, ...localSaves.filter((entry) => entry.id !== record.id)];
       inputEl.value = '';
-      origin = { kind: 'local', id: record.id, name: record.name };
+      options.setOrigin({ kind: 'local', id: record.id, name: record.name });
       pendingDeleteId = null;
       clearDeleteTimer();
       renderLocalList();
       renderOrigin();
-      renderCloudList();
       showFeedback(`已保存为本地存档《${record.name}》`);
     } catch {
       showFeedback('保存失败：浏览器存储不可用或空间不足');
@@ -360,23 +315,10 @@ export function createSavePanel(options: SavePanelOptions): SavePanelHandle {
     const record = localSaves.find((entry) => entry.id === id);
     if (!record) return;
     const result = options.applyScene(record.scene);
-    origin = { kind: 'local', id: record.id, name: record.name };
+    options.setOrigin({ kind: 'local', id: record.id, name: record.name });
     close();
     const skipped = result.skipped > 0 ? `（跳过 ${result.skipped} 件未知物品）` : '';
     options.notify(`已读取本地存档《${record.name}》${skipped}`);
-  }
-
-  function handleLoadCloud(id: string): void {
-    const cloud = cloudSaves.find((entry) => entry.id === id);
-    if (!cloud) return;
-    const result = options.applyScene(cloud.scene);
-    origin = { kind: 'cloud', id: cloud.id, name: cloud.title };
-    inputEl.value = cloud.title.slice(0, SAVE_NAME_MAX_LENGTH);
-    renderOrigin();
-    renderLocalList();
-    renderCloudList();
-    const skipped = result.skipped > 0 ? `（跳过 ${result.skipped} 件未知物品）` : '';
-    showFeedback(`已读取教材同步实验《${cloud.title}》${skipped}，可点击「存为本地存档」保存到本地`);
   }
 
   async function handleDeleteLocal(id: string): Promise<void> {
@@ -400,7 +342,8 @@ export function createSavePanel(options: SavePanelOptions): SavePanelHandle {
       const removed = await removeLocalSave(store, id);
       if (!removed) return;
       localSaves = localSaves.filter((entry) => entry.id !== id);
-      if (origin.kind === 'local' && origin.id === id) origin = { kind: 'auto' };
+      const current = options.getOrigin();
+      if (current.kind === 'local' && current.id === id) options.setOrigin({ kind: 'auto' });
       renderLocalList();
       renderOrigin();
       showFeedback(target ? `已删除本地存档《${target.name}》` : '已删除本地存档');
@@ -434,11 +377,10 @@ export function createSavePanel(options: SavePanelOptions): SavePanelHandle {
       return;
     }
     options.clearBench();
-    origin = { kind: 'auto' };
+    options.setOrigin({ kind: 'auto' });
     inputEl.value = '';
     renderOrigin();
     renderLocalList();
-    renderCloudList();
     showFeedback('已清空实验台，关闭面板后可撤销恢复');
   }
 
@@ -496,7 +438,7 @@ export function createSavePanel(options: SavePanelOptions): SavePanelHandle {
       const record = await createLocalSave(store, moduleId, parsed.template.title, parsed.template.scene);
       localSaves = [record, ...localSaves.filter((entry) => entry.id !== record.id)];
       const result = options.applyScene(record.scene);
-      origin = { kind: 'local', id: record.id, name: record.name };
+      options.setOrigin({ kind: 'local', id: record.id, name: record.name });
       inputEl.value = record.name;
       pendingDeleteId = null;
       clearDeleteTimer();
@@ -545,9 +487,6 @@ export function createSavePanel(options: SavePanelOptions): SavePanelHandle {
     } else if (action === 'delete-local') {
       const id = actionEl.dataset.saveId;
       if (id) void handleDeleteLocal(id);
-    } else if (action === 'load-cloud') {
-      const id = actionEl.dataset.cloudId;
-      if (id) handleLoadCloud(id);
     }
   }
 
@@ -617,7 +556,6 @@ export function createSavePanel(options: SavePanelOptions): SavePanelHandle {
     renderAutoStatus();
     renderOrigin();
     renderLocalList();
-    renderCloudList();
     options.onOpenChange?.(true);
     await refreshLocal();
     if (opened && !destroyed) closeBtn.focus({ preventScroll: true });

@@ -17,7 +17,8 @@ import { openSaveStore, readAutoSave } from '../storage/save-store';
 import { restoreScene, serializeScene, type RestoreResult, type SavedScene } from '../storage/scene-snapshot';
 import type { LabExtensionFactory } from '../modules/types';
 import { ICON } from './icons';
-import { createSavePanel, type SavePanelHandle } from './save-panel';
+import { createPresetPanel, type PresetPanelHandle } from './preset-panel';
+import { createSavePanel, type SavePanelHandle, type SceneOrigin } from './save-panel';
 import { disposeSfx, getSfx, installSfxUnlock, setSoundVolume, syncSoundToggle, syncSoundVolume, toggleSound } from './sfx';
 import { getTheme, onThemeChange } from './theme';
 
@@ -103,6 +104,9 @@ export async function mountLab(host: HTMLElement, config: LabConfig): Promise<La
           <button class="tool-btn" type="button" data-action="fit" title="适应屏幕 (0)" aria-label="适应屏幕">
             ${ICON.fit}<span class="tool-label">适应</span>
           </button>
+          <button class="tool-btn" type="button" data-action="presets" title="教材同步实验" aria-label="教材同步实验">
+            ${ICON.textbook}<span class="tool-label">教材实验</span>
+          </button>
           <button class="tool-btn" type="button" data-action="saves" title="存档（自动保存）" aria-label="打开存档">
             ${ICON.save}<span class="tool-label">存档</span>
           </button>
@@ -125,7 +129,7 @@ export async function mountLab(host: HTMLElement, config: LabConfig): Promise<La
           <canvas class="lab-canvas" tabindex="0" aria-label="${escapeHtml(config.canvasLabel ?? DEFAULT_CANVAS_LABEL)}"></canvas>
           <div class="lab-empty" data-empty-hint role="note" hidden>
             <p class="lab-empty__title">实验台是空的</p>
-            <p class="lab-empty__text">从道具栏选择器材添加到实验台，自由开始实验；改动会自动保存为通用存档。</p>
+            <p class="lab-empty__text">从道具栏选择器材添加到实验台，自由开始实验；也可以点击顶部「教材实验」选择教材同步实验。改动会自动保存为通用存档。</p>
           </div>
           <div class="lab-hint" aria-hidden="true">
             ${hints
@@ -157,6 +161,7 @@ export async function mountLab(host: HTMLElement, config: LabConfig): Promise<La
         </aside>
       </div>
       <div class="save-layer" data-save-layer hidden></div>
+      <div class="preset-layer" data-preset-layer hidden></div>
     </div>
   `;
 
@@ -165,9 +170,10 @@ export async function mountLab(host: HTMLElement, config: LabConfig): Promise<La
   const props = host.querySelector<HTMLElement>('.lab-props');
   const propsBody = host.querySelector<HTMLElement>('.lab-props__body');
   const saveLayer = host.querySelector<HTMLElement>('.save-layer');
+  const presetLayer = host.querySelector<HTMLElement>('.preset-layer');
   const emptyHint = host.querySelector<HTMLElement>('[data-empty-hint]');
   const toastEl = host.querySelector<HTMLElement>('[data-toast]');
-  if (!root || !canvas || !props || !propsBody || !saveLayer || !emptyHint || !toastEl) {
+  if (!root || !canvas || !props || !propsBody || !saveLayer || !presetLayer || !emptyHint || !toastEl) {
     throw new Error('实验台界面初始化失败');
   }
 
@@ -340,7 +346,10 @@ export async function mountLab(host: HTMLElement, config: LabConfig): Promise<La
   });
 
   let savePanel: SavePanelHandle | null = null;
+  let presetPanel: PresetPanelHandle | null = null;
   let saver: SceneAutoSaver | null = null;
+  /** 当前场景来源：自动保存、本地存档或教材同步实验（存档面板与教材实验面板共用）。 */
+  let sceneOrigin: SceneOrigin = { kind: 'auto' };
 
   const onClick = (event: MouseEvent): void => {
     const target = event.target as HTMLElement | null;
@@ -379,6 +388,9 @@ export async function mountLab(host: HTMLElement, config: LabConfig): Promise<La
         break;
       case 'saves':
         void savePanel?.open();
+        break;
+      case 'presets':
+        presetPanel?.open();
         break;
       case 'remove-selected':
         controller.removeSelected();
@@ -531,18 +543,51 @@ export async function mountLab(host: HTMLElement, config: LabConfig): Promise<La
     return result;
   };
 
-  const cloudSaves = listCloudSaves(config.moduleId);
+  const presets = listCloudSaves(config.moduleId);
   savePanel = createSavePanel({
     layer: saveLayer,
     moduleId: config.moduleId,
     store,
-    cloudSaves,
+    getOrigin: () => sceneOrigin,
+    setOrigin: (next) => {
+      sceneOrigin = next;
+    },
     captureScene: () => serializeScene(scene, controller.getView()),
     applyScene: applySceneData,
     clearBench: () => controller.clearAll(),
     getAutoState: () => saver?.getState() ?? { status: 'idle', savedAt: null },
     notify: showToast,
     onOpenChange: (open) => {
+      if (open) presetPanel?.close();
+      controller.setKeyboardEnabled(!open);
+      if (!open) canvas.focus({ preventScroll: true });
+    },
+  });
+
+  // 教材同步实验选择面板：载入预设或从空白开始；打开面板时关闭存档面板，反之亦然
+  presetPanel = createPresetPanel({
+    layer: presetLayer,
+    presets,
+    getCurrentId: () => (sceneOrigin.kind === 'cloud' ? sceneOrigin.id : null),
+    hasItems: () => scene.size > 0,
+    loadPreset: (preset) => {
+      const result = applySceneData(preset.scene);
+      sceneOrigin = { kind: 'cloud', id: preset.id, name: preset.title };
+      const skipped = result.skipped > 0 ? `（跳过 ${result.skipped} 件本板块不支持的物品）` : '';
+      showToast(`已载入教材同步实验《${preset.title}》${skipped}`);
+    },
+    startBlank: () => {
+      if (scene.size > 0) {
+        controller.clearAll();
+        sceneOrigin = { kind: 'auto' };
+        showToast('已清空实验台，从空白开始（可撤销）');
+      } else {
+        sceneOrigin = { kind: 'auto' };
+        showToast('已从空白实验台开始');
+      }
+    },
+    onOpenChange: (open) => {
+      if (open) savePanel?.close();
       controller.setKeyboardEnabled(!open);
       if (!open) canvas.focus({ preventScroll: true });
     },
@@ -559,6 +604,10 @@ export async function mountLab(host: HTMLElement, config: LabConfig): Promise<La
   saver.start();
   // 面板创建时自动保存器尚未就绪，这里把恢复自存档的初始保存状态同步给面板
   savePanel.setAutoState(saver.getState());
+
+  // 打开实验台时若没有可恢复的自动保存内容（首次进入或上次停留在空白实验台），
+  // 先弹出教材实验选择面板：选择同步实验载入，或从空白实验台开始；已有内容时直接恢复不打断
+  if (presets.length > 0 && scene.size === 0) presetPanel.open();
 
   // 页面隐藏或离开前立即保存一次，缩小最后一次改动丢失的窗口
   const onPageHide = (): void => {
@@ -594,6 +643,8 @@ export async function mountLab(host: HTMLElement, config: LabConfig): Promise<La
       window.removeEventListener('resize', onViewportResize);
       window.removeEventListener('orientationchange', onViewportResize);
       if (resizeFrame !== 0) cancelAnimationFrame(resizeFrame);
+      presetPanel?.destroy();
+      presetPanel = null;
       savePanel?.destroy();
       savePanel = null;
       void saver?.dispose();
