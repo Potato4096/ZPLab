@@ -145,13 +145,14 @@ interface ContainerState {
 ## 8. 存储与实验存档
 
 - 设置类小数据存 `localStorage`（如主题 `zplab:settings`）；实验存档统一由 `src/storage/` 管理，所有持久化结构都带 `schemaVersion`，读取时容错解析、损坏或旧版本数据忽略而非报错。
-- 不使用 cookies 存储实验数据。首版不提供云同步，分享通过本地导出/导入完成。
-- **统一存档格式**：`SavedScene { items: SavedItem[], view?: SavedView }`（`SAVE_SCHEMA_VERSION = 1`，`src/storage/scene-snapshot.ts`）。`serializeScene(scene, view?)` 只保留用户可编辑状态——容器完整保留；电路只保留 `closed / lengthCm / left / right / curve / params`，剔除求解器写回的亮度、读数、功率、机械功率、转速等动态量；`params` 只含用户改过的参数键，读取与还原时按元件类型经 `sanitizeCircuitParams` 校验、钳制并丢弃未知字段；`parseSavedScene` 逐条校验（重复 id、非法数值、非法状态、容器缺容量或温度、内容物非法相态或负摩尔数等一律过滤）；`restoreScene(scene, saved, defs)` 清空后按快照还原、跳过未知 `defId` 并按物品定义归一状态，返回 `{ added, skipped }`。
+- 不使用 cookies 存储实验数据。不提供云同步与后端上传，模板分享通过本地文件导出 / 导入完成。
+- **统一存档格式**：`SavedScene { items: SavedItem[], view?: SavedView }`（`SAVE_SCHEMA_VERSION = 1`，`src/storage/scene-snapshot.ts`）。`serializeScene(scene, view?)` 只保留用户可编辑状态——容器完整保留；电路只保留 `closed / lengthCm / left / right / waypoints / params`，剔除求解器写回的亮度、读数、功率、机械功率、转速等动态量；`params` 只含用户改过的参数键，读取与还原时按元件类型经 `sanitizeCircuitParams` 校验、钳制并丢弃未知字段；`parseSavedScene` 逐条校验（重复 id、非法数值、非法状态、容器缺容量或温度、内容物非法相态或负摩尔数等一律过滤）；`restoreScene(scene, saved, defs)` 清空后按快照还原、跳过未知 `defId` 并按物品定义归一状态，返回 `{ added, skipped }`。
 - **存档记录**：`StoredSave { id, moduleId, kind: 'auto' | 'local', name, schemaVersion, savedAt, scene }`（`src/storage/save-store.ts`）。`kind: 'auto'` 为「通用存档」，每个板块固定一条 `auto:<moduleId>`；`kind: 'local'` 为本地存档，id 以 `local:` 开头，支持保存、按时间倒序列出、读取与删除（`removeLocalSave` 拒绝删除非 `local:` 记录）。
 - **存储降级**：`openSaveStore()` 依次尝试 `IndexedDbSaveStore`（库 `zplab-saves`，对象仓库 `saves`，`keyPath: id`，索引 `moduleId`）→ `LocalStorageSaveStore`（键 `zplab:saves:v1`，外层 `{ schemaVersion, records }`，写入前探测可写）→ `MemorySaveStore`（`persistent = false`，仅本次会话有效，面板给出提示）。
 - **自动保存**：`SceneAutoSaver`（`src/storage/auto-save.ts`）监听场景 `item:add / item:remove / item:move / item:change` 与 `scene:clear`，500 ms 防抖后写入通用存档；写操作串行排队，失败置 `error` 状态不抛出；载入存档期间 `suspend()` 暂停，`flush()` 立即落盘（页面隐藏 / 离开时调用），`dispose()` 停止监听并落盘未保存改动。`LabController` 提供 `getView / setView / snapshot / restore` 以随存档恢复相机视野。
 - **云存档**：`CloudSave { id, moduleId, title, description, scene }`（`src/storage/cloud-saves.ts`）与本地存档共用 `SavedScene`；目录 `CLOUD_SAVES` 随站点构建只读提供（当前为空），按板块过滤；读取云存档只加载到实验台并标记来源，用户保存后由 `saveCloudAsLocal` 转为本地存档。决策见 [ADR 0004](adr/0004-实验存档与云存档.md)。
-- **界面**：`src/ui/save-panel.ts` 的 `createSavePanel` 负责存档面板（通用存档状态与来源、保存为本地存档、本地存档列表、云存档列表、清空当前实验台）；`mountLab` 在启动时读取通用存档并恢复，清空实验台经 `ClearSceneCommand` 入撤销栈。
+- **模板文件**：`TemplateFile { format: 'zplab-template', schemaVersion: 1, moduleId, title, exportedAt, scene }`（`src/storage/scene-file.ts`，`TEMPLATE_SCHEMA_VERSION = 1`），内嵌统一 `SavedScene` 并复用 `parseSavedScene` 校验；`createTemplateFile` / `serializeTemplateFile` 负责导出（深拷贝快照、剔除求解器动态读数、标题规范化 ≤ 40 字），`buildTemplateFileName` 生成 `ZPLab-<板块>-<标题>.zplab.json` 并替换非法字符；`parseTemplateFile` 依次校验空内容、大小（≤ 512 KB）、JSON、格式标记、整数版本（高于当前版本时拒绝并提示）、`moduleId` 与场景数据（至少一件有效物品，损坏的单条物品被过滤），失败返回中文错误而不抛异常；`checkTemplateModule` 要求模板与当前板块一致。模板为纯本地文件，不经过后端。
+- **界面**：`src/ui/save-panel.ts` 的 `createSavePanel` 负责存档面板（通用存档状态与来源、保存为本地存档、模板导出与导入、本地存档列表、云存档列表、清空当前实验台）；导出经 `Blob` + 临时 `<a download>` 下载，导入校验通过后先 `createLocalSave` 再 `applyScene` 载入并关闭面板；`mountLab` 在启动时读取通用存档并恢复，清空实验台经 `ClearSceneCommand` 入撤销栈。
 - **新增物品状态时**：需在 `serializeScene` 中明确保留哪些字段、在 `parseSavedScene` 中校验、在 `restoreScene` 的 `stateForDef` 中给出缺省状态的归一规则。
 
 ## 9. 实现状态
@@ -176,6 +177,7 @@ interface ContainerState {
 | 电学接线交互、开关切换与动态渲染 | 已完成（`src/electricity/wire.ts`、`src/modules/electricity/extension.ts`、`src/render/shapes.ts`、`src/render/renderer.ts`） |
 | 导线轨迹绘制、整线微调与两端拉伸（沿鼠标轨迹布线并自动修整平滑、拖导线整线按权重微调、拖两端拉伸 / 改接 / 拆下，电流光点沿轨迹流动） | 已完成（`src/electricity/wire.ts`、`src/interaction/lab-controller.ts`、`src/render/renderer.ts`、`assets/shapes/electricity/wire-clip.svg`；T42 恢复轨迹绘制并以整线权重形变取代 T39/T41 的普通弧线与 `curve`） |
 | 空实验台与通用存档、本地存档、云存档目录（自动保存、存档面板、清空实验台） | 已完成（`src/storage/`、`src/ui/save-panel.ts`、`src/ui/lab.ts`、`ClearSceneCommand`、ADR 0004） |
+| 模板文件导出与导入分享（`.zplab.json`、格式 / 版本 / 板块校验、导入另存本地存档并载入实验台） | 已完成（`src/storage/scene-file.ts`、`src/ui/save-panel.ts`） |
 | 移动端横竖屏与屏幕比例适配（竖屏底部道具栏 / 横屏右侧竖向道具栏、紧凑顶栏、旋转后相机重算、安全区） | 已完成（`src/styles.css`、`src/render/camera.ts` 的 `benchFitZoom` / `adaptCameraForViewport`、`src/ui/lab.ts`） |
 | 电学可调参数、预设与属性栏参数面板（`CircuitParams`、`presets.ts`、`param-panel.ts`、`SetCircuitParamsCommand`） | 已完成（`src/electricity/params.ts`、`src/modules/electricity/presets.ts`、`param-panel.ts`、`src/interaction/commands.ts`、`src/storage/scene-snapshot.ts`） |
 | 电学动态部件渲染与可调元件画布交互（LED 发光、电动机转子、变阻器滑片、电阻箱旋钮） | 已完成（`src/electricity/chassis.ts`、`src/render/shapes.ts`、`renderer.ts`、`palette.ts`、`src/interaction/lab-controller.ts`） |

@@ -2002,6 +2002,17 @@ dt {
   gap: 8px;
 }
 
+.save-transfer {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 10px;
+}
+
+.save-transfer .save-hint {
+  flex: 1 1 150px;
+}
+
 .save-input {
   flex: 1;
   min-width: 0;
@@ -2216,6 +2227,11 @@ dt {
 
   .save-form {
     flex-direction: column;
+  }
+
+  .save-form .save-input {
+    flex: none;
+    height: 34px;
   }
 
   .save-row {

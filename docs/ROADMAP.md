@@ -52,7 +52,7 @@
 - [x] T24 本地存档（IndexedDB，带 schemaVersion；由 T35 一并完成，含云存档目录）
 - [ ] 课程预设云存档内容：按课程整理预设实验并登记到 `CLOUD_SAVES`
 - [ ] T25 预设引导实验（可跳过，只做引导）
-- [ ] T26 模板导出/导入分享（纯本地文件或 URL 编码，无后端）
+- [x] T26 模板导出/导入分享：存档面板把当前实验台导出为本地 `.zplab.json` 模板文件（`format: 'zplab-template'`、`schemaVersion: 1`、`moduleId`、`title`、`exportedAt`、`scene`，不保存求解器动态读数），导入时校验格式、版本、大小、场景数据与板块归属，成功后另存为本地存档并载入实验台，纯本地读写无后端
 - [x] T31 板块独立页面：主页与各学科板块拆分为独立 HTML 多页入口，主页卡片跳转进入，各页只加载自身模块
 - [x] T36 移动端横竖屏与屏幕比例适配：竖屏底部横向道具栏、横屏小屏改为右侧竖向道具栏与紧凑顶栏、属性栏浮层、旋转后相机按新视口重算缩放、刘海安全区
 - [x] T38 资源目录整理：全部 SVG 资源迁至根目录 `assets/`，按用途（`ui/`、`brand/`）与板块（`shapes/chemistry|mechanics|electricity/`）分类，不再使用 `public/` 与 `src/assets/`

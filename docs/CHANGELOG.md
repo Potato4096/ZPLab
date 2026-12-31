@@ -6,6 +6,11 @@
 
 ### 新增
 
+- 模板文件导出：存档面板新增「导出与导入模板」卡片，可填写模板名称（可选，≤ 40 字）把当前实验台导出为 `ZPLab-<板块>-<标题>.zplab.json`（缩进 JSON，经 `SavedScene` 保留容器内容物、电路参数、开关状态与导线连接 / 弯折点，剔除求解器动态读数）；空实验台提示「实验台是空的，没有可导出的内容」且不下载，超过 512 KB 提示无法导出；导出成功后提示模板标题与物品件数。
+- 模板文件导入：选择本地 `.zplab.json` 文件后校验大小、JSON 格式、`zplab-template` 标记、整数 `schemaVersion`（未来版本提示当前仅支持 v1）、`moduleId` 与场景数据，跨板块时提示所属与当前板块；成功后经 `createLocalSave` 另存为本地存档并载入实验台（重置撤销栈、按模板视野恢复相机、自动保存即时落盘），关闭面板并提示导入的物品数；失败时在面板内显示中文原因且不改动当前实验台；导入期间禁用导出 / 导入按钮防止重复操作。
+- 新增 `src/storage/scene-file.ts`（无 DOM 依赖）：`TEMPLATE_FILE_FORMAT = 'zplab-template'`、`TEMPLATE_SCHEMA_VERSION = 1`、`TEMPLATE_FILE_MAX_BYTES = 512 KB`、`createTemplateFile`、`serializeTemplateFile`、`parseTemplateFile`、`checkTemplateModule`、`normalizeTemplateTitle`、`buildTemplateFileName`（替换文件系统非法字符）。
+- 修复存档面板窄屏（宽度 ≤ 520 px）纵向排列表单时输入框被 `flex: 1` 压扁的问题：`.save-form .save-input` 改为 `flex: none; height: 34px`，本地存档名称与模板名称输入框恢复 34 px 高。
+- 新增 11 条模板文件测试（`tests/storage/scene-file.test.ts`），总计 283 条 / 30 个文件；无头 Edge 端到端回归 33/33 通过。
 - 新增 5 种常见电学器件：电池组（3 V · 0.4 Ω）、发光二极管（≈2 V · 20 mA）、电动机（3 V · 0.6 A，线圈电阻 2 Ω）、滑动变阻器（0–20 Ω · 2 A）与电阻箱（0–9999 Ω），电学元件共 12 种；新增 8 个分层 SVG 素材（`battery-pack` / `led` / `motor` / `motor-rotor` / `rheostat` / `rheostat-slider` / `resistance-box` / `resistance-dial`）及几何与命中常量 `src/electricity/chassis.ts`。
 - 发光二极管按肖克利方程接入 MNA：`DiodeElement` + 牛顿迭代（结电压 pnjlim 限幅、200 次上限、不收敛抛 `CircuitSolveError`），串联电阻展开为阳极电阻与内部节点、并联 1e-8 S 微电导；正向导通发光、反接截止；亮度 = 正向电流 / 参考电流（钳制 0–1）；导出 `diodeJunctionCurrent` / `diodeForwardVoltage`。
 - 电动机求解：线圈电阻参与 MNA，机械功率 `P机 = UI − I²r`，转速按反电动势换算，电源反接时显示「反转 N%」；属性栏新增电流、电压、机械功率与转速读数。

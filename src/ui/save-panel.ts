@@ -1,7 +1,16 @@
-/** 存档面板：展示通用存档（自动保存）状态，管理本地存档与只读云存档。 */
+/** 存档面板：展示通用存档（自动保存）状态，管理本地存档、只读云存档与模板文件的导出 / 导入。 */
 
 import type { AutoSaveState } from '../storage/auto-save';
 import type { CloudSave } from '../storage/cloud-saves';
+import {
+  buildTemplateFileName,
+  checkTemplateModule,
+  createTemplateFile,
+  normalizeTemplateTitle,
+  parseTemplateFile,
+  serializeTemplateFile,
+  TEMPLATE_FILE_MAX_BYTES,
+} from '../storage/scene-file';
 import {
   createLocalSave,
   listLocalSaves,
@@ -78,6 +87,21 @@ function formatSavedTime(timestamp: number): string {
   return isSameDay(date, now) ? `今天 ${time}` : `${date.getMonth() + 1}月${date.getDate()}日 ${time}`;
 }
 
+/** 通过临时链接触发浏览器下载文本文件（纯本地，不请求服务器）。 */
+function downloadTextFile(fileName: string, text: string): void {
+  const blob = new Blob([text], { type: 'application/json;charset=utf-8' });
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = fileName;
+  link.rel = 'noopener';
+  link.hidden = true;
+  document.body.appendChild(link);
+  link.click();
+  link.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
 export function createSavePanel(options: SavePanelOptions): SavePanelHandle {
   const { layer, store, moduleId, cloudSaves } = options;
   let opened = false;
@@ -121,6 +145,19 @@ export function createSavePanel(options: SavePanelOptions): SavePanelHandle {
           <p class="save-hint">本地存档保存在当前浏览器中，可以随时读取或删除。</p>
         </section>
         <section class="save-card">
+          <h3>导出与导入模板</h3>
+          <p class="save-card__desc">把当前实验台导出为模板文件（.zplab.json）分享给同学，或在其他设备导入；文件只在本机读写，不会上传。</p>
+          <form class="save-form" data-save="template-form">
+            <input class="save-input" data-save="template-title" type="text" maxlength="${SAVE_NAME_MAX_LENGTH}" placeholder="模板名称（可选）" aria-label="模板名称" autocomplete="off">
+            <button class="save-btn save-btn--primary" type="submit" data-save="export">导出模板</button>
+          </form>
+          <div class="save-transfer">
+            <button class="save-btn" type="button" data-save="import">导入模板文件…</button>
+            <span class="save-hint">导入后载入实验台并另存为本地存档</span>
+          </div>
+          <input data-save="template-file" type="file" accept=".json,application/json" aria-label="选择模板文件" hidden>
+        </section>
+        <section class="save-card">
           <div class="save-card__head">
             <h3>本地存档</h3>
             <span class="save-count" data-save="local-count"></span>
@@ -156,6 +193,11 @@ export function createSavePanel(options: SavePanelOptions): SavePanelHandle {
   const cloudCountEl = requireEl<HTMLElement>(layer, '[data-save="cloud-count"]');
   const cloudListEl = requireEl<HTMLElement>(layer, '[data-save="cloud-list"]');
   const clearBtn = requireEl<HTMLButtonElement>(layer, '[data-save="clear"]');
+  const templateFormEl = requireEl<HTMLFormElement>(layer, '[data-save="template-form"]');
+  const templateTitleEl = requireEl<HTMLInputElement>(layer, '[data-save="template-title"]');
+  const exportBtn = requireEl<HTMLButtonElement>(layer, '[data-save="export"]');
+  const importBtn = requireEl<HTMLButtonElement>(layer, '[data-save="import"]');
+  const templateFileEl = requireEl<HTMLInputElement>(layer, '[data-save="template-file"]');
 
   function renderAutoStatus(): void {
     statusEl.dataset.status = autoState.status;
@@ -386,6 +428,91 @@ export function createSavePanel(options: SavePanelOptions): SavePanelHandle {
     showFeedback('已清空实验台，关闭面板后可撤销恢复');
   }
 
+  function setTransferDisabled(disabled: boolean): void {
+    exportBtn.disabled = disabled;
+    importBtn.disabled = disabled;
+  }
+
+  function handleExport(): void {
+    if (busy) return;
+    const scene = options.captureScene();
+    if (scene.items.length === 0) {
+      showFeedback('实验台是空的，没有可导出的内容');
+      return;
+    }
+    const title = normalizeTemplateTitle(templateTitleEl.value);
+    const template = createTemplateFile(moduleId, title, scene);
+    const text = serializeTemplateFile(template);
+    const limitKb = Math.round(TEMPLATE_FILE_MAX_BYTES / 1024);
+    if (text.length > TEMPLATE_FILE_MAX_BYTES) {
+      showFeedback(`实验内容超过 ${limitKb} KB，无法导出为模板文件`);
+      return;
+    }
+    downloadTextFile(buildTemplateFileName(moduleId, title), text);
+    showFeedback(`已导出模板《${template.title}》（${template.scene.items.length} 件物品）`);
+  }
+
+  async function handleImportFile(file: File): Promise<void> {
+    if (busy) return;
+    const limitKb = Math.round(TEMPLATE_FILE_MAX_BYTES / 1024);
+    if (file.size > TEMPLATE_FILE_MAX_BYTES) {
+      showFeedback(`模板文件过大（超过 ${limitKb} KB），无法导入`);
+      return;
+    }
+    busy = true;
+    setTransferDisabled(true);
+    try {
+      let text: string;
+      try {
+        text = await file.text();
+      } catch {
+        showFeedback('导入失败：无法读取所选文件');
+        return;
+      }
+      const parsed = parseTemplateFile(text);
+      if (!parsed.ok) {
+        showFeedback(parsed.error);
+        return;
+      }
+      const mismatch = checkTemplateModule(parsed.template, moduleId);
+      if (mismatch) {
+        showFeedback(mismatch);
+        return;
+      }
+      const record = await createLocalSave(store, moduleId, parsed.template.title, parsed.template.scene);
+      localSaves = [record, ...localSaves.filter((entry) => entry.id !== record.id)];
+      const result = options.applyScene(record.scene);
+      origin = { kind: 'local', id: record.id, name: record.name };
+      inputEl.value = record.name;
+      pendingDeleteId = null;
+      clearDeleteTimer();
+      close();
+      const skipped = result.skipped > 0 ? `（跳过 ${result.skipped} 件本板块不支持的物品）` : '';
+      options.notify(`已导入模板《${record.name}》：${result.added} 件物品${skipped}`);
+    } catch {
+      showFeedback('导入失败：浏览器存储不可用或空间不足');
+    } finally {
+      busy = false;
+      setTransferDisabled(false);
+    }
+  }
+
+  function handleTemplateSubmit(event: SubmitEvent): void {
+    event.preventDefault();
+    handleExport();
+  }
+
+  function handleImportClick(): void {
+    if (busy) return;
+    templateFileEl.value = '';
+    templateFileEl.click();
+  }
+
+  function handleTemplateFileChange(): void {
+    const file = templateFileEl.files?.[0];
+    if (file) void handleImportFile(file);
+  }
+
   function handleClick(event: MouseEvent): void {
     const target = event.target as HTMLElement | null;
     if (!target) return;
@@ -447,6 +574,9 @@ export function createSavePanel(options: SavePanelOptions): SavePanelHandle {
   layer.addEventListener('click', handleClick);
   clearBtn.addEventListener('click', handleClearClick);
   formEl.addEventListener('submit', handleSubmit);
+  templateFormEl.addEventListener('submit', handleTemplateSubmit);
+  importBtn.addEventListener('click', handleImportClick);
+  templateFileEl.addEventListener('change', handleTemplateFileChange);
   layer.addEventListener('keydown', handleKeyDown);
 
   function close(): void {
@@ -489,6 +619,9 @@ export function createSavePanel(options: SavePanelOptions): SavePanelHandle {
     layer.removeEventListener('click', handleClick);
     clearBtn.removeEventListener('click', handleClearClick);
     formEl.removeEventListener('submit', handleSubmit);
+    templateFormEl.removeEventListener('submit', handleTemplateSubmit);
+    importBtn.removeEventListener('click', handleImportClick);
+    templateFileEl.removeEventListener('change', handleTemplateFileChange);
     layer.removeEventListener('keydown', handleKeyDown);
     layer.hidden = true;
     layer.replaceChildren();
