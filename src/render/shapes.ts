@@ -9,8 +9,9 @@ import {
   coloringLiquidEntries,
   fillFraction,
   reagentContents,
-  reagentLabelText,
+  reagentLabelForSpec,
   solidEntries,
+  type ReagentContentsSpec,
 } from '../chem/container';
 import {
   MOTOR_ROTOR_CENTER,
@@ -138,9 +139,9 @@ function splitLabelLines(text: string): string[] {
   return [chars.slice(0, half).join(''), chars.slice(half).join('')];
 }
 
-/** 在试剂瓶标签纸上写当前溶液名称（空瓶不绘制，保留 SVG 标签框）。 */
-function paintBottleLabel(ctx: CanvasRenderingContext2D, container: ContainerState): void {
-  const text = reagentLabelText(container);
+/** 在试剂瓶标签纸上写试剂规格对应的溶液名称（添加道具时确定，之后不随瓶内状态改变）。 */
+function paintBottleLabel(ctx: CanvasRenderingContext2D, spec: ReagentContentsSpec): void {
+  const text = reagentLabelForSpec(spec);
   if (!text) return;
   const { x, y, width, height, radius } = BOTTLE_LABEL;
   ctx.save();
@@ -527,7 +528,7 @@ export function drawItemShape(
     if (effect && effect.bubbleProgress < 1) {
       paintBubbles(ctx, art.cavity, def.shape, liquid ? liquid.fill : 0, effect);
     }
-    if (def.shape === 'reagent-bottle') paintBottleLabel(ctx, container);
+    if (def.reagent) paintBottleLabel(ctx, def.reagent);
   }
 
   ctx.drawImage(art.overlay, -halfW, -halfH, def.widthCm, def.heightCm);

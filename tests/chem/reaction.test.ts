@@ -276,6 +276,7 @@ describe('倾倒命令接入反应引擎', () => {
       },
     });
     const targetBefore = JSON.parse(JSON.stringify(beaker.state));
+    const sourceBefore = JSON.parse(JSON.stringify(cu.state));
 
     const command = new PourCommand(scene, cu.id, beaker.id, 20);
     expect(command.movedMl).toBeCloseTo(20, 6);
@@ -287,17 +288,56 @@ describe('倾倒命令接入反应引擎', () => {
     expect(reacted).not.toBeNull();
     expect(reacted ? molesOf(reacted, 'cuoh2') : 0).toBeGreaterThan(0.005);
     expect(reacted?.tempK ?? 0).toBeGreaterThan(WATER_MOLES_25C);
-    // 源容器中只移走了对应的溶液比例，不生成沉淀
+    // 试瓶是无限取用的源：倒出 20 mL 后瓶内仍保持 80 mL 原溶液；沉淀只在目标烧杯里生成
     const source = cu.state.kind === 'container' ? cu.state.container : null;
     expect(source ? molesOf(source, 'cuoh2') : 1).toBe(0);
-    expect(source ? molesOf(source, 'cuso4-aq') : 0).toBeCloseTo(0.03, 6);
+    expect(source ? molesOf(source, 'cuso4-aq') : 0).toBeCloseTo(0.04, 6);
+    expect(source ? liquidVolumeMl(source) : 0).toBeCloseTo(80, 6);
+    // 析出沉淀后液相体积略减（溶质离开溶液），整体仍接近 80 mL
+    expect(reacted ? liquidVolumeMl(reacted) : 0).toBeGreaterThan(75);
+    expect(reacted ? liquidVolumeMl(reacted) : 0).toBeLessThan(82);
 
     command.undo();
     expect(JSON.parse(JSON.stringify(beaker.state))).toEqual(targetBefore);
+    expect(JSON.parse(JSON.stringify(cu.state))).toEqual(sourceBefore);
 
     command.execute();
     const redone = beaker.state.kind === 'container' ? beaker.state.container : null;
     expect(redone ? molesOf(redone, 'cuoh2') : 0).toBeCloseTo(command.reaction.solidProducedMoles.cuoh2 ?? 0, 10);
+
+    // 可反复取用：再倒 20 mL 仍可触发，瓶内液体依旧不减少
+    const again = new PourCommand(scene, cu.id, beaker.id, 20);
+    expect(again.movedMl).toBeCloseTo(20, 6);
+    again.execute();
+    const sourceAgain = cu.state.kind === 'container' ? cu.state.container : null;
+    expect(sourceAgain ? liquidVolumeMl(sourceAgain) : 0).toBeCloseTo(80, 6);
+    expect(sourceAgain ? molesOf(sourceAgain, 'cuso4-aq') : 0).toBeCloseTo(0.04, 6);
+  });
+
+  it('试剂瓶不能作为被倒入的目标，命令不会转移液体', () => {
+    const scene = new Scene();
+    const water = scene.addItem({
+      defId: 'beaker',
+      x: 0,
+      y: 0,
+      state: { kind: 'container', container: containerWith(500, pureWater(100)) },
+    });
+    const bottle = scene.addItem({
+      defId: 'reagent-naoh',
+      x: 10,
+      y: 0,
+      state: {
+        kind: 'container',
+        container: containerWith(100, reagentContents({ substanceId: 'naoh-aq', amountMl: 80, concentrationMolPerL: 1 })),
+      },
+    });
+    const before = JSON.stringify(bottle.state);
+    const command = new PourCommand(scene, water.id, bottle.id, 20);
+    expect(command.movedMl).toBe(0);
+    expect(command.reaction.changed).toBe(false);
+    command.execute();
+    expect(JSON.stringify(bottle.state)).toBe(before);
+    expect(liquidVolumeMl(water.state.kind === 'container' ? water.state.container : containerWith(500, []))).toBeCloseTo(100, 6);
   });
 
   it('仅倾倒水不触发反应，PourCommand.reaction.changed 为 false', () => {

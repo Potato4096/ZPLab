@@ -6,6 +6,14 @@
 
 ### 变更
 
+- 试剂瓶无限取用与固定标签（T60）：
+  - `src/chem/pour.ts`：`pourLiquid` 新增可选参数 `options.keepSource`，为真时仍按体积比例向目标转移，但源容器内容物保持不变。
+  - `src/interaction/commands.ts`：`PourCommand` 经 `getItemDef` 识别试剂瓶——试剂瓶作源时 `keepSource: true`（液体不减少、可重复倾倒），试剂瓶作目标时禁止转移（`movedMl = 0`，双方状态不变）。
+  - `src/interaction/pour-target.ts` / `pour-snap.ts`：候选遍历跳过 `candidate.def.reagent`，试剂瓶不能被选为倾倒目标或松手吸附目标。
+  - `src/render/renderer.ts`：倾倒拖动预览对试剂瓶源同样保留原液量，拖动时瓶内液面不下降。
+  - `src/chem/container.ts`：`reagentLabelText(container)` 改为 `reagentLabelForSpec(spec)`，标签名称只由试剂规格中的 `substanceId` 决定；`src/render/shapes.ts` 的 `paintBottleLabel` 改读 `ItemDef.reagent`，仅在带试剂规格的道具上绘制，不再随容器内容物变化。
+  - `src/storage/scene-snapshot.ts`：`stateForDef` 对试剂瓶按 `reagentContents(def.reagent)` 恢复标准装量（80 mL），旧存档中被倒出过的试剂瓶读档后同样可无限取用。
+  - 测试：`tests/chem/pour.test.ts`、`tests/chem/container.test.ts`、`tests/chem/reaction.test.ts`、`tests/interaction/pour-target.test.ts`、`tests/interaction/pour-snap.test.ts`、`tests/storage/scene-snapshot.test.ts` 更新与新增；全量 452 条 / 44 个文件通过，`npx tsc --noEmit`、`npm run build` 通过；无头 Edge 端到端 3/3 通过（试剂瓶连续倾倒两次后瓶内仍为 0.04 mol 硫酸铜 + 水 80 mL，沉淀 0.0065 → 0.0131 mol，标签文字像素 184 → 184 不变；烧杯拖到试剂瓶上松手不吸附、瓶内无异物、无倾倒按钮；无脚本异常）。
 - 倾倒按钮改回向上拖动，松手吸附改为平滑移动后给出按钮（T59）：
   - `src/interaction/pour-badge.ts`：倾倒图标仍位于容器右侧中点外侧 34 px，但改为按**向上**位移换算（`upwardPx = startScreen.y - pt.y`），`getPourBadgeLayout` 使图标随上拉升高；比例、倒出量、倾角与图标跟随的文档注释同步。
   - `src/interaction/pour-snap.ts`：新增 `POUR_SNAP_ON_TARGET_MARGIN_CM = 1.5`；`findPourSnap` 在「落点距右侧吸附位 ≤ 5 cm」之外，落点直接压在另一容器外框（外扩 1.5 cm）上也命中，并按到目标中心距离与其他命中比较取最近目标。

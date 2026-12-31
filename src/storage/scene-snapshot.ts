@@ -16,6 +16,7 @@ import {
   type WireEnd,
 } from '../core/scene';
 import type { Vec2 } from '../core/math';
+import { reagentContents } from '../chem/container';
 import type { ItemDef } from '../data/items';
 import { CIRCUIT_PARAM_KEYS, sanitizeCircuitParams } from '../electricity/params';
 import type { CircuitParams } from '../electricity/types';
@@ -306,6 +307,13 @@ function serializeState(state: ItemState): ItemState {
 /** 按物品定义规范化状态类型，避免存档里的状态与定义错配。 */
 function stateForDef(state: ItemState, def: ItemDef): ItemState {
   if (def.capacityMl !== undefined) {
+    // 试剂瓶内容物由定义固定：读档时恢复为标准装量，兼容旧存档中曾被倒出的瓶
+    if (def.reagent) {
+      return {
+        kind: 'container',
+        container: createContainerState({ capacityMl: def.capacityMl, contents: reagentContents(def.reagent) }),
+      };
+    }
     if (state.kind !== 'container') {
       return { kind: 'container', container: createContainerState({ capacityMl: def.capacityMl }) };
     }

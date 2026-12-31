@@ -119,6 +119,15 @@ describe('容器靠近吸附', () => {
     expect(findPourSnap(source, [source, lamp], { x: 6, y: 0 })).toBeNull();
   });
 
+  it('试剂瓶不能作为吸附目标', () => {
+    const scene = new Scene();
+    const source = addContainer(scene, 'beaker', 0, 0, 500, 100);
+    const bottle = addContainer(scene, 'reagent-naoh', 14, 0, 100, 80);
+    const snapPos = getPourSnapPosition(source.def, bottle.def, bottle.item);
+    expect(findPourSnap(source, [source, bottle], snapPos)).toBeNull();
+    expect(findPourSnap(source, [source, bottle], { x: bottle.item.x, y: bottle.item.y })).toBeNull();
+  });
+
   it('多个可盛装容器时吸附到落点最近的一个', () => {
     const scene = new Scene();
     const source = addContainer(scene, 'reagent-cuso4', 0, 0, 100, 80);

@@ -71,4 +71,17 @@ describe('倾倒目标判定', () => {
     const found = findPourTarget(source, [source, farther, near]);
     expect(found?.targetId).toBe(near.item.id);
   });
+
+  it('试剂瓶不能作为倾倒目标：既不会提示也不会被选为最近目标', () => {
+    const scene = new Scene();
+    const source = addContainer(scene, 'beaker', 0, 0, 500, 100);
+    const bottle = addContainer(scene, 'reagent-naoh', 8, 0, 100, 80);
+    expect(bottle.def.reagent).toBeDefined();
+    expect(findPourTarget(source, [source, bottle])).toBeNull();
+
+    // 烧杯同时靠近试剂瓶与锥形瓶时，只考虑锥形瓶
+    const flask = addContainer(scene, 'flask', -8, 0, 250, 0);
+    const found = findPourTarget(source, [source, bottle, flask]);
+    expect(found?.targetId).toBe(flask.item.id);
+  });
 });

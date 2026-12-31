@@ -30,11 +30,22 @@ export function canPour(source: ContainerState, target: ContainerState): boolean
   return pourCapacityMl(source, target) > EPSILON;
 }
 
+export interface PourOptions {
+  /** 不消耗源容器液体（试剂瓶可取之不尽）：仍按体积占比向目标转移，但源内容物保持原样。 */
+  keepSource?: boolean;
+}
+
 /**
  * 将 source 的液相按各物质体积占比转移 `maxVolumeMl` 到 target。
  * 直接修改两个容器对象并返回实际转移量；volumes 以液体实际体积计算，目标不会超出容量。
+ * 传入 `options.keepSource` 时源容器液体不减少（试剂瓶无限取用）。
  */
-export function pourLiquid(source: ContainerState, target: ContainerState, maxVolumeMl = Number.POSITIVE_INFINITY): PourResult {
+export function pourLiquid(
+  source: ContainerState,
+  target: ContainerState,
+  maxVolumeMl = Number.POSITIVE_INFINITY,
+  options: PourOptions = {},
+): PourResult {
   if (source === target) return { movedMl: 0, movedBySubstance: [] };
   const totalSource = liquidVolumeMl(source);
   const room = remainingCapacityMl(target);
@@ -66,7 +77,7 @@ export function pourLiquid(source: ContainerState, target: ContainerState, maxVo
     if (keptMoles > 1e-15) remainingContents.push({ ...entry, moles: keptMoles });
   }
 
-  source.contents = remainingContents;
+  if (!options.keepSource) source.contents = remainingContents;
   const movedMl = [...movedBySubstance.values()].reduce((sum, volume) => sum + volume, 0);
   return {
     movedMl,

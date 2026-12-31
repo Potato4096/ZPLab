@@ -56,21 +56,11 @@ export function coloringLiquidEntries(contents: readonly ContentEntry[]): Conten
 }
 
 /**
- * 试剂瓶瓶身标签上的当前溶液名称：有溶质时取体积最大的溶质名称，
- * 只有水时显示“水”，无液体时返回空串。
+ * 试剂瓶瓶身标签上的溶液名称：由试剂瓶定义中的溶液规格固定决定，
+ * 在添加道具时确定，之后不随瓶内液体或反应改变。
  */
-export function reagentLabelText(container: ContainerState): string {
-  if (liquidEntries(container.contents).length === 0) return '';
-  let bestId = 'water';
-  let bestVolume = 0;
-  for (const entry of coloringLiquidEntries(container.contents)) {
-    const volume = liquidVolumeForMoles(entry.substanceId, entry.moles);
-    if (volume > bestVolume) {
-      bestVolume = volume;
-      bestId = entry.substanceId;
-    }
-  }
-  return getSubstanceVisual(bestId).name;
+export function reagentLabelForSpec(spec: ReagentContentsSpec): string {
+  return getSubstanceVisual(spec.substanceId).name;
 }
 
 /** 容器内液相总体积（mL）。 */

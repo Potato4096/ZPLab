@@ -111,6 +111,23 @@ describe('倾倒计算', () => {
     expect(hex).not.toBe('#c98a2e');
   });
 
+  it('keepSource 时源液体不减少（试剂瓶无限取用），目标按比例增加', () => {
+    const source = container(100, reagentContents({ substanceId: 'cuso4-aq', amountMl: 80, concentrationMolPerL: 0.5 }));
+    const target = container(500);
+    const before = JSON.parse(JSON.stringify(source.contents));
+    const result = pourLiquid(source, target, 20, { keepSource: true });
+    expect(result.movedMl).toBeCloseTo(20, 6);
+    expect(source.contents).toEqual(before);
+    expect(liquidVolumeMl(source)).toBeCloseTo(80, 6);
+    expect(liquidVolumeMl(target)).toBeCloseTo(20, 6);
+
+    // 第二次倒出仍按同样的浓度转移，源依旧不变
+    const again = pourLiquid(source, target, 20, { keepSource: true });
+    expect(again.movedMl).toBeCloseTo(20, 6);
+    expect(source.contents).toEqual(before);
+    expect(liquidVolumeMl(target)).toBeCloseTo(40, 6);
+  });
+
   it('cloneContainerState 返回互不影响的内容物副本', () => {
     const original = container(100, [liquid('water', 10)]);
     const copy = cloneContainerState(original);

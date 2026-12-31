@@ -1,4 +1,5 @@
 import { Scene, createCircuitState, createContainerState } from '../../src/core/scene';
+import { liquidVolumeMl } from '../../src/chem/container';
 import { ITEM_DEFS } from '../../src/data/items';
 import { WIRE_WAYPOINT_STORAGE_MAX } from '../../src/electricity/wire';
 import { ELECTRICITY_DEFS } from '../../src/modules/electricity/items';
@@ -507,5 +508,38 @@ describe('场景快照序列化与还原', () => {
 
   it('序列化产生的快照带有当前 schema 版本常量可供存储层校验', () => {
     expect(SAVE_SCHEMA_VERSION).toBe(1);
+  });
+
+  it('还原时试剂瓶恢复为标准装量，旧存档中被倒空的试剂瓶仍可无限取用', () => {
+    const saved: SavedScene = {
+      items: [
+        {
+          id: 'bottle',
+          defId: 'reagent-cuso4',
+          x: 0,
+          y: 0,
+          rotation: 0,
+          z: 0,
+          state: {
+            kind: 'container',
+            container: {
+              capacityMl: 100,
+              volumeMl: 100,
+              contents: [{ substanceId: 'water', moles: 1, phase: 'liquid' }],
+              tempK: 298.15,
+              sealed: false,
+            },
+          },
+        },
+      ],
+    };
+    const restored = new Scene();
+    expect(restoreScene(restored, saved, DEFS)).toEqual({ added: 1, skipped: 0 });
+    const state = restored.getItem('bottle')?.state;
+    expect(state?.kind).toBe('container');
+    if (state?.kind !== 'container') return;
+    expect(liquidVolumeMl(state.container)).toBeCloseTo(80, 6);
+    expect(state.container.contents.map((entry) => entry.substanceId)).toContain('cuso4-aq');
+    expect(state.container.contents.map((entry) => entry.substanceId)).not.toContain('hcl-aq');
   });
 });

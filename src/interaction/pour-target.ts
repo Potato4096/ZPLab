@@ -20,7 +20,7 @@ export const POUR_MAX_GAP_CM = 3.5;
 
 /**
  * 在候选中寻找最近的倾倒目标。
- * 条件：目标容器尚有余量、源容器有液体、两者轮廓边缘间距不超过阈值。
+ * 条件：目标容器有余量且不是试剂瓶（试剂瓶不允许倒入）、源容器有液体、两者轮廓边缘间距不超过阈值。
  */
 export function findPourTarget(source: PourEntity, candidates: readonly PourEntity[]): PourTarget | null {
   if (source.item.state.kind !== 'container') return null;
@@ -29,6 +29,7 @@ export function findPourTarget(source: PourEntity, candidates: readonly PourEnti
   let best: { targetId: string; amountMl: number; gap: number } | null = null;
   for (const candidate of candidates) {
     if (candidate.item.id === source.item.id) continue;
+    if (candidate.def.reagent) continue;
     if (candidate.item.state.kind !== 'container') continue;
     const amountMl = pourCapacityMl(sourceContainer, candidate.item.state.container);
     if (amountMl <= 1e-9) continue;

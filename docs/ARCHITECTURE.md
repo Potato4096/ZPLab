@@ -62,8 +62,8 @@ interface ContainerState {
 
 - 开口容器压强等于环境气压；密闭容器由理想气体状态方程 `pV = nRT` 计算。
 - 液面高度由液相总体积除以容器几何截面积得到，溶液颜色由溶质各自的颜色按体积加权混合，水作为无色溶剂不参与混色（只有水时显示水自身颜色）。
-- `contents` 按相态区分条目：`liquid` 为液相（水溶液记为溶质 + 水的液相条目），`solid` 为难溶沉淀（在容器底部另绘沉淀层，属性栏显示「沉淀」行），`gas` 仅在密封容器内保留；试剂瓶（`ItemDef.reagent`）添加时由 `reagentContents` 按浓度与体积生成初始溶液，瓶身标签由 `reagentLabelText` 按当前溶液写名称（取体积最大的溶质，纯水为「水」，空瓶不写，T57）。
-- 倾倒交互（T56，吸附时机与缓动见 T58 / T59）：拖动盛有液体的容器 A 到另一有余量的容器 B 上（落点在 B 外框外扩 1.5 cm 内）或靠近其右侧吸附位（落点距吸附位置 ≤ 5 cm）后**松开**时，A 吸附到 B 的右侧紧贴（外框 x 相切）并使 A 的倒出嘴与 B 的接收口同高（烧杯倒出嘴取左侧杯沿豁口，其余器皿取瓶口顶部中心；接收口取顶部中心），拖动过程中不吸附；逻辑位置在松手时立即记入一步命令，画面由 `snap-motion.ts` 的缓出曲线平滑移动到吸附位（`LabController.update(dt)` 驱动渲染偏移 `renderer.snapOffset`，0.18 s + 0.03 s/cm、最长 0.42 s），缓动期间隐藏倾倒按钮，落位后才显示；倒水时容器以自身倒出嘴为旋转轴朝目标一侧倾斜，口部位置保持不动。倾倒控件——水滴图标位于选中容器右侧中点外侧 34 px，按住**向上**拖动同时控制倒出量与倾角（最多 110 px 行程对应 80°、6 px 死区，图标随上拉升高），松手后按液相各物质体积占比转移液体（最多 B 的剩余容量），由化学引擎对 B 结算反应，整个过程（含吸附位置）作为一条命令进入撤销栈。
+- `contents` 按相态区分条目：`liquid` 为液相（水溶液记为溶质 + 水的液相条目），`solid` 为难溶沉淀（在容器底部另绘沉淀层，属性栏显示「沉淀」行），`gas` 仅在密封容器内保留；试剂瓶（`ItemDef.reagent`）添加时由 `reagentContents` 按浓度与体积生成初始溶液，是**无限取用**的试剂源（倒出后瓶内液体不减少，也不允许向瓶内倒入），瓶身标签由 `reagentLabelForSpec` 在添加道具时按试剂规格固定名称，之后不随液体或反应改变（T57 / T60）；读档时 `stateForDef` 将试剂瓶恢复为标准装量。
+- 倾倒交互（T56，吸附时机与缓动见 T58 / T59，试剂瓶限制见 T60）：拖动盛有液体的容器 A 到另一有余量的容器 B 上（落点在 B 外框外扩 1.5 cm 内）或靠近其右侧吸附位（落点距吸附位置 ≤ 5 cm）后**松开**时，A 吸附到 B 的右侧紧贴（外框 x 相切）并使 A 的倒出嘴与 B 的接收口同高（烧杯倒出嘴取左侧杯沿豁口，其余器皿取瓶口顶部中心；接收口取顶部中心），拖动过程中不吸附；试剂瓶不作为倾倒目标或吸附目标（候选遍历跳过 `def.reagent`）。逻辑位置在松手时立即记入一步命令，画面由 `snap-motion.ts` 的缓出曲线平滑移动到吸附位（`LabController.update(dt)` 驱动渲染偏移 `renderer.snapOffset`，0.18 s + 0.03 s/cm、最长 0.42 s），缓动期间隐藏倾倒按钮，落位后才显示；倒水时容器以自身倒出嘴为旋转轴朝目标一侧倾斜，口部位置保持不动。倾倒控件——水滴图标位于选中容器右侧中点外侧 34 px，按住**向上**拖动同时控制倒出量与倾角（最多 110 px 行程对应 80°、6 px 死区，图标随上拉升高），松手后按液相各物质体积占比转移液体（最多 B 的剩余容量），由化学引擎对 B 结算反应，整个过程（含吸附位置）作为一条命令进入撤销栈；从试剂瓶倒出时 `pourLiquid` 以 `keepSource` 保留源液体。
 
 ### 3.3 事件
 
@@ -87,7 +87,7 @@ interface ContainerState {
 6. **现象导出**：气泡来自气体生成速率，沉淀来自固相生成量，温度变化来自反应焓，颜色按体积混合；ΔG、K、速率都不足以产生可观察变化时判定为“无明显现象”。
 7. **反应发现**（`src/chem/reaction.ts`，已实现 T55 / T22）：仍不使用规则表，只从物质库的热力学与元素组成出发。`discoverReactions(reactantIds)` 排除水作反应物，按元素组成过滤物质库得到代表池（同化学式按 `aqueous > liquid > gas > solid` 取一种，固体只纳入带 `ksp` 的难溶物），枚举 1–2 种反应物与 1–3 种产物的组合，经 `balanceReaction` 成功配平且 `ΔrG° ≤ −2 kJ/mol`（`REACTION_MIN_DRIVING_FORCE_KJ_PER_MOL`）才入选；同一组反应物只保留 `ΔrG° / Σ反应物系数` 最负（平均驱动力最强）的一条路径，按此得分升序最多取 4 条；结果与代表池各有上限 200 的缓存，键为参与物质 / 元素集合。
 8. **容器反应推进**（`settleContainerReaction(container, maxSteps = 200)`）：无液相或无发现反应时返回未变化；以液相体积为 `volumeL`、密封容器剩余容积为顶空（敞口为 0）建 `ChemicalVessel`，循环 `stepChemicalVessel(vessel, vesselReactions, 0.05, { ventPressureBar: sealed ? Infinity : 0, thermal: true })` 直至 `settled` 或步数用尽（表观速率常数 1000 mol/(L·s)、活化能 50 kJ/mol，常见体系约 10 s 模拟时间内基本反应完）；累计进度 ≥ 1e-6 mol 时按 `containerPhaseFor`（solid / gas 按物质相态，其余为 liquid）写回 `contents`（保留原物质顺序并追加新物质、去掉近零条目）与 `tempK`，返回 `ReactionOutcome`：命中方程式、ΔrG°、ΔrH°、进度，气体 / 固体生成总量，逸出量与温度变化。
-9. **实验台接入与现象**（T55 / T22）：`PourCommand` 构造时在 `pourLiquid` 后调用 `settleContainerReaction(targetAfter)` 并把结果存为只读 `reaction`，`execute / undo` 整体替换源与目标容器快照，撤销 / 重做一步恢复全部内容物、沉淀与温度；`LabController.finishPourGesture` 把 `reaction` 交给 `SceneRenderer.addReactionEffect`。渲染层 `drawItemShape` 在液体之后按固相绘制底部沉淀层（`getSolidDisplay` 体积加权取色与厚度、`paintSediment` 渐变与颗粒）并在气相生成 > 1e-5 mol 时播放 2.2–4.2 s 的上升气泡（`paintBubbles`）；液相颜色按显色条目（除水外溶质，纯水时取水）按体积加权混合，随反应后离子组成实时变化；试剂瓶标签在渲染层按当前溶液名称绘制（T57）；放热 / 吸热经 `tempK` 体现在属性栏温度与液柱上；`src/render/liquid-level.ts` 为每种器皿登记液面剖面（含试剂瓶），倾斜时按剖面采样求水平液面，未登记形状退回线性剖面。
+9. **实验台接入与现象**（T55 / T22，试剂瓶规则见 T60）：`PourCommand` 构造时在 `pourLiquid` 后调用 `settleContainerReaction(targetAfter)` 并把结果存为只读 `reaction`（源为试剂瓶时 `keepSource` 不消耗源液体，目标为试剂瓶时拒绝转移），`execute / undo` 整体替换源与目标容器快照，撤销 / 重做一步恢复全部内容物、沉淀与温度；`LabController.finishPourGesture` 把 `reaction` 交给 `SceneRenderer.addReactionEffect`。渲染层 `drawItemShape` 在液体之后按固相绘制底部沉淀层（`getSolidDisplay` 体积加权取色与厚度、`paintSediment` 渐变与颗粒）并在气相生成 > 1e-5 mol 时播放 2.2–4.2 s 的上升气泡（`paintBubbles`）；液相颜色按显色条目（除水外溶质，纯水时取水）按体积加权混合，随反应后离子组成实时变化；试剂瓶标签按 `ItemDef.reagent` 的规格名称固定绘制（`reagentLabelForSpec`，T60），不随瓶内状态变化；放热 / 吸热经 `tempK` 体现在属性栏温度与液柱上；`src/render/liquid-level.ts` 为每种器皿登记液面剖面（含试剂瓶），倾斜时按剖面采样求水平液面，未登记形状退回线性剖面。
 
 教学面板为可选功能：选中容器后展开，显示该容器内正在进行或已发生的反应方程式、各物质浓度、温度、压强，以及 Q 与 K 等推导量。
 
@@ -197,7 +197,7 @@ interface ContainerState {
 | 核心内核（时间步、事件、撤销、场景） | 已完成（`src/core/`） |
 | 渲染与实验台交互（缩放、拖拽、命令、信息卡） | 已完成（`src/render/`、`src/interaction/`、`src/ui/lab.ts`） |
 | 器皿与图标 SVG 素材及预加载 | 已完成（`assets/`、`src/render/shape-assets.ts`、`src/ui/icons.ts`） |
-| 容器倾倒与液体转移（拖到容器上或松手靠近后平滑吸附到目标右侧紧贴、右侧倾倒图标与向上拖动、绕容器口倾斜、容量限制、撤销重做） | 已完成（`src/chem/pour.ts`、`src/interaction/pour-target.ts`、`pour-snap.ts`、`pour-geometry.ts`、`pour-badge.ts`、`snap-motion.ts`；吸附时机见 T58，缓动与上拖见 T59） |
+| 容器倾倒与液体转移（拖到容器上或松手靠近后平滑吸附到目标右侧紧贴、右侧倾倒图标与向上拖动、绕容器口倾斜、容量限制、撤销重做；试剂瓶无限取用且不可倒入，T60） | 已完成（`src/chem/pour.ts`、`src/interaction/pour-target.ts`、`pour-snap.ts`、`pour-geometry.ts`、`pour-badge.ts`、`snap-motion.ts`；吸附时机见 T58，缓动与上拖见 T59） |
 | 左右侧栏布局（左侧属性、右侧道具） | 已完成（`src/ui/lab.ts`） |
 | 复制选中物品（属性栏「复制物品」按钮与 Ctrl/⌘+D，保留参数与容器内容物，偏移摆放并选中，一次撤销移除） | 已完成（`DuplicateItemsCommand`、`src/interaction/lab-controller.ts`、`src/ui/lab.ts`、`assets/ui/copy.svg`） |
 | 亮暗主题与 Canvas 调色板 | 已完成（`src/ui/theme.ts`、`src/render/palette.ts`） |

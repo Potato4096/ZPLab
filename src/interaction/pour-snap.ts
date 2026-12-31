@@ -35,7 +35,7 @@ export function getPourSnapPosition(
 }
 
 /**
- * 松手时容器（源）的落点是否应吸附到某个候选目标（目标有余量且源有液体）。
+ * 松手时容器（源）的落点是否应吸附到某个候选目标（目标有余量且不是试剂瓶、源有液体）。
  * 落点在吸附位附近，或直接压在目标容器上，都算命中；返回最近的目标及吸附后的中心坐标。
  */
 export function findPourSnap(
@@ -47,6 +47,7 @@ export function findPourSnap(
   let best: (PourSnapPlacement & { score: number }) | null = null;
   for (const candidate of candidates) {
     if (candidate.item.id === source.item.id) continue;
+    if (candidate.def.reagent) continue;
     if (candidate.item.state.kind !== 'container') continue;
     if (!(pourCapacityMl(source.item.state.container, candidate.item.state.container) > 1e-9)) continue;
     const position = getPourSnapPosition(source.def, candidate.def, candidate.item);

@@ -506,7 +506,10 @@ export class SceneRenderer {
     }
     const sourceAfter = cloneContainerState(source.state.container);
     const targetAfter = cloneContainerState(target.state.container);
-    pourLiquid(sourceAfter, targetAfter, control.amountMl);
+    // 试剂瓶是无限取用的源：拖动预览时瓶内液面也保持不降
+    pourLiquid(sourceAfter, targetAfter, control.amountMl, {
+      keepSource: Boolean(this.defs[source.defId]?.reagent),
+    });
     this.pourPreview = { control, source: sourceAfter, target: targetAfter };
     return this.pourPreview;
   }
