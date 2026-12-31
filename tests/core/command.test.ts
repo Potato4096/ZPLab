@@ -65,6 +65,21 @@ describe('CommandStack', () => {
     expect(stack.canUndo).toBe(false);
   });
 
+  it('top 指向撤销栈顶命令，栈空或全部撤销后为 undefined', () => {
+    const stack = new CommandStack();
+    expect(stack.top).toBeUndefined();
+    const a = makeCommand('a', []);
+    const b = makeCommand('b', []);
+    stack.execute(a);
+    expect(stack.top).toBe(a);
+    stack.execute(b);
+    expect(stack.top).toBe(b);
+    stack.undo();
+    expect(stack.top).toBe(a);
+    stack.undo();
+    expect(stack.top).toBeUndefined();
+  });
+
   it('clear 清空两个栈', () => {
     const stack = new CommandStack();
     stack.execute(makeCommand('a', []));

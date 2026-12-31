@@ -6,6 +6,13 @@
 
 ### 新增
 
+- 键盘微调选中物品：方向键按网格步长移动选中物品（`0.5 cm`，与拖拽吸附一致），按住 Shift 一次跨 5 格（`2.5 cm`）；焦点停留在道具栏或工具栏按钮上同样生效，焦点在输入框 / 下拉框或存档面板等模态界面打开时不触发；一次方向键位移经 `NudgeItemsCommand` 入撤销栈，`700 ms` 合并窗口内对同一组选中物品的连续按键并入同一条命令，撤销一次回到首次按键前的位置，超过窗口或选中集合变化后另起一步撤销；导线由接线柱定位不参与微调。
+- 键盘循环选中：`]` 选中下一个物品、`[` 选中上一个物品（按绘制层级顺序首尾环绕，未选中时正向从首个、反向从末个开始），属性栏同步显示名称与属性；被选中的物品若在视野外，相机以最小幅度平移将其完整拉回可视区域（四周保留 `2 cm` 边距，物品大于视野时居中）。
+- 新增 `src/interaction/keyboard-nudge.ts`（无 DOM 依赖）：`nudgeDeltaForKey`（方向键 → 位移，含 Shift 加速）、`cycleSelection`（循环选中顺序与环绕）、`revealCenter`（视野最小平移修正）、`selectionKey`（无序选中集合标识）与常量 `NUDGE_STEP_CM = 0.5`、`NUDGE_FAST_MULTIPLIER = 5`、`NUDGE_MERGE_WINDOW_MS = 700`、`REVEAL_MARGIN_CM = 2`。
+- `CommandStack` 新增只读 `top` 取指栈顶命令，供控制器确认连续微调仍可并入上一条命令（期间执行其他命令、撤销或重做后自动失效）。
+- 画布焦点可见：`.lab-canvas:focus-visible` 增加 2 px 主题强调色内描边（`outline-offset: -2px`），Tab 聚焦画布时清晰可见；`onKeyDown` 的输入控件豁免补充 `SELECT`，带 Alt 的按键不再触发画布快捷键。
+- 桌面端（非粗指针）操作提示条末尾追加「方向键 · 移动选中（Shift 加速，[ ] 切换）」；默认画布无障碍说明与电学、力学页的 `canvasLabel` 补充方向键移动、`[ ]` 切换、Delete 移除与 Ctrl+Z 撤销说明。
+- 新增 8 条键盘操作测试（`tests/interaction/keyboard-nudge.test.ts` 7 条、`tests/core/command.test.ts` 1 条），覆盖方向键映射与 Shift 步长、循环选中环绕与当前项缺失、视野修正、多物品微调与合并窗口边界、`CommandStack.top`，总计 318 条 / 34 个文件；无头 Edge 端到端回归 15/15 通过（方向键移动与自动保存、连续按键合并撤销、Shift 加速、超窗拆分、取消选中不移动、`[ ]` 循环选中与视野拉回、Delete 撤销、存档面板打开时不移动、Tab 聚焦焦点框、电学页电池微调，全程无脚本错误）。
 - PWA 离线访问：构建时自动生成 `dist/manifest.webmanifest` 与 `dist/sw.js`，首次在线访问后预缓存主页与三个板块页面、全部带哈希的 JS / CSS / SVG 产物与 manifest（共 13 项）；之后断网仍可打开主页与任意板块并正常挂载实验台。
 - 新增 `src/pwa/offline.ts`（无 DOM 依赖）：`createPwaManifest` / `serializeManifest`（站名「ZPLab 扎啤实验室」、`short_name: ZPLab`、`start_url: './'`、`scope: './'`、`display: standalone`、主题色 `#0e1116`、SVG 图标 `sizes: any`）、`normalizePrecachePaths`（统一 `./` 相对路径、去重排序、过滤 `sw.js` / `.map` / 越级路径）、`hashPrecacheList` / `cacheNameFor`（FNV-1a 摘要生成 `zplab-precache-v1-<hash>`，资源哈希变化即换新缓存）、`resolveServiceWorkerUrl` / `resolveServiceWorkerScope`（按页面地址推导同级 `sw.js` 与作用域，适配 GitHub Pages 子路径）与 `renderServiceWorker`。
 - Service Worker 策略：`install` 预缓存全部条目后 `skipWaiting()`；`activate` 删除同前缀旧缓存并 `clients.claim()`；`fetch` 只处理同源 GET——页面导航网络优先、失败回退缓存（忽略查询串，未命中时回退 `index.html`），其余同源 GET 缓存优先、未命中走网络并写入运行时缓存，非 GET 与跨域请求不拦截。

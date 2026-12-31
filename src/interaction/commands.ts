@@ -5,6 +5,7 @@ import { cloneItemState, type ContainerState, type Item, type ItemInit, type Sce
 import { cloneContainerState, pourLiquid } from '../chem/pour';
 import type { CircuitParams } from '../electricity/types';
 import { applyWireEdit, type WireEditSnapshot } from '../electricity/wire';
+import { NUDGE_MERGE_WINDOW_MS, selectionKey } from './keyboard-nudge';
 
 function cloneItem(item: Item): Item {
   return { ...item, state: cloneItemState(item.state) };
@@ -123,6 +124,67 @@ export class MoveItemCommand implements Command {
 
   undo(): void {
     this.scene.moveItem(this.itemId, this.from.x, this.from.y);
+  }
+}
+
+function roundCm(value: number): number {
+  return Math.round(value * 1000) / 1000;
+}
+
+/**
+ * 键盘方向键微调一组选中物品：记录初始位置与当前位置，撤销一次即回到首次按键前的位置。
+ * 合并窗口内对同一组选中物品的后续微调经 tryMerge 并入本命令，连续按键只占一步撤销。
+ */
+export class NudgeItemsCommand implements Command {
+  readonly label = '移动物品';
+  readonly itemIds: string[];
+  private readonly starts: { id: string; x: number; y: number }[];
+  private readonly current: { id: string; x: number; y: number }[];
+  private readonly key: string;
+  private lastAt: number;
+
+  constructor(
+    private readonly scene: Scene,
+    items: readonly Item[],
+    dx: number,
+    dy: number,
+    now: number,
+  ) {
+    this.itemIds = items.map((item) => item.id);
+    this.key = selectionKey(this.itemIds);
+    this.starts = items.map((item) => ({ id: item.id, x: item.x, y: item.y }));
+    this.current = items.map((item) => ({ id: item.id, x: item.x, y: item.y }));
+    this.lastAt = now;
+    this.shift(dx, dy);
+  }
+
+  /**
+   * 尝试把同一组选中物品在合并窗口内的微调并入本命令并立即生效；
+   * 选中集合不同或已超过窗口（含时间回退）时返回 false 且不修改场景。
+   */
+  tryMerge(ids: readonly string[], dx: number, dy: number, now: number): boolean {
+    if (selectionKey(ids) !== this.key) return false;
+    const elapsed = now - this.lastAt;
+    if (elapsed < 0 || elapsed > NUDGE_MERGE_WINDOW_MS) return false;
+    this.lastAt = now;
+    this.shift(dx, dy);
+    this.execute();
+    return true;
+  }
+
+  private shift(dx: number, dy: number): void {
+    for (const entry of this.current) {
+      entry.x = roundCm(entry.x + dx);
+      entry.y = roundCm(entry.y + dy);
+    }
+  }
+
+  execute(): void {
+    for (const entry of this.current) this.scene.moveItem(entry.id, entry.x, entry.y);
+  }
+
+  undo(): void {
+    for (const entry of this.starts) this.scene.moveItem(entry.id, entry.x, entry.y);
   }
 }
 

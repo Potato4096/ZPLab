@@ -48,6 +48,7 @@ import {
   DuplicateItemsCommand,
   EditWireCommand,
   MoveItemCommand,
+  NudgeItemsCommand,
   PourCommand,
   RemoveItemCommand,
   SetCircuitParamsCommand,
@@ -64,6 +65,7 @@ import {
   type PourDirection,
 } from './pour-badge';
 import { findPourTarget, type PourEntity } from './pour-target';
+import { cycleSelection, nudgeDeltaForKey, revealCenter } from './keyboard-nudge';
 import { LONG_PRESS_MS, LongPressTracker, dragThresholdFor, isPalmContact } from './touch-gesture';
 
 type Gesture =
@@ -181,6 +183,8 @@ export class LabController {
   private readonly onNotice: ((message: string) => void) | undefined;
   private readonly longPress = new LongPressTracker();
   private longPressTimer: ReturnType<typeof setTimeout> | null = null;
+  /** 最近一次方向键微调命令，用于把窗口内的连续按键并入同一步撤销。 */
+  private lastNudge: NudgeItemsCommand | null = null;
 
   constructor(options: LabControllerOptions) {
     this.canvas = options.canvas;
@@ -1259,7 +1263,15 @@ export class LabController {
   private readonly onKeyDown = (event: KeyboardEvent): void => {
     if (!this.keyboardEnabled) return;
     const target = event.target as HTMLElement | null;
-    if (target && (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.isContentEditable)) return;
+    if (
+      target &&
+      (target.tagName === 'INPUT' ||
+        target.tagName === 'TEXTAREA' ||
+        target.tagName === 'SELECT' ||
+        target.isContentEditable)
+    ) {
+      return;
+    }
 
     const mod = event.ctrlKey || event.metaKey;
     const key = event.key.toLowerCase();
@@ -1290,7 +1302,17 @@ export class LabController {
       this.scene.setSelection([]);
       return;
     }
-    if (mod) return;
+    if (mod || event.altKey) return;
+    // 方向键移动选中物品（Shift 加速）；方括号键按层级循环选中物品
+    if (event.key.startsWith('Arrow')) {
+      const delta = nudgeDeltaForKey(event.key, event.shiftKey);
+      if (delta && this.nudgeSelected(delta.dx, delta.dy)) event.preventDefault();
+      return;
+    }
+    if (event.key === ']' || event.key === '[') {
+      if (this.cycleSelected(event.key === ']' ? 1 : -1)) event.preventDefault();
+      return;
+    }
     if (event.key === '+' || event.key === '=') {
       this.zoomBy(1.2);
     } else if (event.key === '-' || event.key === '_') {
@@ -1299,6 +1321,61 @@ export class LabController {
       this.fitView();
     }
   };
+
+  /** 方向键移动选中的非导线物品（Shift 跨 5 格）；合并窗口内连续按键只占一步撤销。 */
+  private nudgeSelected(dx: number, dy: number): boolean {
+    if (this.gesture.kind !== 'none') return false;
+    const selected = this.scene.getSelectedItems().filter((item) => {
+      const def = this.defs[item.defId];
+      return def !== undefined && !isWireDef(def);
+    });
+    if (selected.length === 0) return false;
+    const now = performance.now();
+    const ids = selected.map((item) => item.id);
+    const last = this.lastNudge;
+    if (last && this.stack.top === last && last.tryMerge(ids, dx, dy, now)) return true;
+    const command = new NudgeItemsCommand(this.scene, selected, dx, dy, now);
+    this.stack.execute(command);
+    this.lastNudge = command;
+    return true;
+  }
+
+  /** 按绘制层级循环选中下一个 / 上一个物品，并把不在视野内的物品拉回视野。 */
+  private cycleSelected(direction: 1 | -1): boolean {
+    if (this.gesture.kind !== 'none') return false;
+    const items = this.scene.listItems();
+    const selected = this.scene.getSelectedIds();
+    const currentId = selected.length > 0 ? (selected[selected.length - 1] ?? null) : null;
+    const nextId = cycleSelection(
+      items.map((item) => item.id),
+      currentId,
+      direction,
+    );
+    const item = nextId ? this.scene.getItem(nextId) : undefined;
+    if (!item) return false;
+    this.scene.setSelection([item.id]);
+    this.revealItem(item);
+    return true;
+  }
+
+  /** 以最小幅度平移相机，使物品完整落入当前视野（保留边距）；已在视野内时不动。 */
+  private revealItem(item: Item): void {
+    const vp = this.viewport;
+    if (!(vp.width > 0) || !(vp.height > 0) || !(this.camera.zoom > 0)) return;
+    const def = this.defs[item.defId];
+    const next = revealCenter(
+      { x: this.camera.centerX, y: this.camera.centerY },
+      {
+        x: item.x,
+        y: item.y,
+        halfWidth: (def?.widthCm ?? 4) / 2,
+        halfHeight: (def?.heightCm ?? 4) / 2,
+      },
+      { widthCm: vp.width / this.camera.zoom, heightCm: vp.height / this.camera.zoom },
+    );
+    this.camera.centerX = next.x;
+    this.camera.centerY = next.y;
+  }
 }
 
 function sameWireEdit(a: WireEditSnapshot, b: WireEditSnapshot): boolean {

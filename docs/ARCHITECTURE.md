@@ -164,6 +164,13 @@ interface ContainerState {
 - **构建插件**：`vite.config.ts` 的 `pwaOfflinePlugin` 在 `generateBundle` 阶段读取产物列表，查找带哈希的 `assets/favicon-*.svg` 写入 manifest，并把全部产物、主页与板块 HTML（Vite 的 HTML 产物晚于用户插件写入 bundle，故显式补入 `PWA_PAGES`）与 manifest 作为预缓存清单生成 `dist/sw.js`；`configureServer` 在开发模式仅响应 `/manifest.webmanifest`。构建不产出也不注册 Service Worker 以外的额外静态资源。
 - **页面与注册**：四个 HTML 页面均声明 `<link rel="manifest" href="./manifest.webmanifest" />`；`src/pwa/register.ts` 的 `registerServiceWorker()` 仅在生产构建（`import.meta.env.PROD`）且支持 `navigator.serviceWorker` 时于页面加载后注册 `./sw.js`（作用域 `./`），失败仅告警；`src/main.ts` 与 `src/ui/module-page.ts` 调用，开发服务器不注册。离线期间页面导航与哈希资源全部由缓存提供，实验数据仍由 IndexedDB / localStorage 本地持久化，与 Service Worker 无关。
 
+## 7.6 键盘操作与可见焦点
+
+- **键盘辅助**（`src/interaction/keyboard-nudge.ts`，无 DOM 依赖）：`nudgeDeltaForKey(key, shiftKey)` 把方向键映射为世界坐标位移（单步 `NUDGE_STEP_CM = 0.5 cm`，与 `GRID_SNAP_CM` 一致；Shift 为 `NUDGE_FAST_MULTIPLIER = 5` 倍即 `2.5 cm`）；`cycleSelection(ids, currentId, direction)` 按绘制层级循环返回下一个 / 上一个选中 id（未选中时正向取首、反向取尾，空列表返回 `null`）；`revealCenter(current, target, view, marginCm)` 计算让目标包围盒完整落入可视范围（默认 `REVEAL_MARGIN_CM = 2 cm` 边距）的最小相机中心平移，已在视野内保持不动、物品大于视野时居中；`selectionKey(ids)` 给出无序选中集合标识。
+- **微调命令与合并**（`src/interaction/commands.ts`、`src/core/command.ts`）：`NudgeItemsCommand` 保存一组物品的初始位置与当前位置（位移取整到 0.001 cm），`tryMerge(ids, dx, dy, now)` 在选中集合相同且距上次微调 `≤ NUDGE_MERGE_WINDOW_MS = 700 ms`（时间未回退）时并入位移并立即 `execute()`，否则返回 `false` 且不改场景；撤销回到首次按键前位置。`CommandStack.top` 暴露栈顶命令，控制器仅在 `lastNudge` 仍是栈顶时尝试合并，任何其他命令入栈或撤销 / 重做后合并自然失效。
+- **控制器接入**（`src/interaction/lab-controller.ts`）：`onKeyDown` 豁免 `INPUT / TEXTAREA / SELECT / contentEditable`，带 Ctrl / ⌘ / Alt 时不处理方向键与方括号。方向键经 `nudgeSelected` 只移动选中的非导线物品（导线由接线柱定位，不参与微调）；`[` / `]` 经 `cycleSelected` 循环选中并调用 `revealItem` 用 `revealCenter` 平移相机；手势进行中（拖拽、连线等）不响应。`setKeyboardEnabled(false)`（存档面板打开）时全部快捷键暂停。
+- **界面提示与焦点**（`src/ui/lab.ts`、`src/styles.css`、`src/modules/electricity/index.ts`、`src/modules/mechanics/index.ts`）：桌面端（非 `pointer: coarse`）提示条追加「方向键 · 移动选中（Shift 加速，[ ] 切换）」，粗指针端仍只显示长按复制；默认画布无障碍说明与电学、力学 `canvasLabel` 补充键盘用法；`.lab-canvas:focus-visible` 绘制 2 px 主题色内描边焦点框（`outline-offset: -2px`）。色弱友好配色仍归 T29 待办。
+
 ## 8. 存储与实验存档
 
 - 设置类小数据存 `localStorage`（如主题与音效开关 `zplab:settings`，其中 `theme` 与 `sound` 字段并列，`schemaVersion: 1`）；实验存档统一由 `src/storage/` 管理，所有持久化结构都带 `schemaVersion`，读取时容错解析、损坏或旧版本数据忽略而非报错。
@@ -205,4 +212,5 @@ interface ContainerState {
 | 电学动态部件渲染与可调元件画布交互（LED 发光、电动机转子、变阻器滑片、电阻箱旋钮） | 已完成（`src/electricity/chassis.ts`、`src/render/shapes.ts`、`renderer.ts`、`palette.ts`、`src/interaction/lab-controller.ts`） |
 | 音效与开关（WebAudio 程序化合成、首次手势解锁、工具栏开关与本地设置、场景事件与力学播放控制触发） | 已完成（`src/audio/sfx.ts`、`src/audio/sfx-settings.ts`、`src/ui/sfx.ts`、`assets/ui/sound-on.svg` / `sound-off.svg`、`src/ui/lab.ts`、`src/modules/mechanics/extension.ts`、`src/ui/theme.ts`） |
 | 触屏手势与防误触（触屏 / 触控笔 / 鼠标分档拖动阈值、手掌面积过滤、额外手指忽略、长按 550 ms 复制物品） | 已完成（`src/interaction/touch-gesture.ts`、`src/interaction/lab-controller.ts`、`src/ui/lab.ts`） |
-| 课程预设云存档内容接入、PWA 离线 | 待办 |
+| 键盘操作与可见焦点（方向键按网格步长移动选中物品并合并撤销、Shift 加速、`[ ]` 循环选中并拉回视野、画布焦点框） | 已完成（`src/interaction/keyboard-nudge.ts`、`src/interaction/commands.ts` 的 `NudgeItemsCommand`、`src/interaction/lab-controller.ts`、`src/ui/lab.ts`、`src/styles.css`） |
+| 课程预设云存档内容接入、色弱友好配色 | 待办 |

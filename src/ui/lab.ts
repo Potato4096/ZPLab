@@ -51,7 +51,7 @@ const DEFAULT_HINTS: readonly (readonly [string, string])[] = [
 ];
 
 const DEFAULT_CANVAS_LABEL =
-  '实验台画布：从道具栏添加物品，拖动摆放；空白处拖动平移，滚轮或双指缩放，触屏长按物品可复制一份；选中容器靠近另一容器后向上拖动上方图标控制倾斜角度与倒出量；场景会自动保存为通用存档';
+  '实验台画布：从道具栏添加物品，拖动摆放；空白处拖动平移，滚轮或双指缩放，触屏长按物品可复制一份；选中容器靠近另一容器后向上拖动上方图标控制倾斜角度与倒出量；键盘可用方向键移动选中物品（按住 Shift 加速），[ 与 ] 切换选中物品，Delete 移除，Ctrl+Z 撤销；场景会自动保存为通用存档';
 
 function escapeHtml(value: string): string {
   return value
@@ -66,10 +66,12 @@ export async function mountLab(host: HTMLElement, config: LabConfig): Promise<La
   const paletteDefs = config.palette
     .map((id) => defs[id])
     .filter((def): def is ItemDef => def !== undefined);
-  // 触屏设备在操作提示末尾追加长按提示（鼠标设备不显示，避免误导）
+  // 触屏设备在操作提示末尾追加长按提示（鼠标设备不显示，避免误导）；桌面端追加键盘操作提示
   const coarsePointer = typeof window.matchMedia === 'function' && window.matchMedia('(pointer: coarse)').matches;
   const baseHints = config.hints ?? DEFAULT_HINTS;
-  const hints = coarsePointer ? [...baseHints, ['长按物品', '复制一份'] as const] : baseHints;
+  const hints = coarsePointer
+    ? [...baseHints, ['长按物品', '复制一份'] as const]
+    : [...baseHints, ['方向键', '移动选中（Shift 加速，[ ] 切换）'] as const];
 
   host.innerHTML = `
     <div class="lab">

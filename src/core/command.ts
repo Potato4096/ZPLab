@@ -33,6 +33,11 @@ export class CommandStack {
     return this.redoStack.length;
   }
 
+  /** 撤销栈顶命令（没有则为 undefined）；调用方可据此判断连续操作能否并入上一条命令。 */
+  get top(): Command | undefined {
+    return this.undoStack[this.undoStack.length - 1];
+  }
+
   /** 执行命令并压入撤销栈；执行抛错时不会入栈。 */
   execute(command: Command): void {
     command.execute();
