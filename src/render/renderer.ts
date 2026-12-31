@@ -5,6 +5,7 @@ import type { ContainerState, Item, ItemState, Scene } from '../core/scene';
 import type { Theme } from '../core/theme';
 import { formatMl } from '../chem/container';
 import { cloneContainerState, pourLiquid } from '../chem/pour';
+import type { ReactionOutcome } from '../chem/reaction';
 import { ITEM_DEFS, type ItemDef } from '../data/items';
 import { formatMeterReading } from '../electricity/format';
 import type { TerminalRef, WireDraft } from '../electricity/types';
@@ -13,7 +14,7 @@ import { getPourBadgeLayout, type PourControl } from '../interaction/pour-badge'
 import { Camera, type ViewportSize } from './camera';
 import { getScenePalette, type ScenePalette } from './palette';
 import { getShapeArt } from './shape-assets';
-import { drawItemShape } from './shapes';
+import { drawItemShape, type ShapeEffect } from './shapes';
 
 const FONT_STACK = 'ui-sans-serif, system-ui, -apple-system, "Segoe UI", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif';
 
@@ -47,6 +48,8 @@ export class SceneRenderer {
   private cssHeight = 0;
   private dpr = 1;
   private readonly pourEffects: PourEffect[] = [];
+  /** 倾倒混合后短时播放的气泡动效（按容器物品 id 记录）。 */
+  private readonly reactionEffects: Array<{ itemId: string; start: number; duration: number; intensity: number }> = [];
   private readonly overlays: SceneOverlay[] = [];
   private pourPreview: { control: PourControl; source: ContainerState; target: ContainerState } | null = null;
   private theme: Theme = 'dark';
@@ -94,6 +97,38 @@ export class SceneRenderer {
     if (this.pourEffects.length > 8) this.pourEffects.shift();
   }
 
+  /** 混合后若生成气体，在目标容器内播放一段上升气泡动效。 */
+  addReactionEffect(itemId: string, outcome: ReactionOutcome): void {
+    let gasMoles = 0;
+    for (const value of Object.values(outcome.gasProducedMoles)) gasMoles += value;
+    if (!(gasMoles > 1e-5)) return;
+    const intensity = Math.min(1, Math.max(0.35, Math.sqrt(gasMoles / 0.02)));
+    this.reactionEffects.push({
+      itemId,
+      start: performance.now(),
+      duration: 2200 + 2000 * intensity,
+      intensity,
+    });
+    if (this.reactionEffects.length > 8) this.reactionEffects.shift();
+  }
+
+  /** 取某容器当前应绘制的气泡动效进度；动画结束或不存在时返回 undefined。 */
+  private reactionEffectFor(itemId: string, now: number): ShapeEffect | undefined {
+    for (let index = this.reactionEffects.length - 1; index >= 0; index -= 1) {
+      const effect = this.reactionEffects[index];
+      if (!effect) continue;
+      const progress = (now - effect.start) / effect.duration;
+      if (progress >= 1) {
+        this.reactionEffects.splice(index, 1);
+        continue;
+      }
+      if (effect.itemId === itemId && progress >= 0) {
+        return { bubbleProgress: progress, bubbleIntensity: effect.intensity };
+      }
+    }
+    return undefined;
+  }
+
   private syncSize(): void {
     const width = this.canvas.clientWidth;
     const height = this.canvas.clientHeight;
@@ -126,13 +161,13 @@ export class SceneRenderer {
 
     this.drawBench(ctx);
 
+    const now = performance.now();
     for (const item of this.scene.listItems()) {
-      this.drawItem(ctx, item);
+      this.drawItem(ctx, item, now);
     }
 
     for (const overlay of this.overlays) overlay(ctx, this);
 
-    const now = performance.now();
     this.drawPourArrow(ctx);
     this.drawPourControl(ctx);
     this.drawPourEffects(ctx, now);
@@ -191,7 +226,7 @@ export class SceneRenderer {
     ctx.restore();
   }
 
-  private drawItem(ctx: CanvasRenderingContext2D, item: Item): void {
+  private drawItem(ctx: CanvasRenderingContext2D, item: Item, now: number): void {
     const def = this.defs[item.defId];
     if (!def) return;
     const { camera, viewport } = this;
@@ -273,7 +308,8 @@ export class SceneRenderer {
     ctx.rotate(rotation);
     const lift = dragging ? 1.025 : 1;
     ctx.scale(camera.zoom * lift, camera.zoom * lift);
-    drawItemShape(ctx, def, state, this.theme, rotation);
+    const effect = state.kind === 'container' ? this.reactionEffectFor(item.id, now) : undefined;
+    drawItemShape(ctx, def, state, this.theme, rotation, effect);
     ctx.restore();
 
     if ((def.circuit?.kind === 'ammeter' || def.circuit?.kind === 'voltmeter') && circuitState) {

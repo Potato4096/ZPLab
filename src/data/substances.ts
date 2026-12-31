@@ -110,9 +110,9 @@ const SUBSTANCE_SEEDS: readonly SubstanceSeed[] = [
   { id: 'caoh2', name: '氢氧化钙', formula: 'Ca(OH)2', phase: 'solid', color: '#f2f0ea', densityGPerMl: 2.21, appearance: '白色微溶固体（熟石灰）', deltaHfKJPerMol: -986.09, deltaGfKJPerMol: -898.49, ksp: 5.5e-6 },
   { id: 'caoh2-aq', name: '澄清石灰水', formula: 'Ca(OH)2', phase: 'aqueous', color: '#d8e6f0', densityGPerMl: 1, appearance: '无色溶液', deltaHfKJPerMol: -1002.8, deltaGfKJPerMol: -868.1 },
   { id: 'mgoh2', name: '氢氧化镁', formula: 'Mg(OH)2', phase: 'solid', color: '#f0f0f0', densityGPerMl: 2.36, appearance: '白色沉淀', deltaHfKJPerMol: -924.54, deltaGfKJPerMol: -833.51, ksp: 5.6e-12 },
-  { id: 'aloh3', name: '氢氧化铝', formula: 'Al(OH)3', phase: 'solid', color: '#f2f2f2', densityGPerMl: 2.42, appearance: '白色胶状沉淀', deltaHfKJPerMol: -1277, deltaGfKJPerMol: -1154.9 },
-  { id: 'feoh2', name: '氢氧化亚铁', formula: 'Fe(OH)2', phase: 'solid', color: '#cfe0d0', densityGPerMl: 3.4, appearance: '白色沉淀，易被氧化', deltaHfKJPerMol: -574, deltaGfKJPerMol: -486.5 },
-  { id: 'feoh3', name: '氢氧化铁', formula: 'Fe(OH)3', phase: 'solid', color: '#a3492b', densityGPerMl: 3.4, appearance: '红褐色沉淀', deltaHfKJPerMol: -823, deltaGfKJPerMol: -696.5 },
+  { id: 'aloh3', name: '氢氧化铝', formula: 'Al(OH)3', phase: 'solid', color: '#f2f2f2', densityGPerMl: 2.42, appearance: '白色胶状沉淀', deltaHfKJPerMol: -1277, deltaGfKJPerMol: -1154.9, ksp: 1.3e-33 },
+  { id: 'feoh2', name: '氢氧化亚铁', formula: 'Fe(OH)2', phase: 'solid', color: '#cfe0d0', densityGPerMl: 3.4, appearance: '白色沉淀，易被氧化', deltaHfKJPerMol: -574, deltaGfKJPerMol: -486.5, ksp: 4.9e-17 },
+  { id: 'feoh3', name: '氢氧化铁', formula: 'Fe(OH)3', phase: 'solid', color: '#a3492b', densityGPerMl: 3.4, appearance: '红褐色沉淀', deltaHfKJPerMol: -823, deltaGfKJPerMol: -696.5, ksp: 1e-38 },
   { id: 'cuoh2', name: '氢氧化铜', formula: 'Cu(OH)2', phase: 'solid', color: '#4a8fd4', densityGPerMl: 3.37, appearance: '蓝色沉淀', deltaHfKJPerMol: -449.8, deltaGfKJPerMol: -372.5, ksp: 2.2e-20 },
   { id: 'nh3-aq', name: '氨水', formula: 'NH3', phase: 'aqueous', color: '#b9d8ec', densityGPerMl: 0.9, appearance: '无色刺激性溶液，显弱碱性', deltaHfKJPerMol: -80.29, deltaGfKJPerMol: -26.5 },
 

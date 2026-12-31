@@ -3,6 +3,7 @@
 import type { Command } from '../core/command';
 import { cloneItemState, type ContainerState, type Item, type ItemInit, type Scene } from '../core/scene';
 import { cloneContainerState, pourLiquid } from '../chem/pour';
+import { createEmptyReactionOutcome, settleContainerReaction, type ReactionOutcome } from '../chem/reaction';
 import type { CircuitParams } from '../electricity/types';
 import { applyWireEdit, type WireEditSnapshot } from '../electricity/wire';
 import { NUDGE_MERGE_WINDOW_MS, selectionKey } from './keyboard-nudge';
@@ -189,12 +190,15 @@ export class NudgeItemsCommand implements Command {
 }
 
 /**
- * 倾倒液体命令：把源容器中指定体积的液体转移给目标容器。
- * 命令内部保存前后状态快照，撤销/重做不依赖即时重算，结果完全确定。
+ * 倾倒液体命令：把源容器中指定体积的液体转移给目标容器，随后让混合后的溶液按化学引擎
+ * 自动发现并推进反应。命令内部保存前后状态快照（含反应后的内容物与温度），
+ * 撤销/重做不依赖即时重算，结果完全确定。
  */
 export class PourCommand implements Command {
   readonly label = '倾倒液体';
   readonly movedMl: number;
+  /** 本次倾倒后在目标容器中发生的反应结果；未发生反应时 changed 为 false。 */
+  readonly reaction: ReactionOutcome;
 
   private readonly sourceBefore: ContainerState;
   private readonly targetBefore: ContainerState;
@@ -217,6 +221,7 @@ export class PourCommand implements Command {
     this.sourceAfter = cloneContainerState(this.sourceBefore);
     this.targetAfter = cloneContainerState(this.targetBefore);
     this.movedMl = pourLiquid(this.sourceAfter, this.targetAfter, maxVolumeMl).movedMl;
+    this.reaction = this.movedMl > 0 ? settleContainerReaction(this.targetAfter) : createEmptyReactionOutcome();
   }
 
   private apply(sourceState: ContainerState, targetState: ContainerState): void {

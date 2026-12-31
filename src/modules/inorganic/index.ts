@@ -2,7 +2,7 @@
 
 import { mountLab } from '../../ui/lab';
 import { preloadShapeAssets } from '../../render/shape-assets';
-import { PALETTE_ORDER } from '../../data/items';
+import { PALETTE_ORDER, REAGENT_IDS } from '../../data/items';
 import type { LabModule, LabModuleContext, LabModuleHandle } from '../types';
 
 export function create(host: HTMLElement, context: LabModuleContext): Promise<LabModuleHandle> {
@@ -10,7 +10,15 @@ export function create(host: HTMLElement, context: LabModuleContext): Promise<La
     moduleId: 'inorganic',
     title: '无机化学',
     subject: '化学 · 无机',
-    palette: PALETTE_ORDER,
+    palette: [...PALETTE_ORDER, ...REAGENT_IDS],
+    hints: [
+      ['拖动', '移动物品'],
+      ['空白拖动', '平移'],
+      ['滚轮 / 双指', '缩放'],
+      ['向上拖动水滴图标', '倾倒混合，自动计算反应'],
+    ],
+    canvasLabel:
+      '无机化学实验台画布：从右侧道具栏取用器皿与试剂瓶，拖动摆放；空白处拖动平移，滚轮或双指缩放，触屏长按物品可复制一份；选中容器靠近另一容器后向上拖动上方图标控制倾斜角度与倒出量，两种溶液混合后由化学引擎按热力学与动力学自动计算反应，观察溶液变色、沉淀、气泡与温度变化；键盘可用方向键移动选中物品（按住 Shift 加速），[ 与 ] 切换选中物品，Delete 移除，Ctrl+Z 撤销；场景会自动保存为通用存档',
     onExit: () => context.onExit(),
   });
 }

@@ -62,7 +62,8 @@ interface ContainerState {
 
 - 开口容器压强等于环境气压；密闭容器由理想气体状态方程 `pV = nRT` 计算。
 - 液面高度由液相总体积除以容器几何截面积得到，液体颜色由各物质颜色按体积加权混合。
-- 倾倒判定：拖拽盛有液体的容器 A 靠近容器 B 时，若两容器轮廓间距不超过 3.5 cm、B 尚有余量且 A 有液体，则高亮 B 并显示“松手倒入”提示；松手后 A 回到拖动前位置，按液相各物质体积占比转移液体，最多转移 B 的剩余容量；整个过程作为一条命令进入撤销栈。
+- `contents` 按相态区分条目：`liquid` 为液相（水溶液记为溶质 + 水的液相条目），`solid` 为难溶沉淀（在容器底部另绘沉淀层，属性栏显示「沉淀」行），`gas` 仅在密封容器内保留；试剂瓶（`ItemDef.reagent`）添加时由 `reagentContents` 按浓度与体积生成初始溶液。
+- 倾倒判定：拖拽盛有液体的容器 A 靠近容器 B 时，若两容器轮廓间距不超过 3.5 cm、B 尚有余量且 A 有液体，则高亮 B 并显示“松手倒入”提示；松手后 A 回到拖动前位置，按液相各物质体积占比转移液体，最多转移 B 的剩余容量；倾倒后由化学引擎对 B 结算反应，整个过程作为一条命令进入撤销栈。
 
 ### 3.3 事件
 
@@ -84,6 +85,9 @@ interface ContainerState {
 4. **速率与积分**（`src/chem/kinetics.ts`，已实现 T21 / T49）：容器状态 `ChemicalVessel { volumeL, headspaceL, temperatureK, amounts }`；每个反应带表观速率常数 `k₀`（默认 1 mol/(L·s)）与活化能（默认 50 kJ/mol），`k(T) = k₀·exp[−Ea/R·(1/T − 1/T₀)]`。净速率 `dξ/dt = k(T)·V·(Π反应物 a^|ν| − Π产物 a^ν / K(T)) = k(T)·V·Π反应物 a^|ν|·(1 − Q/K)`，Q > K 时自动逆向，K 极大而缺少反应物时逆向速率受 1/K 压制。`stepChemicalVessel` 以 ≤ 4 ms 子步、单步 ≤ 32 子步显式推进；每步进度钳制在限制反应物 / 产物现有量的一半以内，保证摩尔数不为负；放热（ΔrH° < 0）升温、吸热降温，`ΔT = −ΔrH°·dξ/C`，热容默认 `4.18 J/(mL·K) × 液相体积`（可用 `heatCapacityJPerK` 覆盖，`thermal: false` 关闭），温度限制在 50–5000 K；步末清除低于 `1e-12 mol` 的残留量。`StepResult` 返回各反应进度、气体与固体净生成量、逸出量、温度变化与 `settled`（各反应净速率 ≤ 1e-9 mol/s 或速率方向上的反应物已耗尽）。
 5. **相变**：气体按顶空体积产生分压，总压超过 `ventPressureBar`（默认 1 bar，`Infinity` 为密封）时按比例逸出，顶空为 0 时全部逸出；固体作为产物以单位活度参与平衡与速率、摩尔数计入容器并按 `solidProducedMoles` 记录析出量（如 CuSO₄ 与 NaOH 生成 Cu(OH)₂ 蓝色沉淀、CaCO₃ 分解在密封有限顶空中停在 `p(CO₂) = K` 而开放体系完全分解）；离子级溶解平衡与 Ksp 的联立待离子 / 沉淀模型接入实验台时处理。
 6. **现象导出**：气泡来自气体生成速率，沉淀来自固相生成量，温度变化来自反应焓，颜色按体积混合；ΔG、K、速率都不足以产生可观察变化时判定为“无明显现象”。
+7. **反应发现**（`src/chem/reaction.ts`，已实现 T55 / T22）：仍不使用规则表，只从物质库的热力学与元素组成出发。`discoverReactions(reactantIds)` 排除水作反应物，按元素组成过滤物质库得到代表池（同化学式按 `aqueous > liquid > gas > solid` 取一种，固体只纳入带 `ksp` 的难溶物），枚举 1–2 种反应物与 1–3 种产物的组合，经 `balanceReaction` 成功配平且 `ΔrG° ≤ −2 kJ/mol`（`REACTION_MIN_DRIVING_FORCE_KJ_PER_MOL`）才入选；同一组反应物只保留 `ΔrG° / Σ反应物系数` 最负（平均驱动力最强）的一条路径，按此得分升序最多取 4 条；结果与代表池各有上限 200 的缓存，键为参与物质 / 元素集合。
+8. **容器反应推进**（`settleContainerReaction(container, maxSteps = 200)`）：无液相或无发现反应时返回未变化；以液相体积为 `volumeL`、密封容器剩余容积为顶空（敞口为 0）建 `ChemicalVessel`，循环 `stepChemicalVessel(vessel, vesselReactions, 0.05, { ventPressureBar: sealed ? Infinity : 0, thermal: true })` 直至 `settled` 或步数用尽（表观速率常数 1000 mol/(L·s)、活化能 50 kJ/mol，常见体系约 10 s 模拟时间内基本反应完）；累计进度 ≥ 1e-6 mol 时按 `containerPhaseFor`（solid / gas 按物质相态，其余为 liquid）写回 `contents`（保留原物质顺序并追加新物质、去掉近零条目）与 `tempK`，返回 `ReactionOutcome`：命中方程式、ΔrG°、ΔrH°、进度，气体 / 固体生成总量，逸出量与温度变化。
+9. **实验台接入与现象**（T55 / T22）：`PourCommand` 构造时在 `pourLiquid` 后调用 `settleContainerReaction(targetAfter)` 并把结果存为只读 `reaction`，`execute / undo` 整体替换源与目标容器快照，撤销 / 重做一步恢复全部内容物、沉淀与温度；`LabController.finishPourGesture` 把 `reaction` 交给 `SceneRenderer.addReactionEffect`。渲染层 `drawItemShape` 在液体之后按固相绘制底部沉淀层（`getSolidDisplay` 体积加权取色与厚度、`paintSediment` 渐变与颗粒）并在气相生成 > 1e-5 mol 时播放 2.2–4.2 s 的上升气泡（`paintBubbles`）；液相颜色由各液相条目按体积加权混合，随反应后离子组成实时变化；放热 / 吸热经 `tempK` 体现在属性栏温度与液柱上；`src/render/liquid-level.ts` 为每种器皿登记液面剖面（含试剂瓶），倾斜时按剖面采样求水平液面，未登记形状退回线性剖面。
 
 教学面板为可选功能：选中容器后展开，显示该容器内正在进行或已发生的反应方程式、各物质浓度、温度、压强，以及 Q 与 K 等推导量。
 
@@ -202,7 +206,8 @@ interface ContainerState {
 | 化学引擎：物质库、化学式解析、元素守恒自动配平与反应标准 ΔG° / ΔH° 计算 | 已完成（`src/chem/formula.ts`、`src/data/substances.ts`、`src/chem/balance.ts`） |
 | 化学引擎：热力学平衡与方向判据（活度、Q、K、ΔrG、平衡反应进度）与 Ksp 溶解度 | 已完成（`src/chem/equilibrium.ts`） |
 | 化学引擎：动力学积分与容器模型（阿伦尼乌斯速率、子步推进、放热 / 吸热、气体逸出、固体析出） | 已完成（`src/chem/kinetics.ts`） |
-| 化学引擎：离子级溶解平衡、反应接入实验台与现象渲染、教学面板 | 计划中 |
+| 化学引擎：反应发现（元素守恒配平 + ΔrG° 驱动力）与容器反应推进、实验台接入（`PourCommand.reaction`、试剂瓶 9 种与 `reagent-bottle.svg`、沉淀层 / 气泡动效 / 沉淀行、撤销重做） | 已完成（`src/chem/reaction.ts`、`src/interaction/commands.ts`、`src/interaction/lab-controller.ts`、`src/render/shapes.ts`、`src/render/renderer.ts`、`src/data/items.ts`、`src/chem/container.ts`、`src/ui/lab.ts`；T55） |
+| 化学引擎：离子级溶解平衡、教学面板（方程式、浓度、温度、压强、Q/K） | 计划中 |
 | 电学模块骨架与电路元件（规格、接线柱、状态、17 个 SVG 素材，共 12 种元件） | 已完成（`src/electricity/`、`src/modules/electricity/`） |
 | 电学求解器（MNA 节点法、二极管肖克利模型与牛顿迭代、电动机机械功率与转速、场景网表、亮度与电表读数） | 已完成（`src/electricity/mna.ts`、`circuit.ts`、`params.ts`） |
 | 电学接线交互、开关切换与动态渲染 | 已完成（`src/electricity/wire.ts`、`src/modules/electricity/extension.ts`、`src/render/shapes.ts`、`src/render/renderer.ts`） |

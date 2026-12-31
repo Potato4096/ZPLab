@@ -4,7 +4,7 @@ import { CommandStack } from '../core/command';
 import { FixedStepLoop } from '../core/loop';
 import { Scene } from '../core/scene';
 import { kelvinToCelsius } from '../core/units';
-import { describeLiquids, fillFraction, formatMl } from '../chem/container';
+import { describeLiquids, describeSolids, fillFraction, formatMl } from '../chem/container';
 import { describeCircuitMeta, describeCircuitRuntime, describeCircuitSpec } from '../electricity/spec';
 import { ITEM_DEFS, type ItemDef } from '../data/items';
 import { LabController } from '../interaction/lab-controller';
@@ -269,6 +269,7 @@ export async function mountLab(host: HTMLElement, config: LabConfig): Promise<La
         ${
           container
             ? `<div><dt>当前液体</dt><dd>${escapeHtml(describeLiquids(container))}</dd></div>
+              ${describeSolids(container) ? `<div><dt>沉淀</dt><dd>${escapeHtml(describeSolids(container))}</dd></div>` : ''}
               <div><dt>液面</dt><dd>${Math.round(fillFraction(container) * 100)}%</dd></div>
               <div><dt>温度</dt><dd>${kelvinToCelsius(container.tempK).toFixed(1)} ℃</dd></div>`
             : ''

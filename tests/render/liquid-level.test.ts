@@ -85,6 +85,22 @@ describe('倾斜时的水平液面', () => {
     expect(plus?.surfaceY ?? 0).toBeCloseTo(-(minus?.surfaceY ?? 0), 2);
   });
 
+  it('试剂瓶（直筒瓶身 + 圆肩细颈）液面与倾斜液面均可计算', () => {
+    const bounds = { xL: -2.02, xR: 2.02, top: -3.62, bottom: 4.28 };
+    let last = 0;
+    for (let i = 1; i <= 10; i += 1) {
+      const level = fillToLevel('reagent-bottle', i / 10);
+      expect(level).toBeGreaterThan(last);
+      last = level;
+    }
+    // 瓶身占大部分体积：装 60% 时液面仍在瓶身内（低于肩部起点 0.704 高度）
+    expect(fillToLevel('reagent-bottle', 0.6)).toBeLessThan(0.704);
+    const tilted = tiltedLiquidLevel('reagent-bottle', 0.5, 0.9, bounds);
+    expect(tilted).not.toBeNull();
+    expect(Number.isFinite(tilted?.surfaceY ?? Number.NaN)).toBe(true);
+    expect(tilted?.surfaceY ?? 0).toBeLessThan(tilted?.bottomY ?? 0);
+  });
+
   it('非直筒形状（锥形瓶、圆底烧瓶、蒸发皿）在倾斜时同样给出有限结果', () => {
     const shapes = [
       { shape: 'flask' as const, bounds: { xL: -4.22, xR: 4.22, top: -2.42, bottom: 5.62 } },

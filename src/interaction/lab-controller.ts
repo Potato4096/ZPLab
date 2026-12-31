@@ -3,6 +3,7 @@
 import type { CommandStack } from '../core/command';
 import { clamp, distance, snap, type Vec2 } from '../core/math';
 import { createCircuitState, createContainerState, type Item, type ItemInit, type Scene } from '../core/scene';
+import { reagentContents } from '../chem/container';
 import { liquidColorHex } from '../chem/pour';
 import { GRID_SNAP_CM } from '../data/bench';
 import type { ItemDef } from '../data/items';
@@ -442,7 +443,13 @@ export class LabController {
       rotation: 0,
       z: this.scene.size,
       state: def.capacityMl
-        ? { kind: 'container', container: createContainerState({ capacityMl: def.capacityMl }) }
+        ? {
+            kind: 'container',
+            container: createContainerState({
+              capacityMl: def.capacityMl,
+              contents: def.reagent ? reagentContents(def.reagent) : undefined,
+            }),
+          }
         : circuit
           ? { kind: 'circuit', circuit }
           : { kind: 'plain' },
@@ -1214,12 +1221,14 @@ export class LabController {
       source.state.kind === 'container' &&
       target.state.kind === 'container'
     ) {
-      this.stack.execute(new PourCommand(this.scene, gesture.sourceId, gesture.targetId, amount));
+      const command = new PourCommand(this.scene, gesture.sourceId, gesture.targetId, amount);
+      this.stack.execute(command);
       this.renderer.addPourEffect(
         { x: source.x, y: source.y - sourceDef.heightCm / 2 },
         { x: target.x, y: target.y - targetDef.heightCm / 2 },
         color ?? '#4fa3e0',
       );
+      this.renderer.addReactionEffect(gesture.targetId, command.reaction);
     }
     this.refreshPourControl();
   }

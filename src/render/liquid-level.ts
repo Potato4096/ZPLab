@@ -24,6 +24,12 @@ const PROFILES: Record<string, Profile> = {
     if (t < 0.83) return 1 - ((0.57 * (t - 0.655)) / 0.175);
     return 0.57;
   },
+  // 试剂瓶：直筒瓶身 + 圆肩收窄到细瓶颈（瓶身占约 70% 高度）
+  'reagent-bottle': (t) => {
+    if (t < 0.704) return 1;
+    if (t < 0.858) return 1 - ((0.564 * (t - 0.704)) / 0.154);
+    return 0.436;
+  },
   // 蒸发皿：浅碗，碗壁近似球冠，半径随高度开方增长
   'evaporating-dish': (t) => Math.sqrt(Math.max(0, t)),
   // 非盛液器皿：退化为线性
@@ -116,7 +122,8 @@ function tiltSamplesFor(shape: ItemShape, bounds: LiquidBounds): TiltSamples {
   const cached = tiltSampleCache.get(key);
   if (cached) return cached;
 
-  const profile = PROFILES[shape];
+  // 与 buildCurve 保持一致：未登记剖面形状退化为线性，避免新器皿在倾斜时抛错
+  const profile = PROFILES[shape] ?? ((t: number) => t);
   const cx = (bounds.xL + bounds.xR) / 2;
   const half = (bounds.xR - bounds.xL) / 2;
   const height = bounds.bottom - bounds.top;

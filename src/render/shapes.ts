@@ -5,7 +5,7 @@
 
 import type { Theme } from '../core/theme';
 import { createCircuitState, createContainerState, type ContainerState, type ItemState } from '../core/scene';
-import { fillFraction, liquidEntries } from '../chem/container';
+import { fillFraction, liquidEntries, reagentContents, solidEntries } from '../chem/container';
 import {
   MOTOR_ROTOR_CENTER,
   MOTOR_VISUAL_REV_PER_SEC,
@@ -53,6 +53,19 @@ interface LiquidDisplay {
   fill: number;
 }
 
+/** 容器液面上的瞬时动效（当前用于反应生成气体的气泡动画）。 */
+export interface ShapeEffect {
+  /** 动画进度 0–1；达到 1 后不再绘制。 */
+  bubbleProgress: number;
+  /** 气泡强度 0–1，决定数量与大小。 */
+  bubbleIntensity: number;
+}
+
+interface SolidDisplay {
+  color: Rgb;
+  thicknessCm: number;
+}
+
 /** 液相混合颜色按体积加权，液面高度由体积占容量比例决定。 */
 function getLiquidDisplay(container: ContainerState): LiquidDisplay | null {
   const entries = liquidEntries(container.contents);
@@ -76,6 +89,118 @@ function getLiquidDisplay(container: ContainerState): LiquidDisplay | null {
     color: { r: r / total, g: g / total, b: b / total },
     fill: fillFraction(container),
   };
+}
+
+/** 沉淀（固相）按各固体体积加权取色，沉积厚度随固体体积增大而增厚，并保证最小可见厚度。 */
+function getSolidDisplay(container: ContainerState, cavity: ShapeCavity): SolidDisplay | null {
+  const entries = solidEntries(container.contents);
+  if (entries.length === 0) return null;
+  let r = 0;
+  let g = 0;
+  let b = 0;
+  let solidVolumeMl = 0;
+  for (const entry of entries) {
+    const visual = getSubstanceVisual(entry.substanceId);
+    const volume = (entry.moles * visual.molarMass) / visual.densityGPerMl;
+    if (!(volume > 0)) continue;
+    const rgb = hexToRgb(visual.color);
+    r += rgb.r * volume;
+    g += rgb.g * volume;
+    b += rgb.b * volume;
+    solidVolumeMl += volume;
+  }
+  if (!(solidVolumeMl > 0)) return null;
+  const usable = Math.max(0.4, cavity.bottom - cavity.top);
+  const thicknessCm = Math.min(usable * 0.32, Math.max(0.3, 0.3 + Math.sqrt(solidVolumeMl) * 0.5));
+  return {
+    color: { r: r / solidVolumeMl, g: g / solidVolumeMl, b: b / solidVolumeMl },
+    thicknessCm,
+  };
+}
+
+/** 在容器底部绘制沉淀层（位于液体之上、玻璃轮廓之下）。 */
+function paintSediment(ctx: CanvasRenderingContext2D, cavity: ShapeCavity, solid: SolidDisplay): void {
+  const { xL, xR, bottom } = cavity;
+  const width = xR - xL;
+  const topY = bottom - solid.thicknessCm;
+  ctx.save();
+  ctx.clip(cavity.path);
+  const gradient = ctx.createLinearGradient(0, topY, 0, bottom);
+  gradient.addColorStop(0, rgba(shade(solid.color, 1.18), 0.9));
+  gradient.addColorStop(0.5, rgba(solid.color, 0.94));
+  gradient.addColorStop(1, rgba(shade(solid.color, 0.72), 0.97));
+  ctx.fillStyle = gradient;
+  ctx.beginPath();
+  ctx.moveTo(xL - 0.4, bottom + 0.5);
+  ctx.lineTo(xL - 0.4, topY + 0.1);
+  ctx.quadraticCurveTo((xL + xR) / 2, topY - Math.min(0.22, width * 0.08), xR + 0.4, topY + 0.1);
+  ctx.lineTo(xR + 0.4, bottom + 0.5);
+  ctx.closePath();
+  ctx.fill();
+  // 沉淀表面的浅色反光与少量颗粒
+  ctx.strokeStyle = rgba(shade(solid.color, 1.35), 0.5);
+  ctx.lineWidth = 0.055;
+  ctx.beginPath();
+  ctx.moveTo(xL + width * 0.08, topY + 0.13);
+  ctx.quadraticCurveTo((xL + xR) / 2, topY - Math.min(0.16, width * 0.05) + 0.13, xR - width * 0.08, topY + 0.13);
+  ctx.stroke();
+  ctx.fillStyle = rgba(shade(solid.color, 1.45), 0.5);
+  for (let index = 0; index < 7; index += 1) {
+    const fx = fract(Math.sin((index + 1) * 12.9898) * 43758.5453);
+    const fy = fract(Math.sin((index + 1) * 78.233) * 12543.123);
+    const radius = 0.045 + 0.055 * fract(Math.sin((index + 1) * 37.719) * 9137.13);
+    ctx.beginPath();
+    ctx.arc(xL + width * (0.12 + 0.76 * fx), topY + 0.18 + (solid.thicknessCm - 0.2) * fy, radius, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  ctx.restore();
+}
+
+function fract(value: number): number {
+  return value - Math.floor(value);
+}
+
+/** 在液面以下绘制上升气泡（反应生成气体时的短时动效）。 */
+function paintBubbles(
+  ctx: CanvasRenderingContext2D,
+  cavity: ShapeCavity,
+  shape: ItemShape,
+  fill: number,
+  effect: ShapeEffect,
+): void {
+  const progress = effect.bubbleProgress;
+  if (!(progress >= 0) || progress >= 1) return;
+  const clampedFill = Math.min(1, Math.max(0.02, fill));
+  const level = fillToLevel(shape, clampedFill);
+  if (level <= 0) return;
+  const { xL, xR, top, bottom } = cavity;
+  const surfaceY = bottom - level * (bottom - top);
+  if (surfaceY >= bottom - 0.15) return;
+  const width = xR - xL;
+  const intensity = Math.min(1, Math.max(0, effect.bubbleIntensity));
+  const count = Math.round(7 + 16 * intensity);
+  ctx.save();
+  ctx.clip(cavity.path);
+  for (let index = 0; index < count; index += 1) {
+    const seedX = fract(Math.sin((index + 1) * 12.9898) * 43758.5453);
+    const seedPhase = fract(Math.sin((index + 1) * 78.233) * 12543.123);
+    const seedSize = fract(Math.sin((index + 1) * 37.719) * 9137.13);
+    const speed = 1.25 + 0.75 * seedSize;
+    const t = fract(seedPhase + progress * speed);
+    const x = xL + width * (0.12 + 0.76 * seedX) + Math.sin(progress * 14 + index) * 0.06;
+    const y = bottom - 0.22 - t * (bottom - 0.22 - surfaceY - 0.12);
+    const radius = 0.055 + 0.08 * seedSize * (0.75 + 0.45 * intensity);
+    const fade = Math.sin(Math.PI * Math.min(1, t * 1.04)) * (0.5 + 0.35 * intensity) * (1 - 0.35 * progress);
+    if (fade <= 0.01) continue;
+    ctx.beginPath();
+    ctx.arc(x, y, radius, 0, Math.PI * 2);
+    ctx.fillStyle = `rgba(255, 255, 255, ${(fade * 0.42).toFixed(3)})`;
+    ctx.fill();
+    ctx.lineWidth = 0.045;
+    ctx.strokeStyle = `rgba(255, 255, 255, ${(fade * 0.85).toFixed(3)})`;
+    ctx.stroke();
+  }
+  ctx.restore();
 }
 
 /** 在素材提供的内腔轮廓内绘制动态液面、渐变与反光。 */
@@ -308,6 +433,7 @@ export function drawItemShape(
   state: ItemState,
   theme: Theme,
   rotationRad = 0,
+  effect?: ShapeEffect,
 ): void {
   const spec = def.circuit;
   const circuit = state.kind === 'circuit' ? state.circuit : null;
@@ -348,6 +474,13 @@ export function drawItemShape(
       ctx.restore();
     }
   }
+  if (container && art.cavity) {
+    const solid = getSolidDisplay(container, art.cavity);
+    if (solid) paintSediment(ctx, art.cavity, solid);
+    if (effect && effect.bubbleProgress < 1) {
+      paintBubbles(ctx, art.cavity, def.shape, liquid ? liquid.fill : 0, effect);
+    }
+  }
 
   ctx.drawImage(art.overlay, -halfW, -halfH, def.widthCm, def.heightCm);
 
@@ -386,7 +519,13 @@ export function drawDefPreview(canvas: HTMLCanvasElement, def: ItemDef, sizeCss:
   ctx.scale(scale, scale);
 
   const state: ItemState = def.capacityMl
-    ? { kind: 'container', container: createContainerState({ capacityMl: def.capacityMl }) }
+    ? {
+        kind: 'container',
+        container: createContainerState({
+          capacityMl: def.capacityMl,
+          contents: def.reagent ? reagentContents(def.reagent) : undefined,
+        }),
+      }
     : def.circuit
       ? { kind: 'circuit', circuit: createCircuitState() }
       : { kind: 'plain' };

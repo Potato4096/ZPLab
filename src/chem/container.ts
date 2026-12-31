@@ -1,10 +1,48 @@
 /** 容器相关的纯计算辅助，供渲染、交互与后续化学引擎复用。 */
 
 import type { ContainerState, ContentEntry } from '../core/scene';
-import { getSubstanceVisual, liquidVolumeForMoles } from '../data/substances';
+import { getSubstanceVisual, liquidMolesForVolume, liquidVolumeForMoles } from '../data/substances';
 
 export function liquidEntries(contents: readonly ContentEntry[]): ContentEntry[] {
   return contents.filter((entry) => entry.phase === 'liquid' && entry.moles > 0);
+}
+
+/** 容器内的沉淀（固相）条目。 */
+export function solidEntries(contents: readonly ContentEntry[]): ContentEntry[] {
+  return contents.filter((entry) => entry.phase === 'solid' && entry.moles > 0);
+}
+
+/** 容器内的气体条目。 */
+export function gasEntries(contents: readonly ContentEntry[]): ContentEntry[] {
+  return contents.filter((entry) => entry.phase === 'gas' && entry.moles > 0);
+}
+
+/** 试剂瓶内容物规格：水溶液给出浓度，纯液体（水）按体积取用。 */
+export interface ReagentContentsSpec {
+  substanceId: string;
+  amountMl: number;
+  /** 水溶液浓度（mol/L）；缺省表示按纯液体取用。 */
+  concentrationMolPerL?: number;
+}
+
+/**
+ * 按试剂瓶规格生成初始内容物。
+ * 水溶液同时装入溶质与溶剂水，使液相总体积约等于取用体积、倾倒时浓度保持不变；
+ * 纯液体直接按密度折算为摩尔数。
+ */
+export function reagentContents(spec: ReagentContentsSpec): ContentEntry[] {
+  if (!(spec.amountMl > 0)) return [];
+  if (spec.concentrationMolPerL !== undefined && spec.concentrationMolPerL > 0) {
+    const soluteMoles = (spec.concentrationMolPerL * spec.amountMl) / 1000;
+    const soluteVolumeMl = liquidVolumeForMoles(spec.substanceId, soluteMoles);
+    const solventVolumeMl = Math.max(0, spec.amountMl - soluteVolumeMl);
+    const solventMoles = liquidMolesForVolume('water', solventVolumeMl);
+    const entries: ContentEntry[] = [{ substanceId: spec.substanceId, moles: soluteMoles, phase: 'liquid' }];
+    if (solventMoles > 0) entries.push({ substanceId: 'water', moles: solventMoles, phase: 'liquid' });
+    return entries;
+  }
+  const moles = liquidMolesForVolume(spec.substanceId, spec.amountMl);
+  return moles > 0 ? [{ substanceId: spec.substanceId, moles, phase: 'liquid' }] : [];
 }
 
 /** 容器内液相总体积（mL）。 */
@@ -36,6 +74,22 @@ export function describeLiquids(container: ContainerState): string {
   if (totals.size === 0) return '空';
   return [...totals.entries()]
     .map(([substanceId, volume]) => `${getSubstanceVisual(substanceId).name} ${formatMl(volume)} mL`)
+    .join('、');
+}
+
+/** 容器内沉淀的文字摘要，如“氢氧化铜 0.96 g”；没有沉淀时返回空串。 */
+export function describeSolids(container: ContainerState): string {
+  const totals = new Map<string, number>();
+  for (const entry of solidEntries(container.contents)) {
+    totals.set(entry.substanceId, (totals.get(entry.substanceId) ?? 0) + entry.moles);
+  }
+  if (totals.size === 0) return '';
+  return [...totals.entries()]
+    .map(([substanceId, moles]) => {
+      const visual = getSubstanceVisual(substanceId);
+      const grams = moles * visual.molarMass;
+      return `${visual.name} ${grams >= 0.01 ? grams.toFixed(2) : grams.toFixed(3)} g`;
+    })
     .join('、');
 }
 

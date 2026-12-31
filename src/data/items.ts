@@ -1,6 +1,7 @@
 /** 物品定义目录。物品的外观尺寸以厘米为单位，与真实实验器皿大致一致。 */
 
 import type { CircuitSpec } from '../electricity/types';
+import type { ReagentContentsSpec } from '../chem/container';
 
 export type GlassShape =
   | 'beaker'
@@ -23,7 +24,8 @@ export type ItemCategory =
   | 'tool'
   | 'mechanics'
   | 'measure'
-  | 'circuit';
+  | 'circuit'
+  | 'reagent';
 
 export interface ItemDef {
   id: string;
@@ -48,9 +50,11 @@ export interface ItemDef {
   naturalLengthM?: number;
   /** 电学：元件类型、额定参数与接线柱布局；缺省表示非电路元件。 */
   circuit?: CircuitSpec;
+  /** 化学试剂：装入容器时的初始溶液规格（溶质与浓度）。 */
+  reagent?: ReagentContentsSpec;
 }
 
-export const ITEM_DEFS: Readonly<Record<string, ItemDef>> = {
+const BASE_ITEM_DEFS: Readonly<Record<string, ItemDef>> = {
   beaker: {
     id: 'beaker',
     name: '烧杯',
@@ -159,6 +163,113 @@ export const ITEM_DEFS: Readonly<Record<string, ItemDef>> = {
     widthCm: 1.4,
     heightCm: 18,
   },
+};
+
+/** 试剂瓶规格：统一的 100 mL 试剂瓶，初始装有 80 mL 溶液。 */
+interface ReagentSeed {
+  id: string;
+  name: string;
+  substanceId: string;
+  /** 水溶液浓度（mol/L）；缺省表示纯液体（水）。 */
+  concentrationMolPerL?: number;
+  description: string;
+}
+
+const REAGENT_AMOUNT_ML = 80;
+const REAGENT_CAPACITY_ML = 100;
+
+const REAGENT_SEEDS: readonly ReagentSeed[] = [
+  {
+    id: 'reagent-water',
+    name: '水',
+    substanceId: 'water',
+    description: '蒸馏水 80 mL，用于溶解、稀释与配制溶液。',
+  },
+  {
+    id: 'reagent-hcl',
+    name: '稀盐酸',
+    substanceId: 'hcl-aq',
+    concentrationMolPerL: 1,
+    description: '1.0 mol/L 稀盐酸 80 mL，用于中和反应、与碳酸盐反应放出二氧化碳等。',
+  },
+  {
+    id: 'reagent-h2so4',
+    name: '稀硫酸',
+    substanceId: 'h2so4-aq',
+    concentrationMolPerL: 1,
+    description: '1.0 mol/L 稀硫酸 80 mL，用于与碱中和、与氯化钡反应生成硫酸钡沉淀等。',
+  },
+  {
+    id: 'reagent-naoh',
+    name: '氢氧化钠溶液',
+    substanceId: 'naoh-aq',
+    concentrationMolPerL: 1,
+    description: '1.0 mol/L 氢氧化钠溶液 80 mL，强碱溶液，与酸中和、与铜盐反应生成蓝色沉淀等。',
+  },
+  {
+    id: 'reagent-cuso4',
+    name: '硫酸铜溶液',
+    substanceId: 'cuso4-aq',
+    concentrationMolPerL: 0.5,
+    description: '0.5 mol/L 硫酸铜溶液 80 mL，蓝色溶液，与碱反应生成氢氧化铜蓝色沉淀。',
+  },
+  {
+    id: 'reagent-na2co3',
+    name: '碳酸钠溶液',
+    substanceId: 'na2co3-aq',
+    concentrationMolPerL: 0.5,
+    description: '0.5 mol/L 碳酸钠溶液 80 mL，与酸反应放出二氧化碳，与钙盐、钡盐生成白色沉淀。',
+  },
+  {
+    id: 'reagent-agno3',
+    name: '硝酸银溶液',
+    substanceId: 'agno3-aq',
+    concentrationMolPerL: 0.5,
+    description: '0.5 mol/L 硝酸银溶液 80 mL，与盐酸或可溶性氯化物反应生成氯化银白色沉淀。',
+  },
+  {
+    id: 'reagent-bacl2',
+    name: '氯化钡溶液',
+    substanceId: 'bacl2-aq',
+    concentrationMolPerL: 0.5,
+    description: '0.5 mol/L 氯化钡溶液 80 mL，与硫酸反应生成硫酸钡白色沉淀，与碳酸盐生成碳酸钡沉淀。',
+  },
+  {
+    id: 'reagent-cacl2',
+    name: '氯化钙溶液',
+    substanceId: 'cacl2-aq',
+    concentrationMolPerL: 0.5,
+    description: '0.5 mol/L 氯化钙溶液 80 mL，与碳酸盐反应生成碳酸钙白色沉淀。',
+  },
+];
+
+function buildReagentDef(seed: ReagentSeed): ItemDef {
+  return {
+    id: seed.id,
+    name: seed.name,
+    category: 'reagent',
+    categoryLabel: '试剂',
+    description: seed.description,
+    shape: 'reagent-bottle',
+    widthCm: 5.2,
+    heightCm: 9.6,
+    capacityMl: REAGENT_CAPACITY_ML,
+    meta: seed.concentrationMolPerL !== undefined ? `${seed.concentrationMolPerL} mol/L · ${REAGENT_AMOUNT_ML} mL` : `${REAGENT_AMOUNT_ML} mL`,
+    reagent: {
+      substanceId: seed.substanceId,
+      amountMl: REAGENT_AMOUNT_ML,
+      ...(seed.concentrationMolPerL !== undefined ? { concentrationMolPerL: seed.concentrationMolPerL } : {}),
+    },
+  };
+}
+
+/** 可装入实验台的试剂瓶定义（统一追加到 `ITEM_DEFS`）。 */
+export const REAGENT_IDS: readonly string[] = REAGENT_SEEDS.map((seed) => seed.id);
+
+/** 实验台物品定义总表：内置器皿与力学、电学物品之外，再加入化学试剂瓶。 */
+export const ITEM_DEFS: Readonly<Record<string, ItemDef>> = {
+  ...BASE_ITEM_DEFS,
+  ...Object.fromEntries(REAGENT_SEEDS.map((seed) => [seed.id, buildReagentDef(seed)])),
 };
 
 /** 实验道具栏的展示顺序。 */

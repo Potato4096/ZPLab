@@ -9,7 +9,7 @@ export const SITE_URL = 'https://potato4096.github.io/ZPLab/';
 
 /** 各板块当前可以动手做的实验内容，仅用于主页卡片展示，不参与任何模拟计算。 */
 const EXPERIMENT_HIGHLIGHTS: Readonly<Record<string, readonly string[]>> = {
-  inorganic: ['器皿取用与溶液配制', '量筒量取与倾倒转移', '容器容量与液面观察', '初中化学基础操作'],
+  inorganic: ['溶液配制与倾倒混合', '酸碱中和与放热', '沉淀生成与气泡逸出', '试剂瓶取用与浓度'],
   mechanics: ['斜面受力与摩擦', '弹簧振子与胡克定律', '速度与加速度测量', '动能与势能转化'],
   electricity: ['串联与并联电路', '电流、电压与电阻', '滑动变阻器调光', '电功率与电动机'],
 };
