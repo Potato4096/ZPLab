@@ -45,6 +45,34 @@ export function reagentContents(spec: ReagentContentsSpec): ContentEntry[] {
   return moles > 0 ? [{ substanceId: spec.substanceId, moles, phase: 'liquid' }] : [];
 }
 
+/**
+ * 用于显示液相颜色的条目：水是溶剂，视为无色透明，不冲淡溶质的颜色；
+ * 只有当液相中除水外没有其他溶质时才按水自身的颜色显示。
+ */
+export function coloringLiquidEntries(contents: readonly ContentEntry[]): ContentEntry[] {
+  const liquids = liquidEntries(contents);
+  const solutes = liquids.filter((entry) => entry.substanceId !== 'water');
+  return solutes.length > 0 ? solutes : liquids;
+}
+
+/**
+ * 试剂瓶瓶身标签上的当前溶液名称：有溶质时取体积最大的溶质名称，
+ * 只有水时显示“水”，无液体时返回空串。
+ */
+export function reagentLabelText(container: ContainerState): string {
+  if (liquidEntries(container.contents).length === 0) return '';
+  let bestId = 'water';
+  let bestVolume = 0;
+  for (const entry of coloringLiquidEntries(container.contents)) {
+    const volume = liquidVolumeForMoles(entry.substanceId, entry.moles);
+    if (volume > bestVolume) {
+      bestVolume = volume;
+      bestId = entry.substanceId;
+    }
+  }
+  return getSubstanceVisual(bestId).name;
+}
+
 /** 容器内液相总体积（mL）。 */
 export function liquidVolumeMl(container: ContainerState): number {
   let total = 0;

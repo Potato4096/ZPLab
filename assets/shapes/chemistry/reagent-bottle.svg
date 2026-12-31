@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="-2.6 -4.8 5.2 9.6">
   <!-- 试剂瓶（100 mL）：细颈、圆肩、直筒瓶身与瓶盖；viewBox 与物品包围盒（5.2 × 9.6 cm）一致。
-       base 为玻璃底色与瓶盖，overlay 为轮廓、瓶肩、高光与标签框；液面由引擎按 cavity 裁剪动态绘制。 -->
+       base 为玻璃底色与瓶盖，overlay 为轮廓、瓶肩、高光与标签框；液面由引擎按 cavity 裁剪动态绘制，标签上写当前溶液名称。 -->
   <defs>
     <path id="cavity" data-cavity="true"
       data-liquid-x="-2.02" data-liquid-w="4.04" data-liquid-top="-3.62" data-liquid-bottom="4.28"
@@ -19,9 +19,8 @@
       stroke="var(--glass-rim, rgba(235, 244, 252, 0.76))" stroke-width="0.14"/>
     <path d="M -1.86 -0.86 L -1.86 3.06"
       stroke="var(--glass-highlight, rgba(255, 255, 255, 0.42))" stroke-width="0.095"/>
+    <!-- 标签框：标签底色与当前溶液名称由渲染层按瓶内溶液动态绘制 -->
     <rect x="-1.18" y="0.2" width="2.36" height="2.5" rx="0.22"
-      stroke="var(--tick-stroke, rgba(214, 232, 248, 0.5))" stroke-width="0.085"/>
-    <path d="M -0.78 0.86 L 0.78 0.86 M -0.78 1.42 L 0.42 1.42"
       stroke="var(--tick-stroke, rgba(214, 232, 248, 0.5))" stroke-width="0.085"/>
   </g>
 </svg>

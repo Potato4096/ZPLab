@@ -5,7 +5,13 @@
 
 import type { Theme } from '../core/theme';
 import { createCircuitState, createContainerState, type ContainerState, type ItemState } from '../core/scene';
-import { fillFraction, liquidEntries, reagentContents, solidEntries } from '../chem/container';
+import {
+  coloringLiquidEntries,
+  fillFraction,
+  reagentContents,
+  reagentLabelText,
+  solidEntries,
+} from '../chem/container';
 import {
   MOTOR_ROTOR_CENTER,
   MOTOR_VISUAL_REV_PER_SEC,
@@ -66,9 +72,12 @@ interface SolidDisplay {
   thicknessCm: number;
 }
 
-/** 液相混合颜色按体积加权，液面高度由体积占容量比例决定。 */
+/**
+ * 液相显示颜色：水作为溶剂无色透明不参与混色，溶液按溶质各自的颜色以体积加权；
+ * 只有水时显示水自身的颜色。液面高度由体积占容量比例决定。
+ */
 function getLiquidDisplay(container: ContainerState): LiquidDisplay | null {
-  const entries = liquidEntries(container.contents);
+  const entries = coloringLiquidEntries(container.contents);
   if (entries.length === 0) return null;
   let r = 0;
   let g = 0;
@@ -116,6 +125,44 @@ function getSolidDisplay(container: ContainerState, cavity: ShapeCavity): SolidD
     color: { r: r / solidVolumeMl, g: g / solidVolumeMl, b: b / solidVolumeMl },
     thicknessCm,
   };
+}
+
+/** 试剂瓶瓶身标签纸区域（与 reagent-bottle.svg 中标签框坐标一致，单位 cm）。 */
+const BOTTLE_LABEL = { x: -1.18, y: 0.2, width: 2.36, height: 2.5, radius: 0.22 } as const;
+
+/** 标签文字折行：4 字以内单行，更长时均分为两行。 */
+function splitLabelLines(text: string): string[] {
+  const chars = [...text];
+  if (chars.length <= 4) return [text];
+  const half = Math.ceil(chars.length / 2);
+  return [chars.slice(0, half).join(''), chars.slice(half).join('')];
+}
+
+/** 在试剂瓶标签纸上写当前溶液名称（空瓶不绘制，保留 SVG 标签框）。 */
+function paintBottleLabel(ctx: CanvasRenderingContext2D, container: ContainerState): void {
+  const text = reagentLabelText(container);
+  if (!text) return;
+  const { x, y, width, height, radius } = BOTTLE_LABEL;
+  ctx.save();
+  ctx.beginPath();
+  ctx.roundRect(x, y, width, height, radius);
+  ctx.fillStyle = 'rgba(250, 252, 254, 0.94)';
+  ctx.fill();
+
+  const lines = splitLabelLines(text);
+  const longest = Math.max(...lines.map((line) => [...line].length));
+  const usableWidth = width - 0.26;
+  const usableHeight = height - 0.42;
+  const fontSize = Math.min(0.62, usableWidth / longest / 1.04, usableHeight / lines.length / 1.3);
+  ctx.fillStyle = 'rgba(22, 46, 78, 0.92)';
+  ctx.font = `600 ${fontSize}px "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Noto Sans SC", sans-serif`;
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  const lineHeight = fontSize * 1.3;
+  const centerX = x + width / 2;
+  const firstY = y + height / 2 - ((lines.length - 1) * lineHeight) / 2;
+  lines.forEach((line, index) => ctx.fillText(line, centerX, firstY + index * lineHeight));
+  ctx.restore();
 }
 
 /** 在容器底部绘制沉淀层（位于液体之上、玻璃轮廓之下）。 */
@@ -480,6 +527,7 @@ export function drawItemShape(
     if (effect && effect.bubbleProgress < 1) {
       paintBubbles(ctx, art.cavity, def.shape, liquid ? liquid.fill : 0, effect);
     }
+    if (def.shape === 'reagent-bottle') paintBottleLabel(ctx, container);
   }
 
   ctx.drawImage(art.overlay, -halfW, -halfH, def.widthCm, def.heightCm);

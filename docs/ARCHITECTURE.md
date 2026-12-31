@@ -61,8 +61,8 @@ interface ContainerState {
 ```
 
 - 开口容器压强等于环境气压；密闭容器由理想气体状态方程 `pV = nRT` 计算。
-- 液面高度由液相总体积除以容器几何截面积得到，液体颜色由各物质颜色按体积加权混合。
-- `contents` 按相态区分条目：`liquid` 为液相（水溶液记为溶质 + 水的液相条目），`solid` 为难溶沉淀（在容器底部另绘沉淀层，属性栏显示「沉淀」行），`gas` 仅在密封容器内保留；试剂瓶（`ItemDef.reagent`）添加时由 `reagentContents` 按浓度与体积生成初始溶液。
+- 液面高度由液相总体积除以容器几何截面积得到，溶液颜色由溶质各自的颜色按体积加权混合，水作为无色溶剂不参与混色（只有水时显示水自身颜色）。
+- `contents` 按相态区分条目：`liquid` 为液相（水溶液记为溶质 + 水的液相条目），`solid` 为难溶沉淀（在容器底部另绘沉淀层，属性栏显示「沉淀」行），`gas` 仅在密封容器内保留；试剂瓶（`ItemDef.reagent`）添加时由 `reagentContents` 按浓度与体积生成初始溶液，瓶身标签由 `reagentLabelText` 按当前溶液写名称（取体积最大的溶质，纯水为「水」，空瓶不写，T57）。
 - 倾倒交互（T56）：拖动盛有液体的容器 A 靠近另一有余量的容器 B 时，若落点距吸附位置不超过 5 cm，A 自动吸附到 B 的右侧紧贴（外框 x 相切）并使 A 的倒出嘴与 B 的接收口同高（烧杯倒出嘴取左侧杯沿豁口，其余器皿取瓶口顶部中心；接收口取顶部中心）；选中 A 且轮廓间距不超过 3.5 cm 时显示倾倒控件——水滴图标位于 A 右侧中点外侧 34 px，按住向右拖动同时控制倒出量与倾角（最多 110 px 行程对应 80°、6 px 死区），A 以自身倒出嘴为旋转轴朝目标一侧倾斜，口部位置保持不动；松手后按液相各物质体积占比转移液体（最多 B 的剩余容量），由化学引擎对 B 结算反应，整个过程（含吸附位置）作为一条命令进入撤销栈。
 
 ### 3.3 事件
@@ -87,7 +87,7 @@ interface ContainerState {
 6. **现象导出**：气泡来自气体生成速率，沉淀来自固相生成量，温度变化来自反应焓，颜色按体积混合；ΔG、K、速率都不足以产生可观察变化时判定为“无明显现象”。
 7. **反应发现**（`src/chem/reaction.ts`，已实现 T55 / T22）：仍不使用规则表，只从物质库的热力学与元素组成出发。`discoverReactions(reactantIds)` 排除水作反应物，按元素组成过滤物质库得到代表池（同化学式按 `aqueous > liquid > gas > solid` 取一种，固体只纳入带 `ksp` 的难溶物），枚举 1–2 种反应物与 1–3 种产物的组合，经 `balanceReaction` 成功配平且 `ΔrG° ≤ −2 kJ/mol`（`REACTION_MIN_DRIVING_FORCE_KJ_PER_MOL`）才入选；同一组反应物只保留 `ΔrG° / Σ反应物系数` 最负（平均驱动力最强）的一条路径，按此得分升序最多取 4 条；结果与代表池各有上限 200 的缓存，键为参与物质 / 元素集合。
 8. **容器反应推进**（`settleContainerReaction(container, maxSteps = 200)`）：无液相或无发现反应时返回未变化；以液相体积为 `volumeL`、密封容器剩余容积为顶空（敞口为 0）建 `ChemicalVessel`，循环 `stepChemicalVessel(vessel, vesselReactions, 0.05, { ventPressureBar: sealed ? Infinity : 0, thermal: true })` 直至 `settled` 或步数用尽（表观速率常数 1000 mol/(L·s)、活化能 50 kJ/mol，常见体系约 10 s 模拟时间内基本反应完）；累计进度 ≥ 1e-6 mol 时按 `containerPhaseFor`（solid / gas 按物质相态，其余为 liquid）写回 `contents`（保留原物质顺序并追加新物质、去掉近零条目）与 `tempK`，返回 `ReactionOutcome`：命中方程式、ΔrG°、ΔrH°、进度，气体 / 固体生成总量，逸出量与温度变化。
-9. **实验台接入与现象**（T55 / T22）：`PourCommand` 构造时在 `pourLiquid` 后调用 `settleContainerReaction(targetAfter)` 并把结果存为只读 `reaction`，`execute / undo` 整体替换源与目标容器快照，撤销 / 重做一步恢复全部内容物、沉淀与温度；`LabController.finishPourGesture` 把 `reaction` 交给 `SceneRenderer.addReactionEffect`。渲染层 `drawItemShape` 在液体之后按固相绘制底部沉淀层（`getSolidDisplay` 体积加权取色与厚度、`paintSediment` 渐变与颗粒）并在气相生成 > 1e-5 mol 时播放 2.2–4.2 s 的上升气泡（`paintBubbles`）；液相颜色由各液相条目按体积加权混合，随反应后离子组成实时变化；放热 / 吸热经 `tempK` 体现在属性栏温度与液柱上；`src/render/liquid-level.ts` 为每种器皿登记液面剖面（含试剂瓶），倾斜时按剖面采样求水平液面，未登记形状退回线性剖面。
+9. **实验台接入与现象**（T55 / T22）：`PourCommand` 构造时在 `pourLiquid` 后调用 `settleContainerReaction(targetAfter)` 并把结果存为只读 `reaction`，`execute / undo` 整体替换源与目标容器快照，撤销 / 重做一步恢复全部内容物、沉淀与温度；`LabController.finishPourGesture` 把 `reaction` 交给 `SceneRenderer.addReactionEffect`。渲染层 `drawItemShape` 在液体之后按固相绘制底部沉淀层（`getSolidDisplay` 体积加权取色与厚度、`paintSediment` 渐变与颗粒）并在气相生成 > 1e-5 mol 时播放 2.2–4.2 s 的上升气泡（`paintBubbles`）；液相颜色按显色条目（除水外溶质，纯水时取水）按体积加权混合，随反应后离子组成实时变化；试剂瓶标签在渲染层按当前溶液名称绘制（T57）；放热 / 吸热经 `tempK` 体现在属性栏温度与液柱上；`src/render/liquid-level.ts` 为每种器皿登记液面剖面（含试剂瓶），倾斜时按剖面采样求水平液面，未登记形状退回线性剖面。
 
 教学面板为可选功能：选中容器后展开，显示该容器内正在进行或已发生的反应方程式、各物质浓度、温度、压强，以及 Q 与 K 等推导量。
 

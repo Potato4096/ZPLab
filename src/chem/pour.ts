@@ -2,7 +2,7 @@
 
 import type { ContainerState, ContentEntry } from '../core/scene';
 import { getSubstanceVisual, liquidVolumeForMoles } from '../data/substances';
-import { liquidVolumeMl, remainingCapacityMl } from './container';
+import { coloringLiquidEntries, liquidVolumeMl, remainingCapacityMl } from './container';
 
 export interface PourResult {
   /** 实际转移的液体体积（mL）。 */
@@ -83,7 +83,7 @@ function movedVolumeFor(substanceId: string, moles: number): number {
 
 /** 读取某容器内液体的展示颜色（十六进制），供倾倒动效等使用。 */
 export function liquidColorHex(container: ContainerState): string | null {
-  const entries = container.contents.filter((entry) => entry.phase === 'liquid' && entry.moles > 0);
+  const entries = coloringLiquidEntries(container.contents);
   let r = 0;
   let g = 0;
   let b = 0;

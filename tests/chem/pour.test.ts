@@ -1,6 +1,6 @@
 import { createContainerState, type ContainerState } from '../../src/core/scene';
 import { liquidMolesForVolume } from '../../src/data/substances';
-import { liquidVolumeMl, remainingCapacityMl } from '../../src/chem/container';
+import { liquidVolumeMl, reagentContents, remainingCapacityMl } from '../../src/chem/container';
 import {
   canPour,
   cloneContainerState,
@@ -85,6 +85,30 @@ describe('倾倒计算', () => {
   it('液体颜色按体积混合，空容器返回 null', () => {
     expect(liquidColorHex(container(100, [liquid('water', 10)]))).toBe('#4fa3e0');
     expect(liquidColorHex(container(100))).toBeNull();
+  });
+
+  it('溶液按溶质自身颜色显示，水不冲淡颜色', () => {
+    const cu = container(
+      100,
+      reagentContents({ substanceId: 'cuso4-aq', amountMl: 80, concentrationMolPerL: 0.5 }),
+    );
+    expect(liquidColorHex(cu)).toBe('#2f7fd6');
+    const naoh = container(
+      100,
+      reagentContents({ substanceId: 'naoh-aq', amountMl: 80, concentrationMolPerL: 1 }),
+    );
+    expect(liquidColorHex(naoh)).toBe('#a8cbe6');
+  });
+
+  it('多种有色溶质混合时按各自体积加权取色', () => {
+    const mixed = container(100, [
+      { substanceId: 'cuso4-aq', moles: 0.04, phase: 'liquid' },
+      { substanceId: 'fecl3-aq', moles: 0.04, phase: 'liquid' },
+    ]);
+    const hex = liquidColorHex(mixed);
+    expect(hex).toMatch(/^#[0-9a-f]{6}$/);
+    expect(hex).not.toBe('#2f7fd6');
+    expect(hex).not.toBe('#c98a2e');
   });
 
   it('cloneContainerState 返回互不影响的内容物副本', () => {

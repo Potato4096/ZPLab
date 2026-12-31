@@ -6,6 +6,11 @@
 
 ### 变更
 
+- 溶液显色与试剂瓶标签（T57）：
+  - `src/chem/container.ts` 新增 `coloringLiquidEntries(contents)`（有非水溶质时只取溶质显色，水视为无色溶剂不冲淡颜色；只有水时按水自身颜色）与 `reagentLabelText(container)`（取显色条目中体积最大的溶质名称，纯水为「水」，空瓶为空串）。
+  - `src/chem/pour.ts` 的 `liquidColorHex` 与 `src/render/shapes.ts` 的 `getLiquidDisplay` 统一改用 `coloringLiquidEntries`，倾倒液流动效与容器液体颜色一致。
+  - `src/render/shapes.ts` 新增 `BOTTLE_LABEL` / `splitLabelLines` / `paintBottleLabel`：在试剂瓶标签框内绘制浅色标签纸并写当前溶液名称（>4 字均分两行，字号随宽度与行数自适应），`drawItemShape` 在 `overlay` 之前调用，道具栏预览与实验台同步生效；`assets/shapes/chemistry/reagent-bottle.svg` 去掉两条模拟文字横线、保留标签框。
+  - `tests/chem/container.test.ts` 新增 2 条、`tests/chem/pour.test.ts` 新增 2 条；全量 443 条 / 43 个文件通过，`npx tsc --noEmit`、`npm run build` 通过；无头 Edge 端到端 3/3 通过（硫酸铜溶液像素 `rgb(58,120,188)`、氢氧化钠 `rgb(151,178,200)`、水 `rgb(82,148,196)`，三瓶标签纸与文字像素均可检测，截图确认标签文字可读）。
 - 倾倒吸附、右侧按钮与容器口旋转轴（T56）：
   - 新增 `src/interaction/pour-geometry.ts`（纯函数）：`getPourMouthLocal`（源倒出嘴：烧杯取左侧杯沿豁口 `(-3.9, -4.85)`，其余器皿取瓶口顶部中心 `(0, -height/2)`）、`getPourOpeningLocal`（目标接收口取顶部中心）、`localPointToWorld`、`getPourMouthWorld`、`getPourOpeningWorld`、`getPourBadgeAnchorWorld`（容器右侧中点）。
   - 新增 `src/interaction/pour-snap.ts`：`POUR_SNAP_RADIUS_CM = 5`；`getPourSnapPosition` 把源放到目标右侧紧贴（外框 x 相切）并使源倒出嘴与目标接收口同高；`findPourSnap(source, candidates, at)` 只在源有液体、目标有余量时返回距落点最近且在吸附半径内的目标。
