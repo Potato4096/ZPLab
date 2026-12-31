@@ -2,6 +2,7 @@
 
 import { findModule } from '../data/modules';
 import type { LabModule } from '../modules/types';
+import { registerServiceWorker } from '../pwa/register';
 import { initTheme, onThemeChange, syncThemeToggles, toggleTheme } from './theme';
 
 /** 主页地址：主页与各板块页面同级放在站点根目录。 */
@@ -27,6 +28,7 @@ export async function startModulePage(moduleId: string, moduleDefinition: LabMod
   const host = app;
 
   initTheme();
+  registerServiceWorker();
   onThemeChange(() => syncThemeToggles(host));
   // 实验台主题切换按钮由事件委托统一处理。
   document.addEventListener('click', (event) => {

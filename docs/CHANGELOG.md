@@ -6,6 +6,12 @@
 
 ### 新增
 
+- PWA 离线访问：构建时自动生成 `dist/manifest.webmanifest` 与 `dist/sw.js`，首次在线访问后预缓存主页与三个板块页面、全部带哈希的 JS / CSS / SVG 产物与 manifest（共 13 项）；之后断网仍可打开主页与任意板块并正常挂载实验台。
+- 新增 `src/pwa/offline.ts`（无 DOM 依赖）：`createPwaManifest` / `serializeManifest`（站名「ZPLab 扎啤实验室」、`short_name: ZPLab`、`start_url: './'`、`scope: './'`、`display: standalone`、主题色 `#0e1116`、SVG 图标 `sizes: any`）、`normalizePrecachePaths`（统一 `./` 相对路径、去重排序、过滤 `sw.js` / `.map` / 越级路径）、`hashPrecacheList` / `cacheNameFor`（FNV-1a 摘要生成 `zplab-precache-v1-<hash>`，资源哈希变化即换新缓存）、`resolveServiceWorkerUrl` / `resolveServiceWorkerScope`（按页面地址推导同级 `sw.js` 与作用域，适配 GitHub Pages 子路径）与 `renderServiceWorker`。
+- Service Worker 策略：`install` 预缓存全部条目后 `skipWaiting()`；`activate` 删除同前缀旧缓存并 `clients.claim()`；`fetch` 只处理同源 GET——页面导航网络优先、失败回退缓存（忽略查询串，未命中时回退 `index.html`），其余同源 GET 缓存优先、未命中走网络并写入运行时缓存，非 GET 与跨域请求不拦截。
+- 构建与页面接入：`vite.config.ts` 新增 `pwaOfflinePlugin`，在 `generateBundle` 阶段查找哈希化站点图标并生成 manifest 与 `sw.js`（显式补入 Vite 晚写入 bundle 的主页与板块 HTML 入口），开发服务器仅响应 manifest；四个 HTML 页面新增 `<link rel="manifest" href="./manifest.webmanifest" />`。
+- 注册与降级：新增 `src/pwa/register.ts`，`registerServiceWorker()` 仅在 `import.meta.env.PROD` 且支持 `navigator.serviceWorker` 时于页面加载后注册 `./sw.js`（作用域 `./`），失败仅警告不影响在线使用；`src/main.ts` 与 `src/ui/module-page.ts` 接入，开发模式不注册。
+- 新增 6 条 PWA 单元测试（`tests/pwa/offline.test.ts`），覆盖 manifest 字段与序列化、预缓存清单过滤与排序、缓存名摘要与版本、Service Worker 源码语法与关键分支、子路径地址解析、四个页面 manifest 声明，总计 310 条 / 33 个文件；无头 Edge 在根路径与 `/ZPLab/` 子路径下各 17/17 通过（在线注册激活并接管、缓存 13 项、断网后打开电学 / 无机化学 / 力学页面、带查询参数刷新、根路径回退主页、无脚本异常与控制台错误）。
 - 触屏长按复制：按住物品 550 ms 不动即复制一份（副本偏移摆放并选中，经 `DuplicateItemsCommand` 一步撤销，保留自定义参数与容器内容物），支持时轻震并提示「已复制<名称>（可撤销）」；移动超过 8 px 容差或 10 px 拖动阈值、松手、进入双指捏合时取消长按；导线不参与复制，长按仍只选中。捏合开始时会取消待触发长按。
 - 触屏提示：粗指针设备（`pointer: coarse`）的操作提示条末尾追加「长按物品 · 复制一份」，鼠标设备不显示；默认画布无障碍说明补充触屏长按复制。
 - 新增 `src/interaction/touch-gesture.ts`（无 DOM 依赖）：`dragThresholdFor`（触屏 10 px / 触控笔 6 px / 鼠标 4 px）、`isPalmContact`（触屏接触面最大边 ≥ 44 px 判为手掌，宽高缺失按普通手指处理）与 `LongPressTracker`（时长 / 抖动容差 / 移动取消 / 仅触发一次 / 按指针取消）。

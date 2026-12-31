@@ -1,4 +1,5 @@
 import './styles.css';
+import { registerServiceWorker } from './pwa/register';
 import { renderHome } from './ui/home';
 import { initTheme, onThemeChange, syncThemeToggles, toggleTheme } from './ui/theme';
 
@@ -17,5 +18,6 @@ document.addEventListener('click', (event) => {
 
 renderHome(host);
 syncThemeToggles(host);
+registerServiceWorker();
 document.title = 'ZPLab 扎啤实验室';
 window.scrollTo(0, 0);

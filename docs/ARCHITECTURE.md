@@ -15,6 +15,7 @@ Engine 引擎层       ┌ 力学求解器
 Core 内核           固定时间步循环、事件总线、单位、命令/撤销栈、相机
 Render 渲染层       Canvas 2D 绘制，唯一直接操作画布的层
 Audio 音效层        WebAudio 振荡器实时合成短音（无音频文件，可开关）
+PWA 离线层          构建时生成 Web App Manifest 与 Service Worker，预缓存构建产物（生产环境注册）
 Storage 存储层      场景快照与存档服务（IndexedDB → localStorage → 内存）、设置（localStorage）、云存档只读目录
 ```
 
@@ -155,6 +156,13 @@ interface ContainerState {
 - **手势辅助**（`src/interaction/touch-gesture.ts`，无 DOM 依赖）：`dragThresholdFor(pointerType)` 按指针类型给出拖动阈值（触屏 `TOUCH_DRAG_THRESHOLD_PX = 10`、触控笔 `PEN_DRAG_THRESHOLD_PX = 6`、鼠标 `MOUSE_DRAG_THRESHOLD_PX = 4`）；`isPalmContact(contact)` 仅对触屏按 `PointerEvent.width / height` 最大边判定，达到 `PALM_CONTACT_MIN_PX = 44` 视为手掌等大面积误触，宽高 ≤ 1 或非有限值（拿不到接触面积）按普通手指处理；`LongPressTracker`（`LONG_PRESS_MS = 550`、`LONG_PRESS_TOLERANCE_PX = 8`）以调用方传入的时间驱动，`start / move / poll / cancel / isPending` 管理长按等待，位移超出容差即取消，`poll` 到时长后只返回一次 `true`。
 - **控制器接入**（`src/interaction/lab-controller.ts`）：`onPointerDown` 在写入指针表前依次过滤手掌接触、重复按下与已有 2 根手指时的额外手指；`onPointerMove` / `onPointerUp` 直接丢弃未进入指针表的非鼠标指针，避免手掌或第三指干扰当前手势或提前结束双指捏合。物品拖动、导线端头与导线整线微调三种手势各自记录 `thresholdPx = dragThresholdFor(event.pointerType)`。物品拖动在触屏按下时启动长按等待（定时器 + `LongPressTracker`）：超过容差 / 阈值、松手、`beginPinch()` 或销毁时取消；到达时长且仍是同一物品未拖动时结束手势、选中原物品并调用 `duplicateSelected()`，经 `LabControllerOptions.onNotice` 提示「已复制<名称>（可撤销）」（`mountLab` 接到 `.lab-toast`），支持时触发轻震。双指捏合（`pinch` 手势，按两指距离比例缩放并以两指中点跟随平移）沿用既有实现，但只跟踪最先按下的两根手指。
 - **提示**：`mountLab` 在 `matchMedia('(pointer: coarse)')` 匹配时于 `hints` 末尾追加「长按物品 · 复制一份」；`.lab-canvas` 设 `touch-action: none` 与 `-webkit-touch-callout: none`；竖屏 / 横屏小屏下 `.lab-hint` 仍按既有规则隐藏。
+
+## 7.5 PWA 离线访问
+
+- **离线产物**（`src/pwa/offline.ts`，纯计算、无 DOM）：`createPwaManifest(iconSrc)` 生成 `manifest.webmanifest`（`name: ZPLab 扎啤实验室`、`short_name: ZPLab`、`start_url: './'`、`scope: './'`、`display: 'standalone'`、主题色 `#0e1116`、SVG 图标 `sizes: any`）；`normalizePrecachePaths` 统一 `./` 相对路径、去重排序并过滤 `sw.js` / `.map` / 越级路径；`cacheNameFor` 用排序后清单的 FNV-1a 摘要生成 `zplab-precache-v1-<hash>`（`OFFLINE_CACHE_PREFIX` + `OFFLINE_CACHE_SCHEMA_VERSION`）；`resolveServiceWorkerUrl / resolveServiceWorkerScope` 由页面地址推出同级 `sw.js` 与作用域（适配 `/ZPLab/` 子路径）；`renderServiceWorker` 生成 `sw.js` 源码。
+- **Service Worker 策略**：`install` 用 `cache.addAll` 预缓存清单后 `skipWaiting()`；`activate` 删除同前缀旧缓存并 `clients.claim()`；`fetch` 只处理同源 GET——页面导航网络优先、失败回退缓存（`ignoreSearch`，未命中回退 `index.html`），其余同源 GET 缓存优先、未命中走网络并写入运行时缓存，非 GET 与跨域请求不拦截。新部署的哈希资源变化导致清单与缓存名变化，新 Worker 激活时清理旧缓存。
+- **构建插件**：`vite.config.ts` 的 `pwaOfflinePlugin` 在 `generateBundle` 阶段读取产物列表，查找带哈希的 `assets/favicon-*.svg` 写入 manifest，并把全部产物、主页与板块 HTML（Vite 的 HTML 产物晚于用户插件写入 bundle，故显式补入 `PWA_PAGES`）与 manifest 作为预缓存清单生成 `dist/sw.js`；`configureServer` 在开发模式仅响应 `/manifest.webmanifest`。构建不产出也不注册 Service Worker 以外的额外静态资源。
+- **页面与注册**：四个 HTML 页面均声明 `<link rel="manifest" href="./manifest.webmanifest" />`；`src/pwa/register.ts` 的 `registerServiceWorker()` 仅在生产构建（`import.meta.env.PROD`）且支持 `navigator.serviceWorker` 时于页面加载后注册 `./sw.js`（作用域 `./`），失败仅告警；`src/main.ts` 与 `src/ui/module-page.ts` 调用，开发服务器不注册。离线期间页面导航与哈希资源全部由缓存提供，实验数据仍由 IndexedDB / localStorage 本地持久化，与 Service Worker 无关。
 
 ## 8. 存储与实验存档
 
