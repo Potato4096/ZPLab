@@ -7,6 +7,7 @@ import { summarizeCircuit } from '../../electricity/summary';
 import type { TerminalRef } from '../../electricity/types';
 import {
   getWirePath,
+  getWireWaypoints,
   isWireDef,
   pointAtWirePath,
   resolveWireEnd,
@@ -160,6 +161,32 @@ function drawCurrentDots(
   }
 }
 
+/** 选中导线时在其弯折点上绘制可拖拽的小圆点，提示这些点都能自由拖动改变形状。 */
+function drawWireHandles(g: CanvasRenderingContext2D, renderer: SceneRenderer, ctx: LabExtensionContext): void {
+  const palette = renderer.palette;
+  const selected = ctx.scene.getSelectedItems();
+  for (const item of selected) {
+    const def = ctx.defs[item.defId];
+    if (!def || !isWireDef(def)) continue;
+    for (const world of getWireWaypoints(item)) {
+      const p = renderer.camera.worldToScreen(world.x, world.y, renderer.viewport);
+      g.save();
+      g.beginPath();
+      g.arc(p.x, p.y, 5.2, 0, Math.PI * 2);
+      g.fillStyle = palette.pourBadgeLabelBg;
+      g.fill();
+      g.strokeStyle = palette.circuitAccent;
+      g.lineWidth = 1.6;
+      g.stroke();
+      g.beginPath();
+      g.arc(p.x, p.y, 2.2, 0, Math.PI * 2);
+      g.fillStyle = palette.circuitAccent;
+      g.fill();
+      g.restore();
+    }
+  }
+}
+
 function drawWireDraft(g: CanvasRenderingContext2D, renderer: SceneRenderer, ctx: LabExtensionContext): void {
   const draft = renderer.wireDraft;
   if (!draft) return;
@@ -274,6 +301,7 @@ export function createElectricityExtension(ctx: LabExtensionContext): LabExtensi
       drawTerminalRing(g, renderer, renderer.connectTarget, renderer.palette.forceSpring, true, ctx);
     }
     drawCurrentDots(g, renderer, ctx, latest);
+    drawWireHandles(g, renderer, ctx);
     drawWireDraft(g, renderer, ctx);
   });
 

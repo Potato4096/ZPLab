@@ -1,5 +1,6 @@
 import { Scene, createCircuitState, createContainerState } from '../../src/core/scene';
 import { ITEM_DEFS } from '../../src/data/items';
+import { WIRE_WAYPOINT_STORAGE_MAX } from '../../src/electricity/wire';
 import { ELECTRICITY_DEFS } from '../../src/modules/electricity/items';
 import {
   SAVE_SCHEMA_VERSION,
@@ -409,7 +410,7 @@ describe('场景快照序列化与还原', () => {
       { x: 6, y: 3 },
     ]);
 
-    const many = Array.from({ length: 40 }, (_, index) => ({ x: index, y: -index }));
+    const many = Array.from({ length: WIRE_WAYPOINT_STORAGE_MAX + 20 }, (_, index) => ({ x: index, y: -index }));
     const dirty = parseSavedScene({
       items: [
         {
@@ -435,7 +436,7 @@ describe('场景快照序列化与还原', () => {
     });
     expect(dirty).not.toBeNull();
     const a = dirty?.items.find((item) => item.id === 'a');
-    expect(a?.state.kind === 'circuit' ? a.state.circuit.waypoints : []).toHaveLength(32);
+    expect(a?.state.kind === 'circuit' ? a.state.circuit.waypoints : []).toHaveLength(WIRE_WAYPOINT_STORAGE_MAX);
     const b = dirty?.items.find((item) => item.id === 'b');
     expect(b?.state.kind === 'circuit' && b.state.circuit.waypoints).toEqual([{ x: 3, y: 4 }]);
     const c = dirty?.items.find((item) => item.id === 'c');

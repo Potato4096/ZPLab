@@ -6,6 +6,11 @@
 
 ### 修复
 
+- 导线按鼠标轨迹自由绘制与自由拖拽编辑（T53）：
+  - `src/electricity/wire.ts`：轨迹修整改为忠实跟随——RDP 容差 0.45 → 0.28 cm（比例 0.006、上限 0.8 cm）、两端裁剪 0.55 → 0.35 cm、平滑半宽 1.2 → 0.9 cm 且单点偏移上限 0.8 → 0.55 cm、相邻弯折点最小间距 2.0 → 0.9 cm、单根导线最多弯折点 6 → 48、存档上限 32 → 160、尖刺偏转阈值 110° → 150°（只抹平接近折返的尖刺，保留正常折角与起伏）、最大长度 140 → 240 cm；新增 `moveWireWaypoint` 只移动指定弯折点；删除 `scaleWireWaypoints` / `dragWireShape` / `wireShapeWeights` / `waypointFractions` / `waypointArcLengths`，`dragWireEnd` 与 `connectWireEnd` 不再联动缩放弯折点。
+  - `src/interaction/lab-controller.ts`：接线手势松手在空白处且拖动超过阈值即按鼠标轨迹生成一端悬空的导线（`AddItemCommand`「绘制导线」，`right: null`）；导线本体 / 弯折点拖动改为自由编辑——按下弯折点只拖该点，按在导线其余位置则在抓取处插入新弯折点并跟手移动，其余弯折点与两端不动；松手仍在拉平阈值内时自动移除该点；一次拖动一条 `EditWireCommand`。
+  - `src/modules/electricity/extension.ts` 选中导线时在弯折点处绘制可拖动圆点；`src/modules/electricity/index.ts` 操作提示与画布无障碍说明同步为自由绘制、自由拖拽弯折点 / 导线任意处 / 端头。
+  - 测试：`tests/electricity/wire.test.ts` 重写端头拖动与改接用例为「弯折点保持原位」，以 `moveWireWaypoint` / 自由拖动 / 轨迹忠实度用例取代旧的等比缩放与整线权重用例；`tests/storage/scene-snapshot.test.ts` 弯折点上限改用 `WIRE_WAYPOINT_STORAGE_MAX`。全量测试 412 条 / 41 个文件；无头 Edge 端到端 7/7 通过（波浪轨迹绘制 10 个弯折点、最大偏差 0.19 cm；拖动本体插入新点；拖动单个弯折点与撤销重做；拖动端头跨度 15.5 → 43.14 cm 而弯折点不变并可撤销；自由绘制悬空端导线并回接电池组；全程无脚本异常）。
 - 导线端头拉伸自动伸缩（T52）：
   - `src/electricity/wire.ts` 新增 `scaleWireWaypoints(waypoints, fixed, oldEnd, newEnd)`：以固定端为不动点，按移动端的新旧位置对弯折点做相似变换（等比缩放并随两端点连线旋转）；空弯折点或退化跨度原样返回。`dragWireEnd` 与 `connectWireEnd` 设置新端点前先缩放弯折点，并同步 `lengthCm`。
   - 拖动导线端头向外拉伸时整条带弯折的导线随跨度等比展开、导线长度自动变大；往回拉时整条导线同步缩短，不再出现弯折点留在原地导致弧线不收缩或只从最后一个弯点伸出直线的情况；拉回原接线柱重新连接、拖开后改接其他接线柱时形状均按新端点缩放，拉回原位可恢复原形；撤销 / 重做随 `WireEditCommand` 快照恢复对应长度与弯折点。

@@ -17,12 +17,12 @@ import {
 import { adjustableResistanceFraction, applyCircuitParams, sameCircuitParams, withResistance } from '../electricity/params';
 import type { CircuitParams, TerminalId, TerminalRef } from '../electricity/types';
 import {
+  MIN_WIRE_LENGTH_CM,
   appendWireTrail,
   applyWireEdit,
   captureWireEdit,
   connectWireEnd,
   dragWireEnd,
-  dragWireShape,
   findTerminalAt,
   findWireAt,
   findWireEndAt,
@@ -33,12 +33,11 @@ import {
   insertWireWaypoint,
   isWaypointFlattened,
   isWireDef,
+  moveWireWaypoint,
   removeWireWaypoint,
   resolveWireEnd,
   trailToWaypoints,
-  waypointArcLengths,
   wirePlacement,
-  wireShapeWeights,
   type WireEditSnapshot,
 } from '../electricity/wire';
 import type { Camera, CameraView, ScreenPoint, ViewportSize } from '../render/camera';
@@ -107,6 +106,8 @@ type Gesture =
       kind: 'connect';
       pointerId: number;
       from: TerminalRef;
+      /** 按下时的屏幕位置，用于判断是否真的拖出了距离（避免点击接线柱就生成悬空导线）。 */
+      startScreen: ScreenPoint;
       /** 起拖后指针经过的轨迹采样点（世界坐标 cm）。 */
       trail: Vec2[];
       pointer: Vec2;
@@ -139,12 +140,8 @@ type Gesture =
       /** 按下处路径上的最近点（或已有弯折点位置），插入弯折点时取该点。 */
       grabWorld: Vec2;
       moved: boolean;
-      /** 首次拖动时记录的基准弯折点、整线权重与抓取索引；拖动过程中据此对整根导线形变。 */
+      /** 拖动开始前抓取点两侧的控制点（弯折点或导线端点），用于松手时判断是否已拉平。 */
       dragBase: {
-        waypoints: Vec2[];
-        weights: number[];
-        index: number;
-        /** 拖动开始前抓取点两侧的控制点（弯折点或导线端点），用于松手时判断是否已拉平。 */
         prev: Vec2;
         next: Vec2;
       } | null;
@@ -707,6 +704,7 @@ export class LabController {
         kind: 'connect',
         pointerId: event.pointerId,
         from: terminal.ref,
+        startScreen: pt,
         trail: [],
         pointer: world,
         target: null,
@@ -960,22 +958,19 @@ export class LabController {
         if (g.waypointIndex < 0) return;
         const base = getWireWaypoints(wire);
         const visual = getWireVisual(this.scene, this.defs, wire, wireDef);
-        const arcs = waypointArcLengths(visual, base);
-        const grab = arcs[g.waypointIndex] ?? 0;
         const prev = g.waypointIndex > 0 ? (base[g.waypointIndex - 1] as Vec2) : visual.left;
         const next = g.waypointIndex < base.length - 1 ? (base[g.waypointIndex + 1] as Vec2) : visual.right;
         g.dragBase = {
-          waypoints: base,
-          weights: wireShapeWeights(arcs, grab),
-          index: g.waypointIndex,
           prev: { x: prev.x, y: prev.y },
           next: { x: next.x, y: next.y },
         };
       }
       if (!g.dragBase) return;
-      // 以指针相对按下的位移驱动整根导线：抓取处完全跟随，其余弯折点按权重一起轻微调整
+      const index = g.waypointIndex;
+      if (index === null) return;
+      // 自由拖动：只有被抓取的弯折点跟随指针位移，其余弯折点与两端保持不动
       const delta = { x: world.x - g.startWorld.x, y: world.y - g.startWorld.y };
-      if (!dragWireShape(wire, g.dragBase.waypoints, g.dragBase.weights, delta)) return;
+      if (!moveWireWaypoint(wire, index, { x: g.grabWorld.x + delta.x, y: g.grabWorld.y + delta.y })) return;
       this.renderer.hoveredTerminal = null;
       this.renderer.connectTarget = null;
       this.renderer.wireDraft = null;
@@ -1041,16 +1036,24 @@ export class LabController {
       const wireDef = this.wireDef();
       const fromResolved = resolveWireEnd(this.scene, this.defs, gesture.from);
       // 以松手位置重新命中接线柱，避免最后一次移动事件缺失时漏接
-      const releaseWorld = this.worldPoint(this.localPoint(event));
+      const releasePt = this.localPoint(event);
+      const releaseWorld = this.worldPoint(releasePt);
       const releaseHit = findTerminalAt(this.scene, this.defs, releaseWorld, this.terminalRadiusCm());
       const targetRef =
         releaseHit && !(releaseHit.ref.itemId === gesture.from.itemId && releaseHit.ref.terminal === gesture.from.terminal)
           ? releaseHit.ref
           : gesture.target;
       const targetResolved = resolveWireEnd(this.scene, this.defs, targetRef);
-      if (wireDef && fromResolved && targetResolved) {
-        const placement = wirePlacement(fromResolved.world, targetResolved.world);
-        const waypoints = trailToWaypoints(fromResolved.world, gesture.trail, targetResolved.world);
+      // 松手在空白处：只要确实拖出了一段距离，就按鼠标轨迹生成一根自由端悬空的导线
+      const draggedFree =
+        !targetResolved &&
+        fromResolved !== null &&
+        distance(releasePt, gesture.startScreen) > dragThresholdFor(event.pointerType) &&
+        Math.hypot(releaseWorld.x - fromResolved.world.x, releaseWorld.y - fromResolved.world.y) >= MIN_WIRE_LENGTH_CM;
+      if (wireDef && fromResolved && (targetResolved || draggedFree)) {
+        const endWorld = targetResolved ? targetResolved.world : releaseWorld;
+        const placement = wirePlacement(fromResolved.world, endWorld);
+        const waypoints = trailToWaypoints(fromResolved.world, gesture.trail, endWorld);
         const init: ItemInit = {
           defId: wireDef.id,
           x: placement.x,
@@ -1061,18 +1064,18 @@ export class LabController {
             kind: 'circuit',
             circuit: createCircuitState({
               left: { ...fromResolved.ref },
-              right: { ...targetResolved.ref },
+              right: targetResolved ? { ...targetResolved.ref } : null,
               lengthCm: placement.lengthCm,
               ...(waypoints.length > 0 ? { waypoints } : {}),
             }),
           },
         };
-        const command = new AddItemCommand(this.scene, init, '连接导线');
+        const command = new AddItemCommand(this.scene, init, targetResolved ? '连接导线' : '绘制导线');
         this.stack.execute(command);
         this.scene.setSelection([command.itemId]);
       }
       this.refreshPourControl();
-      if (event.pointerType === 'mouse') this.updateHover(this.localPoint(event));
+      if (event.pointerType === 'mouse') this.updateHover(releasePt);
       else this.setCursor('default');
       return;
     }

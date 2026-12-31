@@ -9,38 +9,34 @@ import type { Terminal, TerminalId, TerminalRef } from './types';
 /** 导线两端点允许的最小间距（cm），避免旋转角在端点重合时跳变。 */
 export const MIN_WIRE_LENGTH_CM = 1.2;
 /** 导线最大长度（cm），防止拖拽时产生跨屏的异常长线。 */
-export const MAX_WIRE_LENGTH_CM = 140;
+export const MAX_WIRE_LENGTH_CM = 240;
 /** 绘制导线时指针轨迹的最小采样间距（cm）。 */
 export const WIRE_TRAIL_STEP_CM = 0.4;
-/** 轨迹简化为弯折点的最小容差（cm）；轨迹越长，容差按比例放大以减少弯折点数量。 */
-export const WIRE_TRAIL_TOLERANCE_CM = 0.45;
+/** 轨迹简化为弯折点的基准容差（cm）；容差很小，尽量忠实保留鼠标画出的形状。 */
+export const WIRE_TRAIL_TOLERANCE_CM = 0.28;
 /** 轨迹简化容差随轨迹总长放大的比例（容差 = 总长 × 比例，限制在上下限之间）。 */
-const WIRE_TRAIL_TOLERANCE_RATIO = 0.01;
-const WIRE_TRAIL_TOLERANCE_MAX_CM = 1.6;
+const WIRE_TRAIL_TOLERANCE_RATIO = 0.006;
+const WIRE_TRAIL_TOLERANCE_MAX_CM = 0.8;
 /** 相邻弯折点之间保留的最小间距（cm），避免节点扎堆。 */
-export const WIRE_WAYPOINT_MIN_SPACING_CM = 2.0;
+export const WIRE_WAYPOINT_MIN_SPACING_CM = 0.9;
 /** 单根导线由轨迹生成的最多弯折点数，超出时按顺序均匀抽取保留点。 */
-export const WIRE_WAYPOINT_MAX = 6;
+export const WIRE_WAYPOINT_MAX = 48;
 /** 存档中允许保留的弯折点数量上限（包含拖动后插入的弯折点）。 */
-export const WIRE_WAYPOINT_STORAGE_MAX = 32;
+export const WIRE_WAYPOINT_STORAGE_MAX = 160;
 /** 轨迹靠近两端时裁掉的长度（cm），让接线夹处保持平顺。 */
-const WIRE_TRAIL_END_TRIM_CM = 0.55;
+const WIRE_TRAIL_END_TRIM_CM = 0.35;
 /** 绘制轨迹平滑修整的窗口半宽（cm）：窗口内轨迹按高斯权重平均，消除手绘抖动、让急弯变圆缓。 */
-export const WIRE_TRAIL_SMOOTH_RADIUS_CM = 1.2;
+export const WIRE_TRAIL_SMOOTH_RADIUS_CM = 0.9;
 /** 高斯权重标准差相对窗口半宽的比例。 */
 const WIRE_TRAIL_SMOOTH_SIGMA_RATIO = 0.5;
-/** 平滑修整时单点允许偏离原轨迹的最大距离（cm），保证导线整体走向不变。 */
-export const WIRE_TRAIL_MAX_SHIFT_CM = 0.8;
+/** 平滑修整时单点允许偏离原轨迹的最大距离（cm），保证导线忠实跟随鼠标轨迹。 */
+export const WIRE_TRAIL_MAX_SHIFT_CM = 0.55;
 /** 修整后轨迹偏离首尾连线不超过该值（cm）时视为直线，不产生弯折点。 */
-export const WIRE_STRAIGHT_TOLERANCE_CM = 0.4;
+export const WIRE_STRAIGHT_TOLERANCE_CM = 0.35;
 /** 导线平滑曲线的采样步长（cm）。 */
 const WIRE_CURVE_SAMPLE_CM = 0.35;
-/** 拖动导线时的影响半径（cm，沿导线弧长）：离抓取点越远，跟随位移越小。 */
-export const WIRE_SHAPE_FALLOFF = 1.8;
-/** 拖动导线时远离抓取点的保底跟随比例：让整根导线都随之轻微调整，而不是只有局部移动。 */
-export const WIRE_SHAPE_BASE_WEIGHT = 0.08;
-/** 弯折点允许的最大偏转角（弧度）：偏转超过该值（内角小于 70°）视为锐角，轨迹简化后会被抹平。 */
-export const WIRE_SHARP_TURN_MAX_RAD = (110 * Math.PI) / 180;
+/** 弯折点允许的最大偏转角（弧度）：偏转超过该值（接近折返）视为尖刺，轨迹简化后会抹平；正常折角与直角保留。 */
+export const WIRE_SHARP_TURN_MAX_RAD = (150 * Math.PI) / 180;
 /** 拖动弯折点时，目标位置到两侧基准控制点连线的距离不超过该值（cm）即视为已拉平，松手后自动移除。 */
 export const WIRE_WAYPOINT_FLATTEN_CM = 1.0;
 /** 拖动弯折点时，目标位置到相邻基准控制点的距离不超过该值（cm）即视为合并，松手后自动移除。 */
@@ -381,9 +377,9 @@ export function smoothSharpWaypoints(
 
 /**
  * 把绘制时记录的指针轨迹转换为导线弯折点：
- * 先按固定步长重采样并做限幅平滑修整（抹平手绘抖动、让急弯变圆缓，允许略微偏离原轨迹），
- * 再裁掉靠近两端的点、按随轨迹长度放大的容差做折线简化保留主要转折；
- * 修整后近似直线的轨迹不产生弯折点，间距过小的弯折点会被合并，过长或过于曲折的轨迹会限制在数量上限内。
+ * 先按固定步长重采样并做轻微平滑（只抹平手绘抖动、让急弯变圆缓，单点偏移不超过 0.55 cm），
+ * 再裁掉靠近两端的点、按很小的 RDP 容差简化，忠实保留鼠标画出的形状；
+ * 修整后近似直线的轨迹不产生弯折点，过近的弯折点会被合并，极长或极曲折的轨迹限制在数量上限内。
  */
 export function trailToWaypoints(start: Vec2, trail: readonly Vec2[], end: Vec2): Vec2[] {
   const points: Vec2[] = [{ x: start.x, y: start.y }];
@@ -558,37 +554,6 @@ export function pointAtWirePath(
   return { x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t };
 }
 
-/**
- * 端点移动时按两端点变化对弯折点做相似变换（绕固定端等比缩放并旋转）：
- * 固定端保持不动，移动端从 oldEnd 变到 newEnd，弯折点相对固定端的距离按两端点间距同比例缩放，
- * 方向随两端点连线一起旋转。因此向外拉伸导线时弧线随跨度等比展开，往回拉时弧线同步收缩，
- * 弯折点与两端点的相对形状保持不变。
- */
-export function scaleWireWaypoints(
-  waypoints: readonly Vec2[],
-  fixed: Vec2,
-  oldEnd: Vec2,
-  newEnd: Vec2,
-): Vec2[] {
-  const d0x = oldEnd.x - fixed.x;
-  const d0y = oldEnd.y - fixed.y;
-  const l0sq = d0x * d0x + d0y * d0y;
-  if (l0sq <= 1e-12) return waypoints.map((point) => ({ x: point.x, y: point.y }));
-  const d1x = newEnd.x - fixed.x;
-  const d1y = newEnd.y - fixed.y;
-  // 复数比 d1 / d0 = (d1 · conj(d0)) / |d0|²：实部 re 为缩放因子（无旋转时），虚部 im 为旋转分量
-  const re = (d1x * d0x + d1y * d0y) / l0sq;
-  const im = (d1y * d0x - d1x * d0y) / l0sq;
-  return waypoints.map((point) => {
-    const rx = point.x - fixed.x;
-    const ry = point.y - fixed.y;
-    return {
-      x: fixed.x + rx * re - ry * im,
-      y: fixed.y + rx * im + ry * re,
-    };
-  });
-}
-
 /** 写入导线中间弯折点（空列表时移除字段）。 */
 function setWireWaypoints(wire: Item, waypoints: readonly Vec2[]): void {
   if (wire.state.kind !== 'circuit') return;
@@ -601,7 +566,7 @@ function setWireWaypoints(wire: Item, waypoints: readonly Vec2[]): void {
 
 /**
  * 拖动导线某一端头：另一端保持不动（若已连接则固定在接线柱上），
- * 被拖端头跟随指针并限制在允许长度范围内；弯折点随两端点同比缩放（拉长时展开、回拉时收缩），
+ * 被拖端头自由跟随指针并限制在允许长度范围内，中间弯折点保持原位；
  * 被拖端头的连接被清除。
  */
 export function dragWireEnd(
@@ -615,7 +580,6 @@ export function dragWireEnd(
   if (wire.state.kind !== 'circuit') return;
   const visual = getWireVisual(scene, defs, wire, def);
   const fixed = end === 'left' ? visual.right : visual.left;
-  const oldEnd = end === 'left' ? visual.left : visual.right;
   let dx = pointer.x - fixed.x;
   let dy = pointer.y - fixed.y;
   let dist = Math.hypot(dx, dy);
@@ -629,15 +593,13 @@ export function dragWireEnd(
   const uy = dy / dist;
   const length = Math.min(MAX_WIRE_LENGTH_CM, Math.max(MIN_WIRE_LENGTH_CM, dist));
   const moving = { x: fixed.x + ux * length, y: fixed.y + uy * length };
-  const waypoints = scaleWireWaypoints(getWireWaypoints(wire), fixed, oldEnd, moving);
   const left = end === 'left' ? moving : fixed;
   const right = end === 'left' ? fixed : moving;
   setWireEndpoints(wire, left, right);
-  setWireWaypoints(wire, waypoints);
   wire.state.circuit[end] = null;
 }
 
-/** 把导线某一端接到目标接线柱；另一端点保持不动，弯折点随该端点的移动同比缩放。 */
+/** 把导线某一端接到目标接线柱；另一端点与中间弯折点保持不动。 */
 export function connectWireEnd(
   scene: Scene,
   defs: Readonly<Record<string, ItemDef>>,
@@ -650,14 +612,20 @@ export function connectWireEnd(
   const resolved = resolveWireEnd(scene, defs, target);
   if (!resolved) return false;
   const visual = getWireVisual(scene, defs, wire, def);
-  const fixed = end === 'left' ? visual.right : visual.left;
-  const oldEnd = end === 'left' ? visual.left : visual.right;
-  const waypoints = scaleWireWaypoints(getWireWaypoints(wire), fixed, oldEnd, resolved.world);
   const left = end === 'left' ? resolved.world : visual.left;
   const right = end === 'left' ? visual.right : resolved.world;
   setWireEndpoints(wire, left, right);
-  setWireWaypoints(wire, waypoints);
   wire.state.circuit[end] = { itemId: resolved.item.id, terminal: resolved.ref.terminal };
+  return true;
+}
+
+/** 把指定索引的弯折点自由移动到新位置（只改动该点，其余弯折点保持不动）。 */
+export function moveWireWaypoint(wire: Item, index: number, point: Vec2): boolean {
+  if (wire.state.kind !== 'circuit') return false;
+  const waypoints = getWireWaypoints(wire);
+  if (index < 0 || index >= waypoints.length) return false;
+  waypoints[index] = { x: point.x, y: point.y };
+  setWireWaypoints(wire, waypoints);
   return true;
 }
 
@@ -698,83 +666,6 @@ export function insertWireWaypoint(wire: Item, index: number, point: Vec2): numb
   waypoints.splice(clamped, 0, { x: point.x, y: point.y });
   wire.state.circuit.waypoints = waypoints;
   return clamped;
-}
-
-/**
- * 各弯折点在导线上的归一化位置（0 为左端、1 为右端），按左端→弯折点→右端的折线弦长计算。
- * 拖动整线时用它与抓取点比较，得到每个弯折点的跟随权重。
- */
-export function waypointFractions(visual: WireVisual, waypoints: readonly Vec2[]): number[] {
-  if (waypoints.length === 0) return [];
-  const control: Vec2[] = [
-    { x: visual.left.x, y: visual.left.y },
-    ...waypoints.map((point) => ({ x: point.x, y: point.y })),
-    { x: visual.right.x, y: visual.right.y },
-  ];
-  const cumulative: number[] = [0];
-  for (let i = 1; i < control.length; i += 1) {
-    const a = control[i - 1] as Vec2;
-    const b = control[i] as Vec2;
-    cumulative.push((cumulative[i - 1] ?? 0) + Math.hypot(b.x - a.x, b.y - a.y));
-  }
-  const total = cumulative[cumulative.length - 1] ?? 0;
-  if (total <= 1e-9) return waypoints.map((_, index) => (index + 1) / (waypoints.length + 1));
-  return waypoints.map((_, index) => (cumulative[index + 1] ?? 0) / total);
-}
-
-/** 各弯折点沿控制折线（左端 → 弯折点 → 右端）距左端的弧长（cm）。 */
-export function waypointArcLengths(visual: WireVisual, waypoints: readonly Vec2[]): number[] {
-  if (waypoints.length === 0) return [];
-  const control: Vec2[] = [
-    { x: visual.left.x, y: visual.left.y },
-    ...waypoints.map((point) => ({ x: point.x, y: point.y })),
-  ];
-  const arcs: number[] = [];
-  let total = 0;
-  for (let i = 1; i < control.length; i += 1) {
-    const a = control[i - 1] as Vec2;
-    const b = control[i] as Vec2;
-    total += Math.hypot(b.x - a.x, b.y - a.y);
-    arcs.push(total);
-  }
-  return arcs;
-}
-
-/**
- * 拖动导线时的弯折点权重：抓取处为 1（完全跟随指针），
- * 沿导线弧长向两侧按高斯核衰减，同时保留保底权重，使整根导线的形状都随之轻微调整。
- * 参数为各弯折点距左端的弧长（cm）与抓取点弧长（cm）。
- */
-export function wireShapeWeights(
-  arcs: readonly number[],
-  grab: number,
-  falloff = WIRE_SHAPE_FALLOFF,
-  base = WIRE_SHAPE_BASE_WEIGHT,
-): number[] {
-  return arcs.map((arc) => {
-    const d = arc - grab;
-    const kernel = Math.exp(-(d * d) / (falloff * falloff));
-    return base + (1 - base) * kernel;
-  });
-}
-
-/**
- * 以拖动开始时的弯折点（base）为基准整体形变：每个弯折点按权重沿 delta 平移，
- * 抓取处完全跟随指针，其余处按距离递减并保留轻微位移，基准数据不被改写。
- */
-export function dragWireShape(
-  wire: Item,
-  base: readonly Vec2[],
-  weights: readonly number[],
-  delta: Vec2,
-): boolean {
-  if (wire.state.kind !== 'circuit') return false;
-  if (base.length === 0 || weights.length !== base.length) return false;
-  wire.state.circuit.waypoints = base.map((point, j) => {
-    const weight = weights[j] ?? 0;
-    return { x: point.x + delta.x * weight, y: point.y + delta.y * weight };
-  });
-  return true;
 }
 
 /** 点到线段的距离（cm）。 */
