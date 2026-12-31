@@ -6,6 +6,10 @@
 
 ### 新增
 
+- 化学平衡与动力学引擎（T21 / T49）：
+  - 新增 `src/chem/equilibrium.ts`：活度按相态计算（水溶液 `c/(1 mol/L)`、气体 `p/(1 bar)` 由理想气体状态方程取自顶空、固体与纯液体为 1）；`logReactionQuotient` / `reactionQuotient`；`reactionThermodynamics` 反推 ΔrS° 并用 `ΔrG°(T) = ΔrH° − T·ΔrS°` 近似温度修正；`equilibriumConstant` 给出 `K(T)`；`evaluateReaction` 返回 Q、K、ΔrG、方向与 Q/K，`|ΔrG| ≤ 0.01 kJ/mol` 判为平衡；`solveReactionEquilibrium` 对单调的 `f(ξ) = ΔrG° + RT·lnQ(ξ)` 二分求出平衡反应进度与组成（考虑反应物 / 产物限量、正逆向进行、初态即平衡返回 0）；`molarSolubilityFromKsp` 计算 AB / A₂B / AB₂ 型难溶物溶解度；`formatEquilibriumConstant` 格式化 K。
+  - 新增 `src/chem/kinetics.ts`：`ChemicalVessel { volumeL, headspaceL, temperatureK, amounts }` 与 `VesselReaction { reaction, rateConstant?, activationEnergyKJPerMol? }`；`rateConstantAt` 按阿伦尼乌斯关系修正速率常数；`reactionRate` 按 `dξ/dt = k(T)·V·(Π反应物 a^|ν| − Π产物 a^ν/K(T))` 计算净速率（Q > K 自动逆向）；`stepChemicalVessel` 以 ≤ 4 ms 子步、单步 ≤ 32 子步推进，单步进度不超过限制物现有量的一半，放热 / 吸热按 ΔrH° 与 4.18 J/(mL·K) 热容更新温度，顶空气体总压超过 `ventPressureBar`（默认 1 bar，可设 `Infinity` 密封）时按比例逸出、顶空为 0 时全部逸出，记录 `gasProducedMoles` / `solidProducedMoles` / `ventedMoles` / `deltaTemperatureK` / `settled`，步末清除低于 `1e-12 mol` 的残留量。
+  - 新增 `tests/chem/equilibrium.test.ts`（26 条）与 `tests/chem/kinetics.test.ts`（16 条），化学测试共 76 条，全量测试 397 条 / 40 个文件。
 - 化学物质库与自动配平（T20 / T48）：
   - 新增 `src/chem/formula.ts`：56 种常见元素的 IUPAC 常规原子量；`parseFormula` 支持元素符号、下标、括号分组与 `·` 结晶水（`Ca(OH)2`、`Al2(SO4)3`、`CuSO4·5H2O` 等），非法化学式抛出中文错误；`molarMassOf` / `formulaMolarMass` 计算摩尔质量。
   - `src/data/substances.ts` 扩展为 111 种初高中常见物质的完整物质库：每种物质记录化学式、元素组成、相态（`solid` / `liquid` / `gas` / `aqueous`）、颜色、密度、外观描述、298.15 K 下标准生成焓 ΔfH° 与标准生成吉布斯自由能 ΔfG°（kJ/mol），并按需给出弱酸 pKa 与难溶物 Ksp；化学式定义时自动解析组成并计算摩尔质量、拒绝重复 id；保留 `WATER`、`getSubstanceVisual`、`hasSubstance` 与液体体积换算接口，新增 `getSubstance` 与 `ALL_SUBSTANCES`。

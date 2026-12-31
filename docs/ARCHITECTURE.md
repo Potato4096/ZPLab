@@ -80,9 +80,9 @@ interface ContainerState {
 
 1. **物质库**（`src/data/substances.ts`，已实现 T20 / T48）：111 种初高中常见物质，每种记录化学式、元素组成向量、相态（`solid` / `liquid` / `gas` / `aqueous`）、外观与颜色、密度、摩尔质量、298.15 K 下的标准生成吉布斯自由能 ΔfG° 与生成焓 ΔfH°，以及可选的 pKa（弱酸）与 Ksp（难溶物）。物质定义只写化学式与性质，元素组成与摩尔质量在加载时由 `src/chem/formula.ts` 的 `parseFormula` / `molarMassOf` 自动算出；化学式解析支持下标、括号分组与 `·` 结晶水。`getSubstance(id)` 未知返回 `undefined`，`getSubstanceVisual` 容错回落；`WATER` 与液体体积换算接口保持不变。
 2. **自动配平**（`src/chem/balance.ts`，已实现 T20 / T48）：对同时存在的物质构造“元素 × 物种”守恒矩阵，用 `BigInt` 精确有理数 RREF 求零空间，不手工撰写方程式。零空间为一维且符号满足反应物与产物方向相反时化为最简整数比；零空间多于 1 维返回 `non-unique`，无解返回 `no-solution`，方向矛盾或存在未参与物质返回 `sign-conflict`。`formatBalancedReaction` 生成方程式文本；`standardGibbsChangeKJPerMol` / `standardEnthalpyChangeKJPerMol` 按配平系数与物质库数据计算反应标准 ΔrG° 与 ΔrH°，供后续方向判据与教学面板使用。
-3. **方向判据**：ΔG = ΣνΔGf° + RT·lnQ，K = exp(−ΔG°/RT)。Q < K 时正向自发，可逆反应自然停在平衡位置。
-4. **速率与积分**：dξ/dt = k·Πaᵢ^νᵢ·(1 − Q/K)，k 由活化能与温度关系给出；每个时间步按子步积分推进反应进度。
-5. **相变与溶解**：饱和析出、气体逸出、蒸气压使用同一套平衡框架。
+3. **方向判据与平衡**（`src/chem/equilibrium.ts`，已实现 T21 / T49）：活度按相态计算——固体与纯液体为 1，水溶液为 `c/(1 mol/L)`，气体由理想气体状态方程取自分压 `p=nRT/V顶空` 再除以 `1 bar`（顶空为 0 时气体活度按 0，即一生成即逸散）。反应商 `Q = Πaᵢ^νᵢ` 用对数求和避免溢出；`ΔrH°`、`ΔrS°` 在 298.15 K 附近视为常数（`ΔrS° = (ΔrH° − ΔrG°)/T₀`），`ΔrG°(T) = ΔrH° − T·ΔrS°`、`K(T) = exp(−ΔrG°(T)/RT)`；`ΔrG = ΔrG° + RT·lnQ`，`|ΔrG| ≤ 0.01 kJ/mol` 判为平衡，否则按符号判正向 / 逆向；`solveReactionEquilibrium` 在由反应物 / 产物现有量决定的区间 `[−逆向最大进度, 正向最大进度]` 上对单调递增的 `ΔrG(ξ)` 二分求零点，得到平衡反应进度与组成（正逆向均可，初态即平衡返回 0，端点到达则按限制物耗尽）；`molarSolubilityFromKsp` 由 Ksp 计算 AB / A₂B / AB₂ 型难溶物在纯水中的摩尔溶解度 `s = [Ksp/(a^a·b^b)]^(1/(a+b))`。
+4. **速率与积分**（`src/chem/kinetics.ts`，已实现 T21 / T49）：容器状态 `ChemicalVessel { volumeL, headspaceL, temperatureK, amounts }`；每个反应带表观速率常数 `k₀`（默认 1 mol/(L·s)）与活化能（默认 50 kJ/mol），`k(T) = k₀·exp[−Ea/R·(1/T − 1/T₀)]`。净速率 `dξ/dt = k(T)·V·(Π反应物 a^|ν| − Π产物 a^ν / K(T)) = k(T)·V·Π反应物 a^|ν|·(1 − Q/K)`，Q > K 时自动逆向，K 极大而缺少反应物时逆向速率受 1/K 压制。`stepChemicalVessel` 以 ≤ 4 ms 子步、单步 ≤ 32 子步显式推进；每步进度钳制在限制反应物 / 产物现有量的一半以内，保证摩尔数不为负；放热（ΔrH° < 0）升温、吸热降温，`ΔT = −ΔrH°·dξ/C`，热容默认 `4.18 J/(mL·K) × 液相体积`（可用 `heatCapacityJPerK` 覆盖，`thermal: false` 关闭），温度限制在 50–5000 K；步末清除低于 `1e-12 mol` 的残留量。`StepResult` 返回各反应进度、气体与固体净生成量、逸出量、温度变化与 `settled`（各反应净速率 ≤ 1e-9 mol/s 或速率方向上的反应物已耗尽）。
+5. **相变**：气体按顶空体积产生分压，总压超过 `ventPressureBar`（默认 1 bar，`Infinity` 为密封）时按比例逸出，顶空为 0 时全部逸出；固体作为产物以单位活度参与平衡与速率、摩尔数计入容器并按 `solidProducedMoles` 记录析出量（如 CuSO₄ 与 NaOH 生成 Cu(OH)₂ 蓝色沉淀、CaCO₃ 分解在密封有限顶空中停在 `p(CO₂) = K` 而开放体系完全分解）；离子级溶解平衡与 Ksp 的联立待离子 / 沉淀模型接入实验台时处理。
 6. **现象导出**：气泡来自气体生成速率，沉淀来自固相生成量，温度变化来自反应焓，颜色按体积混合；ΔG、K、速率都不足以产生可观察变化时判定为“无明显现象”。
 
 教学面板为可选功能：选中容器后展开，显示该容器内正在进行或已发生的反应方程式、各物质浓度、温度、压强，以及 Q 与 K 等推导量。
@@ -200,7 +200,9 @@ interface ContainerState {
 | 力学求解器（重力、支持力、摩擦、胡克定律、速度 Verlet 积分） | 已完成（`src/mechanics/`） |
 | 力学交互与可视化（场景绑定、播放控制、参数读数、受力/速度箭头） | 已完成（`src/mechanics/binding.ts`、`simulation.ts`、`src/modules/mechanics/extension.ts`） |
 | 化学引擎：物质库、化学式解析、元素守恒自动配平与反应标准 ΔG° / ΔH° 计算 | 已完成（`src/chem/formula.ts`、`src/data/substances.ts`、`src/chem/balance.ts`） |
-| 化学引擎：平衡与动力学积分、相变与溶解、反应接入实验台、教学面板 | 计划中 |
+| 化学引擎：热力学平衡与方向判据（活度、Q、K、ΔrG、平衡反应进度）与 Ksp 溶解度 | 已完成（`src/chem/equilibrium.ts`） |
+| 化学引擎：动力学积分与容器模型（阿伦尼乌斯速率、子步推进、放热 / 吸热、气体逸出、固体析出） | 已完成（`src/chem/kinetics.ts`） |
+| 化学引擎：离子级溶解平衡、反应接入实验台与现象渲染、教学面板 | 计划中 |
 | 电学模块骨架与电路元件（规格、接线柱、状态、17 个 SVG 素材，共 12 种元件） | 已完成（`src/electricity/`、`src/modules/electricity/`） |
 | 电学求解器（MNA 节点法、二极管肖克利模型与牛顿迭代、电动机机械功率与转速、场景网表、亮度与电表读数） | 已完成（`src/electricity/mna.ts`、`circuit.ts`、`params.ts`） |
 | 电学接线交互、开关切换与动态渲染 | 已完成（`src/electricity/wire.ts`、`src/modules/electricity/extension.ts`、`src/render/shapes.ts`、`src/render/renderer.ts`） |
