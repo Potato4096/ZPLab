@@ -150,6 +150,12 @@ interface ContainerState {
 - **界面接入**（`src/ui/sfx.ts`）：`getSfx()` 维护按本地设置初始化的单例播放器；`toggleSound()` 切换并写回设置、开启时解锁并播放确认音；`syncSoundToggle()` 同步按钮图标（`assets/ui/sound-on.svg` / `sound-off.svg`）、`aria-pressed` 与「关闭音效 / 开启音效」提示；`installSfxUnlock()` 在 `document` 捕获阶段监听首次 `pointerdown` / `keydown` 解锁（`passive`）；`disposeSfx()` 在离开实验台时释放。
 - **触发点**：`mountLab`（`src/ui/lab.ts`）订阅场景事件——`item:add` → `add`，`item:remove` → `remove`，`item:change` 原因为 `pour` → `pour`、`switch` → `switch`；恢复通用存档与存档面板 `applyScene`（读取 / 导入模板）时用 `withoutSfx` 静默。力学扩展（`src/modules/mechanics/extension.ts`）的播放 / 暂停与重置按钮、空格与 R 键经 `togglePlayback()` / `resetPlayback()` 播放 `play` / `pause` / `reset`。主页不提供音效开关。
 
+## 7.4 触屏手势与防误触
+
+- **手势辅助**（`src/interaction/touch-gesture.ts`，无 DOM 依赖）：`dragThresholdFor(pointerType)` 按指针类型给出拖动阈值（触屏 `TOUCH_DRAG_THRESHOLD_PX = 10`、触控笔 `PEN_DRAG_THRESHOLD_PX = 6`、鼠标 `MOUSE_DRAG_THRESHOLD_PX = 4`）；`isPalmContact(contact)` 仅对触屏按 `PointerEvent.width / height` 最大边判定，达到 `PALM_CONTACT_MIN_PX = 44` 视为手掌等大面积误触，宽高 ≤ 1 或非有限值（拿不到接触面积）按普通手指处理；`LongPressTracker`（`LONG_PRESS_MS = 550`、`LONG_PRESS_TOLERANCE_PX = 8`）以调用方传入的时间驱动，`start / move / poll / cancel / isPending` 管理长按等待，位移超出容差即取消，`poll` 到时长后只返回一次 `true`。
+- **控制器接入**（`src/interaction/lab-controller.ts`）：`onPointerDown` 在写入指针表前依次过滤手掌接触、重复按下与已有 2 根手指时的额外手指；`onPointerMove` / `onPointerUp` 直接丢弃未进入指针表的非鼠标指针，避免手掌或第三指干扰当前手势或提前结束双指捏合。物品拖动、导线端头与导线整线微调三种手势各自记录 `thresholdPx = dragThresholdFor(event.pointerType)`。物品拖动在触屏按下时启动长按等待（定时器 + `LongPressTracker`）：超过容差 / 阈值、松手、`beginPinch()` 或销毁时取消；到达时长且仍是同一物品未拖动时结束手势、选中原物品并调用 `duplicateSelected()`，经 `LabControllerOptions.onNotice` 提示「已复制<名称>（可撤销）」（`mountLab` 接到 `.lab-toast`），支持时触发轻震。双指捏合（`pinch` 手势，按两指距离比例缩放并以两指中点跟随平移）沿用既有实现，但只跟踪最先按下的两根手指。
+- **提示**：`mountLab` 在 `matchMedia('(pointer: coarse)')` 匹配时于 `hints` 末尾追加「长按物品 · 复制一份」；`.lab-canvas` 设 `touch-action: none` 与 `-webkit-touch-callout: none`；竖屏 / 横屏小屏下 `.lab-hint` 仍按既有规则隐藏。
+
 ## 8. 存储与实验存档
 
 - 设置类小数据存 `localStorage`（如主题与音效开关 `zplab:settings`，其中 `theme` 与 `sound` 字段并列，`schemaVersion: 1`）；实验存档统一由 `src/storage/` 管理，所有持久化结构都带 `schemaVersion`，读取时容错解析、损坏或旧版本数据忽略而非报错。
@@ -190,4 +196,5 @@ interface ContainerState {
 | 电学可调参数、预设与属性栏参数面板（`CircuitParams`、`presets.ts`、`param-panel.ts`、`SetCircuitParamsCommand`） | 已完成（`src/electricity/params.ts`、`src/modules/electricity/presets.ts`、`param-panel.ts`、`src/interaction/commands.ts`、`src/storage/scene-snapshot.ts`） |
 | 电学动态部件渲染与可调元件画布交互（LED 发光、电动机转子、变阻器滑片、电阻箱旋钮） | 已完成（`src/electricity/chassis.ts`、`src/render/shapes.ts`、`renderer.ts`、`palette.ts`、`src/interaction/lab-controller.ts`） |
 | 音效与开关（WebAudio 程序化合成、首次手势解锁、工具栏开关与本地设置、场景事件与力学播放控制触发） | 已完成（`src/audio/sfx.ts`、`src/audio/sfx-settings.ts`、`src/ui/sfx.ts`、`assets/ui/sound-on.svg` / `sound-off.svg`、`src/ui/lab.ts`、`src/modules/mechanics/extension.ts`、`src/ui/theme.ts`） |
-| 课程预设云存档内容接入、触屏手势细节、PWA 离线 | 待办 |
+| 触屏手势与防误触（触屏 / 触控笔 / 鼠标分档拖动阈值、手掌面积过滤、额外手指忽略、长按 550 ms 复制物品） | 已完成（`src/interaction/touch-gesture.ts`、`src/interaction/lab-controller.ts`、`src/ui/lab.ts`） |
+| 课程预设云存档内容接入、PWA 离线 | 待办 |

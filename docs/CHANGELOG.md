@@ -6,6 +6,10 @@
 
 ### 新增
 
+- 触屏长按复制：按住物品 550 ms 不动即复制一份（副本偏移摆放并选中，经 `DuplicateItemsCommand` 一步撤销，保留自定义参数与容器内容物），支持时轻震并提示「已复制<名称>（可撤销）」；移动超过 8 px 容差或 10 px 拖动阈值、松手、进入双指捏合时取消长按；导线不参与复制，长按仍只选中。捏合开始时会取消待触发长按。
+- 触屏提示：粗指针设备（`pointer: coarse`）的操作提示条末尾追加「长按物品 · 复制一份」，鼠标设备不显示；默认画布无障碍说明补充触屏长按复制。
+- 新增 `src/interaction/touch-gesture.ts`（无 DOM 依赖）：`dragThresholdFor`（触屏 10 px / 触控笔 6 px / 鼠标 4 px）、`isPalmContact`（触屏接触面最大边 ≥ 44 px 判为手掌，宽高缺失按普通手指处理）与 `LongPressTracker`（时长 / 抖动容差 / 移动取消 / 仅触发一次 / 按指针取消）。
+- 新增 7 条触屏手势单元测试（`tests/interaction/touch-gesture.test.ts`），总计 304 条 / 32 个文件；无头 Edge 端到端回归 16/16 通过。
 - 音效与音效开关：新增 `src/audio/sfx.ts` 用 WebAudio 振荡器与指数包络实时合成 7 种短音（`add` 添加、`remove` 移除、`pour` 气泡倾倒声、`switch` 开关咔哒、`play` / `pause` / `reset` 力学播放控制），不引入任何音频文件；`SfxPlayer` 在首次用户手势（`pointerdown` / `keydown`）时创建并唤醒音频上下文，关闭音效时不创建，同一音效 70 ms 节流避免叠声，环境不支持或异常时静默降级。
 - 音效开关：实验台工具栏「存档」与主题切换之间新增音效按钮（`data-action="sound-toggle"`，`aria-pressed` 与提示在「关闭音效 / 开启音效」间切换），新素材 `assets/ui/sound-on.svg`（扬声器 + 两声波）与 `assets/ui/sound-off.svg`（扬声器 + 叉号）；开关写入 `zplab:settings` 的 `sound` 字段（与主题共用 `schemaVersion: 1`），`src/ui/theme.ts` 抽出 `readSettings()` / `updateSettings()` 供两者互不覆盖地读写，`src/audio/sfx-settings.ts` 的 `parseSoundEnabled` 对缺失或非法值默认开启。
 - 音效触发：添加 / 移除物品（含撤销重做与复制）、倾倒液体、切换开关自动播放对应音效；力学工具栏与空格、R 键的播放 / 暂停 / 重置分别播放 `play` / `pause` / `reset`；开启音效时播放一声确认音；恢复通用存档、读取存档与导入模板等批量还原场景时静默。
@@ -112,6 +116,7 @@
 
 ### 变更
 
+- 触屏防误触与双指缩放修补：触屏拖动阈值改为 10 px（触控笔 6 px、鼠标保持 4 px），触屏轻点物品或开关时几像素的抖动不再被当成拖动；手掌等大面积接触（接触面最大边 ≥ 44 px）在按下时即被忽略（不捕获指针、不选中、不移动、不触发长按），其移动与抬起事件也不会干扰当前手势；修复双指捏合期间第三指被写入指针表、抬起时提前结束捏合并转为平移的问题，已有两指在屏时额外手指与手掌一律忽略；`.lab-canvas` 增加 `-webkit-touch-callout: none` 避免长按弹出系统菜单。
 - 本地设置读写通用化：`src/ui/theme.ts` 新增 `readSettings()`（仅接受当前 `schemaVersion`）与 `updateSettings(patch)`（合并写入并保留未知字段），主题与音效开关共用 `zplab:settings`；`SfxPlayer` 支持主音量选项（默认 0.7，钳制到 0–1），界面暂只提供开 / 关。
 - 复制选中物品：选中物品后属性栏在「移除物品」旁新增「复制物品」按钮，画布支持 `Ctrl/⌘+D`；副本由 `DuplicateItemsCommand` 生成新 id 并深拷贝状态（保留自定义元件参数、开关开合与容器内容物），向右下偏移 4 cm 叠放在最上层并自动选中，一次撤销移除本次复制的全部副本；导线不参与复制（选中导线时不显示复制按钮）。新增独立图标 `assets/ui/copy.svg`，新增 2 条命令测试，总计 272 条。
 - 导线恢复按鼠标轨迹绘制：从接线柱拖出时按 0.4 cm 采样指针轨迹，经等弧长重采样、半宽 1.2 cm 限幅高斯平滑与 RDP 简化为最多 6 个弯折点存入 `CircuitState.waypoints`（近直线不产生弯折），绘制预览与成品共用 `trailWirePath`，取消 T39/T41 的普通下垂弧线与 `curve` 偏移。

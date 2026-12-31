@@ -1064,6 +1064,7 @@ dt {
   height: 100%;
   outline: none;
   touch-action: none;
+  -webkit-touch-callout: none;
   cursor: default;
 }
 

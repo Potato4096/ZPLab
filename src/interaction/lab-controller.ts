@@ -64,6 +64,7 @@ import {
   type PourDirection,
 } from './pour-badge';
 import { findPourTarget, type PourEntity } from './pour-target';
+import { LONG_PRESS_MS, LongPressTracker, dragThresholdFor, isPalmContact } from './touch-gesture';
 
 type Gesture =
   | { kind: 'none' }
@@ -74,6 +75,8 @@ type Gesture =
       startScreen: ScreenPoint;
       itemStart: { x: number; y: number };
       grabOffset: { x: number; y: number };
+      /** 按指针类型取的拖动阈值（像素）。 */
+      thresholdPx: number;
       moved: boolean;
       lastValid: { x: number; y: number };
     }
@@ -111,6 +114,7 @@ type Gesture =
       wireId: string;
       end: TerminalId;
       startScreen: ScreenPoint;
+      thresholdPx: number;
       before: WireEditSnapshot;
       moved: boolean;
       target: TerminalRef | null;
@@ -122,6 +126,7 @@ type Gesture =
       /** 指针按下处的世界坐标：拖动位移以此为基准，避免抓取偏移导致的跳变。 */
       startWorld: Vec2;
       startScreen: ScreenPoint;
+      thresholdPx: number;
       before: WireEditSnapshot;
       /** 命中的已有弯折点索引；null 表示按下处不在弯折点上，首次拖动时才在路径最近点插入。 */
       waypointIndex: number | null;
@@ -141,7 +146,6 @@ type Gesture =
       moved: boolean;
     };
 
-const DRAG_THRESHOLD_PX = 4;
 /** 接线柱、导线端头与导线本体的最小命中半径（cm）；缩得较小时按屏幕像素保底。 */
 const TERMINAL_HIT_PX = 10;
 const WIRE_END_HIT_PX = 11;
@@ -157,6 +161,8 @@ export interface LabControllerOptions {
   camera: Camera;
   commandStack: CommandStack;
   defs: Readonly<Record<string, ItemDef>>;
+  /** 操作提示回调（如触屏长按复制后的轻提示）。 */
+  onNotice?: (message: string) => void;
 }
 
 export class LabController {
@@ -172,6 +178,9 @@ export class LabController {
   private readonly eventOffs: Array<() => void> = [];
   /** 存档面板等模态层打开时暂停画布键盘快捷键。 */
   private keyboardEnabled = true;
+  private readonly onNotice: ((message: string) => void) | undefined;
+  private readonly longPress = new LongPressTracker();
+  private longPressTimer: ReturnType<typeof setTimeout> | null = null;
 
   constructor(options: LabControllerOptions) {
     this.canvas = options.canvas;
@@ -180,6 +189,7 @@ export class LabController {
     this.camera = options.camera;
     this.stack = options.commandStack;
     this.defs = options.defs;
+    this.onNotice = options.onNotice;
 
     this.canvas.addEventListener('pointerdown', this.onPointerDown);
     this.canvas.addEventListener('pointermove', this.onPointerMove);
@@ -220,6 +230,7 @@ export class LabController {
     this.renderer.connectTarget = null;
     this.renderer.wireDraft = null;
     this.pointers.clear();
+    this.cancelLongPress();
     this.gesture = { kind: 'none' };
     this.pourControlState = null;
   }
@@ -359,6 +370,49 @@ export class LabController {
     });
     this.stack.execute(command);
     this.scene.setSelection(command.itemIds);
+  }
+
+  private clearLongPressTimer(): void {
+    if (this.longPressTimer !== null) {
+      clearTimeout(this.longPressTimer);
+      this.longPressTimer = null;
+    }
+  }
+
+  /** 取消长按等待（可选只取消某个指针）；计时器随之清理。 */
+  private cancelLongPress(pointerId?: number): void {
+    this.longPress.cancel(pointerId);
+    if (!this.longPress.isPending()) this.clearLongPressTimer();
+  }
+
+  private scheduleLongPress(pointerId: number, pt: ScreenPoint, itemId: string): void {
+    this.cancelLongPress();
+    this.longPress.start(pointerId, pt.x, pt.y, performance.now());
+    this.longPressTimer = setTimeout(() => {
+      this.longPressTimer = null;
+      this.fireLongPress(itemId);
+    }, LONG_PRESS_MS);
+  }
+
+  /** 触屏长按物品：未移动且仍在按住时复制一份（副本偏移摆放并选中，可一步撤销）。 */
+  private fireLongPress(itemId: string): void {
+    if (!this.longPress.poll(performance.now())) return;
+    const gesture = this.gesture;
+    if (gesture.kind !== 'item' || gesture.itemId !== itemId || gesture.moved) return;
+    const item = this.scene.getItem(itemId);
+    const def = item ? this.defs[item.defId] : undefined;
+    this.gesture = { kind: 'none' };
+    this.renderer.draggingId = null;
+    if (!item || !def) return;
+    this.scene.setSelection([itemId]);
+    this.duplicateSelected();
+    try {
+      if (typeof navigator !== 'undefined' && typeof navigator.vibrate === 'function') navigator.vibrate(15);
+    } catch {
+      // 不支持震动的环境忽略
+    }
+    this.onNotice?.(`已复制${def.name}（可撤销）`);
+    this.refreshPourControl();
   }
 
   /** 从物品栏添加一个物品到当前视野的空位，并选中它。 */
@@ -540,6 +594,9 @@ export class LabController {
 
   private readonly onPointerDown = (event: PointerEvent): void => {
     if (event.pointerType === 'mouse' && event.button !== 0 && event.button !== 1) return;
+    // 防误触：手掌等大面积接触、重复的按下事件与已有两指在屏时的额外手指一律忽略
+    if (isPalmContact(event)) return;
+    if (this.pointers.has(event.pointerId) || this.pointers.size >= 2) return;
     const pt = this.localPoint(event);
     this.pointers.set(event.pointerId, pt);
     try {
@@ -553,7 +610,6 @@ export class LabController {
       event.preventDefault();
       return;
     }
-    if (this.pointers.size > 2) return;
 
     if (event.pointerType === 'mouse' && event.button === 1) {
       this.gesture = { kind: 'pan', pointerId: event.pointerId, last: pt };
@@ -618,6 +674,7 @@ export class LabController {
           wireId: wireEnd.wire.id,
           end: wireEnd.end,
           startScreen: pt,
+          thresholdPx: dragThresholdFor(event.pointerType),
           before,
           moved: false,
           target: null,
@@ -663,9 +720,12 @@ export class LabController {
         startScreen: pt,
         itemStart: { x: item.x, y: item.y },
         grabOffset: { x: item.x - world.x, y: item.y - world.y },
+        thresholdPx: dragThresholdFor(event.pointerType),
         moved: false,
         lastValid: { x: item.x, y: item.y },
       };
+      // 触屏长按物品可复制一份（按下即开始计时，移动超出容差或松手即取消）
+      if (event.pointerType === 'touch') this.scheduleLongPress(event.pointerId, pt, item.id);
       this.setCursor('grab');
       event.preventDefault();
       return;
@@ -686,6 +746,7 @@ export class LabController {
           wireId: hitItem.id,
           startWorld: { x: world.x, y: world.y },
           startScreen: pt,
+          thresholdPx: dragThresholdFor(event.pointerType),
           before,
           waypointIndex: onWaypoint ? onWaypoint.index : null,
           spanIndex: onBody ? onBody.spanIndex : 0,
@@ -724,6 +785,8 @@ export class LabController {
   }
 
   private beginPinch(): void {
+    // 进入双指缩放前取消长按等待，避免捏合时误触发复制
+    this.cancelLongPress();
     // 若正在拖动物品，先恢复到起点，避免双指手势把物品留在半路。
     if (this.gesture.kind === 'item') {
       const g = this.gesture;
@@ -784,6 +847,8 @@ export class LabController {
   }
 
   private readonly onPointerMove = (event: PointerEvent): void => {
+    // 手掌等被忽略的触屏指针不在跟踪表里，其移动事件直接丢弃
+    if (event.pointerType !== 'mouse' && !this.pointers.has(event.pointerId)) return;
     const pt = this.localPoint(event);
     if (this.pointers.has(event.pointerId)) this.pointers.set(event.pointerId, pt);
 
@@ -843,7 +908,7 @@ export class LabController {
     }
     if (this.gesture.kind === 'wire-end' && this.gesture.pointerId === event.pointerId) {
       const g = this.gesture;
-      if (!g.moved && distance(pt, g.startScreen) > DRAG_THRESHOLD_PX) {
+      if (!g.moved && distance(pt, g.startScreen) > g.thresholdPx) {
         g.moved = true;
         this.setCursor('grabbing');
       }
@@ -869,7 +934,7 @@ export class LabController {
     }
     if (this.gesture.kind === 'wire-bend' && this.gesture.pointerId === event.pointerId) {
       const g = this.gesture;
-      if (!g.moved && distance(pt, g.startScreen) <= DRAG_THRESHOLD_PX) return;
+      if (!g.moved && distance(pt, g.startScreen) <= g.thresholdPx) return;
       const wire = this.scene.getItem(g.wireId);
       const wireDef = wire ? this.defs[wire.defId] : undefined;
       if (!wire || !wireDef || !isWireDef(wireDef)) return;
@@ -898,8 +963,13 @@ export class LabController {
     }
     if (this.gesture.kind === 'item' && this.gesture.pointerId === event.pointerId) {
       const g = this.gesture;
-      if (!g.moved && distance(pt, g.startScreen) > DRAG_THRESHOLD_PX) {
+      // 长按等待期间跟踪抖动：超出长按容差即取消长按，但仍允许继续拖动
+      if (!g.moved && this.longPress.isPending(event.pointerId) && !this.longPress.move(event.pointerId, pt.x, pt.y)) {
+        this.clearLongPressTimer();
+      }
+      if (!g.moved && distance(pt, g.startScreen) > g.thresholdPx) {
         g.moved = true;
+        this.cancelLongPress(event.pointerId);
         this.renderer.draggingId = g.itemId;
         this.setPourControl(null);
         this.setCursor('grabbing');
@@ -923,8 +993,11 @@ export class LabController {
   };
 
   private readonly onPointerUp = (event: PointerEvent): void => {
+    // 被忽略的手掌或额外手指从未进入跟踪表，其抬起事件不得干扰当前手势（例如提前结束双指缩放）
+    if (!this.pointers.has(event.pointerId)) return;
     const gesture = this.gesture;
     this.pointers.delete(event.pointerId);
+    this.cancelLongPress(event.pointerId);
 
     if (gesture.kind === 'pinch') {
       if (this.pointers.size > 0) {

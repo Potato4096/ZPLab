@@ -51,7 +51,7 @@ const DEFAULT_HINTS: readonly (readonly [string, string])[] = [
 ];
 
 const DEFAULT_CANVAS_LABEL =
-  '实验台画布：从道具栏添加物品，拖动摆放；空白处拖动平移，滚轮或双指缩放，选中容器靠近另一容器后向上拖动上方图标控制倾斜角度与倒出量；场景会自动保存为通用存档';
+  '实验台画布：从道具栏添加物品，拖动摆放；空白处拖动平移，滚轮或双指缩放，触屏长按物品可复制一份；选中容器靠近另一容器后向上拖动上方图标控制倾斜角度与倒出量；场景会自动保存为通用存档';
 
 function escapeHtml(value: string): string {
   return value
@@ -66,6 +66,10 @@ export async function mountLab(host: HTMLElement, config: LabConfig): Promise<La
   const paletteDefs = config.palette
     .map((id) => defs[id])
     .filter((def): def is ItemDef => def !== undefined);
+  // 触屏设备在操作提示末尾追加长按提示（鼠标设备不显示，避免误导）
+  const coarsePointer = typeof window.matchMedia === 'function' && window.matchMedia('(pointer: coarse)').matches;
+  const baseHints = config.hints ?? DEFAULT_HINTS;
+  const hints = coarsePointer ? [...baseHints, ['长按物品', '复制一份'] as const] : baseHints;
 
   host.innerHTML = `
     <div class="lab">
@@ -119,7 +123,7 @@ export async function mountLab(host: HTMLElement, config: LabConfig): Promise<La
             <p class="lab-empty__text">从道具栏选择器材添加到实验台，自由开始实验；改动会自动保存为通用存档。</p>
           </div>
           <div class="lab-hint" aria-hidden="true">
-            ${(config.hints ?? DEFAULT_HINTS)
+            ${hints
               .map(([key, text]) => `<span><kbd>${escapeHtml(key)}</kbd> ${escapeHtml(text)}</span>`)
               .join('')}
           </div>
@@ -169,7 +173,17 @@ export async function mountLab(host: HTMLElement, config: LabConfig): Promise<La
   const renderer = new SceneRenderer(canvas, scene, camera, defs);
   renderer.setTheme(getTheme());
   const commandStack = new CommandStack(120);
-  const controller = new LabController({ canvas, renderer, scene, camera, commandStack, defs });
+  // showToast 在下方定义，这里先经可变引用转发，保证控制器构造早于提示函数时也能调用
+  let notice: (message: string) => void = () => {};
+  const controller = new LabController({
+    canvas,
+    renderer,
+    scene,
+    camera,
+    commandStack,
+    defs,
+    onNotice: (message) => notice(message),
+  });
   const toolbarExtra = host.querySelector<HTMLElement>('.lab-ext-toolbar');
   const propsExtra = host.querySelector<HTMLElement>('.lab-props__extra');
   const extension = config.extension && toolbarExtra && propsExtra
@@ -278,6 +292,7 @@ export async function mountLab(host: HTMLElement, config: LabConfig): Promise<La
       toastEl.hidden = true;
     }, 2800);
   };
+  notice = showToast;
 
   scene.events.on('selection:change', updatePropsPanel);
   scene.events.on('item:add', updatePropsPanel);
