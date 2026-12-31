@@ -6,6 +6,9 @@
 
 ### 变更
 
+- 容器吸附改为松手后触发（T58）：
+  - `src/interaction/lab-controller.ts`：拖动物品的移动分支去掉 `findPourSnap` 吸附（拖动中只做网格对齐的自由移动）；改为在 `pointerup` 的 `item` 手势分支判断——拖动过且松手落点命中吸附位（`findPourSnap` ≤ 5 cm、源有液体、目标有余量）时，以吸附坐标作为 `MoveItemCommand` 终点（撤销回到拖动前）；未拖动点击不触发。
+  - `src/interaction/pour-snap.ts` 注释改为松手判定；`tests/interaction/pour-snap.test.ts` 5 条与全量 443 条 / 43 个文件通过；无头 Edge 端到端确认拖动中停在落点 `(8.5, 1)`（等待 900 ms 自动存档）、松手后吸附到 `(6.8, -0.5)`。
 - 溶液显色与试剂瓶标签（T57）：
   - `src/chem/container.ts` 新增 `coloringLiquidEntries(contents)`（有非水溶质时只取溶质显色，水视为无色溶剂不冲淡颜色；只有水时按水自身颜色）与 `reagentLabelText(container)`（取显色条目中体积最大的溶质名称，纯水为「水」，空瓶为空串）。
   - `src/chem/pour.ts` 的 `liquidColorHex` 与 `src/render/shapes.ts` 的 `getLiquidDisplay` 统一改用 `coloringLiquidEntries`，倾倒液流动效与容器液体颜色一致。

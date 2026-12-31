@@ -1003,21 +1003,8 @@ export class LabController {
       }
       if (g.moved) {
         const world = this.camera.screenToWorld(pt.x, pt.y, this.viewport);
-        let x = snap(world.x + g.grabOffset.x, GRID_SNAP_CM);
-        let y = snap(world.y + g.grabOffset.y, GRID_SNAP_CM);
-        // 拖动的容器靠近可盛装容器时自动吸附到其右侧紧贴，口部对齐
-        const dragged = this.scene.getItem(g.itemId);
-        const draggedDef = dragged ? this.defs[dragged.defId] : undefined;
-        if (dragged && draggedDef) {
-          const snapPlacement = findPourSnap({ item: dragged, def: draggedDef }, this.pourCandidates(dragged.id), {
-            x,
-            y,
-          });
-          if (snapPlacement) {
-            x = snapPlacement.x;
-            y = snapPlacement.y;
-          }
-        }
+        const x = snap(world.x + g.grabOffset.x, GRID_SNAP_CM);
+        const y = snap(world.y + g.grabOffset.y, GRID_SNAP_CM);
         if (x !== g.lastValid.x || y !== g.lastValid.y) {
           this.scene.moveItem(g.itemId, x, y);
           g.lastValid = { x, y };
@@ -1187,7 +1174,15 @@ export class LabController {
 
     if (gesture.kind === 'item' && gesture.pointerId === event.pointerId) {
       if (gesture.moved) {
-        this.stack.execute(new MoveItemCommand(this.scene, gesture.itemId, gesture.itemStart, gesture.lastValid));
+        let to = gesture.lastValid;
+        // 松手后才判定吸附：容器落点靠近可盛装容器时，贴到其右侧紧贴并使口部对齐
+        const dragged = this.scene.getItem(gesture.itemId);
+        const draggedDef = dragged ? this.defs[dragged.defId] : undefined;
+        if (dragged && draggedDef) {
+          const placement = findPourSnap({ item: dragged, def: draggedDef }, this.pourCandidates(dragged.id), to);
+          if (placement) to = { x: placement.x, y: placement.y };
+        }
+        this.stack.execute(new MoveItemCommand(this.scene, gesture.itemId, gesture.itemStart, to));
       }
       this.renderer.draggingId = null;
       const item = this.scene.getItem(gesture.itemId);

@@ -1,4 +1,4 @@
-/** 容器靠近吸附：拖动中的容器靠近可盛装容器时，自动贴到被倒入容器右侧并把两者口部对齐。 */
+/** 容器松手时吸附：松手落点靠近可盛装容器时，自动贴到被倒入容器右侧并把两者口部对齐。 */
 
 import { pourCapacityMl } from '../chem/pour';
 import type { Item } from '../core/scene';
@@ -6,7 +6,7 @@ import type { ItemDef } from '../data/items';
 import { getPourMouthLocal, getPourOpeningLocal } from './pour-geometry';
 import type { PourEntity } from './pour-target';
 
-/** 落点与吸附位置的最大距离（cm），超过则脱离吸附。 */
+/** 松手落点与吸附位置的最大距离（cm）。 */
 export const POUR_SNAP_RADIUS_CM = 5;
 
 export interface PourSnapPlacement {
@@ -33,7 +33,7 @@ export function getPourSnapPosition(
 }
 
 /**
- * 拖动中的容器（源）在落点处是否应吸附到某个候选目标（目标有余量且源有液体）。
+ * 松手时容器（源）的落点是否应吸附到某个候选目标（目标有余量且源有液体）。
  * 返回距离最近的吸附目标及吸附后的中心坐标；没有可吸附目标时返回 null。
  */
 export function findPourSnap(
