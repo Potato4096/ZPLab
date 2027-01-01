@@ -14,7 +14,8 @@
  * 避免出现金属氧化物、单质等无法从水溶液中直接析出的固体。
  */
 
-import type { ContainerState, ContentEntry } from '../core/scene';
+import type { ContainerReactionRecord, ContainerState, ContentEntry } from '../core/scene';
+import { cloneReactionHistory } from '../core/scene';
 import { ALL_SUBSTANCES, getSubstance, type SubstancePhase } from '../data/substances';
 import {
   balanceReaction,
@@ -230,6 +231,53 @@ export function containerPhaseFor(substanceId: string): ContentEntry['phase'] {
   return 'liquid';
 }
 
+/** 每个容器最多保留的反应历史条数（超出时丢弃最早的记录）。 */
+const MAX_REACTION_HISTORY = 16;
+
+function reactionRecordKey(record: Pick<ContainerReactionRecord, 'reactants' | 'products'>): string {
+  const side = (terms: readonly { substanceId: string; coefficient: number }[]): string =>
+    terms.map((term) => `${term.substanceId}:${term.coefficient}`).join('+');
+  return `${side(record.reactants)}>${side(record.products)}`;
+}
+
+/** 把本次实际发生的反应并入容器的反应历史：同一方程式累加反应进度，最多保留 16 条。 */
+function recordReactionHistory(
+  container: ContainerState,
+  discovered: readonly DiscoveredReaction[],
+  extents: readonly number[],
+): void {
+  const history = cloneReactionHistory(container.reactionHistory) ?? [];
+  discovered.forEach((item, index) => {
+    const extent = extents[index] ?? 0;
+    if (Math.abs(extent) < 1e-9) return;
+    const reactants = item.reaction.reactants.map((term) => ({
+      substanceId: term.id,
+      coefficient: term.coefficient,
+    }));
+    const products = item.reaction.products.map((term) => ({
+      substanceId: term.id,
+      coefficient: term.coefficient,
+    }));
+    const key = reactionRecordKey({ reactants, products });
+    const existing = history.find((record) => reactionRecordKey(record) === key);
+    if (existing) {
+      existing.extentMol += extent;
+      existing.deltaGKJPerMol = item.deltaGKJPerMol;
+      existing.deltaHKJPerMol = item.deltaHKJPerMol;
+    } else {
+      history.push({
+        reactants,
+        products,
+        deltaGKJPerMol: item.deltaGKJPerMol,
+        deltaHKJPerMol: item.deltaHKJPerMol,
+        extentMol: extent,
+      });
+    }
+  });
+  while (history.length > MAX_REACTION_HISTORY) history.shift();
+  container.reactionHistory = history;
+}
+
 function addInto(target: Record<string, number>, source: Record<string, number>): void {
   for (const [id, value] of Object.entries(source)) {
     if (!(value > 0)) continue;
@@ -330,5 +378,6 @@ export function settleContainerReaction(container: ContainerState, maxSteps: num
   outcome.solidProducedMoles = solidProduced;
   outcome.ventedMoles = vented;
   outcome.deltaTemperatureK = container.tempK - initialTemperatureK;
+  recordReactionHistory(container, discovered, extents);
   return outcome;
 }

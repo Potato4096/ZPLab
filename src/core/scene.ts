@@ -12,6 +12,27 @@ export interface ContentEntry {
   phase: Phase;
 }
 
+/** 反应记录中的一项物质与配平系数。 */
+export interface ReactionTermRecord {
+  substanceId: string;
+  coefficient: number;
+}
+
+/**
+ * 容器内已发生过的反应（供教学面板展示方程式与 Q / K 推导）。
+ * 只记录已观察到的配平反应与累计正向反应进度，属于随存档保留的静态历史。
+ */
+export interface ContainerReactionRecord {
+  reactants: ReactionTermRecord[];
+  products: ReactionTermRecord[];
+  /** 298.15 K 标准吉布斯自由能变 ΔrG°（kJ/mol）。 */
+  deltaGKJPerMol: number;
+  /** 298.15 K 标准焓变 ΔrH°（kJ/mol，放热为负）。 */
+  deltaHKJPerMol: number;
+  /** 累计反应进度（mol，正向为正）。 */
+  extentMol: number;
+}
+
 export interface ContainerState {
   /** 最大容量（mL）。 */
   capacityMl: number;
@@ -20,6 +41,8 @@ export interface ContainerState {
   contents: ContentEntry[];
   tempK: number;
   sealed: boolean;
+  /** 该容器内已发生的反应历史；没有反应时缺省。 */
+  reactionHistory?: ContainerReactionRecord[];
 }
 
 /** 导线端点所接的元件接线柱。 */
@@ -110,13 +133,16 @@ export type SceneEvents = {
 export const DEFAULT_CONTAINER_TEMP_K = 298.15;
 
 export function createContainerState(init: Partial<ContainerState> = {}): ContainerState {
-  return {
+  const container: ContainerState = {
     capacityMl: init.capacityMl ?? 250,
     volumeMl: init.volumeMl ?? init.capacityMl ?? 250,
     contents: init.contents ? init.contents.map((entry) => ({ ...entry })) : [],
     tempK: init.tempK ?? DEFAULT_CONTAINER_TEMP_K,
     sealed: init.sealed ?? false,
   };
+  const history = cloneReactionHistory(init.reactionHistory);
+  if (history) container.reactionHistory = history;
+  return container;
 }
 
 export class Scene {
@@ -231,16 +257,28 @@ export class Scene {
   }
 }
 
+export function cloneReactionHistory(
+  history: readonly ContainerReactionRecord[] | undefined,
+): ContainerReactionRecord[] | undefined {
+  if (!history || history.length === 0) return undefined;
+  return history.map((record) => ({
+    ...record,
+    reactants: record.reactants.map((term) => ({ ...term })),
+    products: record.products.map((term) => ({ ...term })),
+  }));
+}
+
 /** 深拷贝物品状态，避免场景内外共享可变引用（命令快照与撤销重做同样使用）。 */
 export function cloneItemState(state: ItemState): ItemState {
   if (state.kind === 'container') {
-    return {
-      kind: 'container',
-      container: {
-        ...state.container,
-        contents: state.container.contents.map((entry) => ({ ...entry })),
-      },
+    const container: ContainerState = {
+      ...state.container,
+      contents: state.container.contents.map((entry) => ({ ...entry })),
     };
+    const history = cloneReactionHistory(state.container.reactionHistory);
+    if (history) container.reactionHistory = history;
+    else delete container.reactionHistory;
+    return { kind: 'container', container };
   }
   if (state.kind === 'circuit') {
     const circuit: CircuitState = { ...state.circuit };

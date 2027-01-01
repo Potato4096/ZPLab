@@ -6,12 +6,15 @@
 
 import {
   cloneItemState,
+  cloneReactionHistory,
   createCircuitState,
   createContainerState,
   type CircuitState,
+  type ContainerReactionRecord,
   type ContentEntry,
   type ItemInit,
   type ItemState,
+  type ReactionTermRecord,
   type Scene,
   type WireEnd,
 } from '../core/scene';
@@ -130,6 +133,37 @@ function legacyCurveWaypoint(x: number, y: number, rotation: number, curve: Lega
   };
 }
 
+const MAX_STORED_REACTION_HISTORY = 16;
+
+function parseReactionTerm(raw: unknown): ReactionTermRecord | null {
+  if (!isRecord(raw)) return null;
+  const substanceId = raw.substanceId;
+  const coefficient = finiteNumber(raw.coefficient);
+  if (typeof substanceId !== 'string' || substanceId.length === 0) return null;
+  if (coefficient === null || coefficient <= 0) return null;
+  return { substanceId, coefficient };
+}
+
+function parseReactionHistory(raw: unknown): ContainerReactionRecord[] | undefined {
+  if (!Array.isArray(raw)) return undefined;
+  const history: ContainerReactionRecord[] = [];
+  for (const entry of raw) {
+    if (history.length >= MAX_STORED_REACTION_HISTORY) break;
+    if (!isRecord(entry)) continue;
+    if (!Array.isArray(entry.reactants) || !Array.isArray(entry.products)) continue;
+    const reactants = entry.reactants.map(parseReactionTerm).filter((term): term is ReactionTermRecord => term !== null);
+    const products = entry.products.map(parseReactionTerm).filter((term): term is ReactionTermRecord => term !== null);
+    if (reactants.length !== entry.reactants.length || products.length !== entry.products.length) continue;
+    if (reactants.length === 0 || products.length === 0) continue;
+    const deltaGKJPerMol = finiteNumber(entry.deltaGKJPerMol);
+    const deltaHKJPerMol = finiteNumber(entry.deltaHKJPerMol);
+    const extentMol = finiteNumber(entry.extentMol);
+    if (deltaGKJPerMol === null || deltaHKJPerMol === null || extentMol === null) continue;
+    history.push({ reactants, products, deltaGKJPerMol, deltaHKJPerMol, extentMol });
+  }
+  return history.length > 0 ? history : undefined;
+}
+
 function parseContainer(raw: unknown): ItemState | null {
   if (!isRecord(raw)) return null;
   const capacityMl = finiteNumber(raw.capacityMl);
@@ -148,16 +182,23 @@ function parseContainer(raw: unknown): ItemState | null {
     if (phase !== 'solid' && phase !== 'liquid' && phase !== 'gas') continue;
     contents.push({ substanceId, moles, phase });
   }
-  return {
-    kind: 'container',
-    container: {
-      capacityMl,
-      volumeMl,
-      contents,
-      tempK,
-      sealed: raw.sealed === true,
-    },
+  const container = {
+    capacityMl,
+    volumeMl,
+    contents,
+    tempK,
+    sealed: raw.sealed === true,
+  } as {
+    capacityMl: number;
+    volumeMl: number;
+    contents: ContentEntry[];
+    tempK: number;
+    sealed: boolean;
+    reactionHistory?: ContainerReactionRecord[];
   };
+  const reactionHistory = parseReactionHistory(raw.reactionHistory);
+  if (reactionHistory) container.reactionHistory = reactionHistory;
+  return { kind: 'container', container };
 }
 
 function parseCircuitParams(raw: unknown): CircuitParams | undefined {
@@ -317,10 +358,14 @@ function stateForDef(state: ItemState, def: ItemDef): ItemState {
     if (state.kind !== 'container') {
       return { kind: 'container', container: createContainerState({ capacityMl: def.capacityMl }) };
     }
-    return {
-      kind: 'container',
-      container: { ...state.container, contents: state.container.contents.map((entry) => ({ ...entry })) },
+    const container = {
+      ...state.container,
+      contents: state.container.contents.map((entry) => ({ ...entry })),
     };
+    const history = cloneReactionHistory(state.container.reactionHistory);
+    if (history) container.reactionHistory = history;
+    else delete container.reactionHistory;
+    return { kind: 'container', container };
   }
   if (def.circuit) {
     if (state.kind !== 'circuit') return { kind: 'circuit', circuit: createCircuitState() };

@@ -6,6 +6,13 @@
 
 ### 变更
 
+- 教学面板（T23）：
+  - `src/core/scene.ts`：新增 `ReactionTermRecord`、`ContainerReactionRecord` 与 `ContainerState.reactionHistory?`（随存档保留的容器反应历史）；`createContainerState` / `cloneItemState` 深拷贝历史，新增 `cloneReactionHistory`；`src/chem/pour.ts` 的 `cloneContainerState` 同步深拷贝。
+  - `src/chem/reaction.ts`：`settleContainerReaction` 在反应实际发生后把配平反应（物质 id + 系数）、ΔrG°、ΔrH° 与累计进度并入反应历史，同一方程式多次发生累加进度，最多保留 16 条。
+  - 新增 `src/chem/teaching.ts`：`buildTeachingReport(container)` 汇总温度、压强（密闭容器按 `pV = nRT` 求顶空总压与分压，敞口为 1.00 bar）、液相体积、各物质浓度 / 质量 / 分压与每个历史反应的 Q、K、ΔrG°(T)、ΔrG 和方向；提供 `prettyFormula` / `prettyReactionEquation`（下标排版）、`formatNumber`（科学计数法与极限值）、`formatReactionQuotient` / `formatEquilibriumK` / `formatGibbsKJ` / `formatConcentration` / `formatPressureBar` / `formatMoles` / `formatGrams` / `phaseLabel`。
+  - 新增 `src/modules/inorganic/extension.ts`：在左侧属性栏底部渲染可折叠 `<details>` 教学面板，选中内容非空的单个容器时出现，显示统计卡片、当前组成与反应 / Q / K 卡片（带方向徽标），由场景事件驱动刷新；`src/modules/inorganic/index.ts` 挂载扩展并更新提示与无障碍说明。
+  - `src/storage/scene-snapshot.ts`：`parseContainer` 校验并保留反应历史（最多 16 条、非法条目丢弃），`stateForDef` 深拷贝；兼容无该字段的旧存档。`src/styles.css` 新增教学面板样式。
+  - 测试：新增 `tests/chem/teaching.test.ts`（8 条），`tests/storage/scene-snapshot.test.ts` 新增反应历史往返与损坏条目过滤用例；全量 461 条 / 45 个文件通过，`npx tsc --noEmit`、`npm run build` 通过；无头 Edge 端到端 4/4 通过（倾倒后选中烧杯显示方程式、26.2 ℃、1.00 bar（敞口）、5 种物质与 Q/K、方向：正向自发，折叠与展开正常；撤销后回到「当前组成」、25.0 ℃、无沉淀；重做并重新载入后反应历史保持；无脚本异常）。
 - 试剂瓶无限取用与固定标签（T60）：
   - `src/chem/pour.ts`：`pourLiquid` 新增可选参数 `options.keepSource`，为真时仍按体积比例向目标转移，但源容器内容物保持不变。
   - `src/interaction/commands.ts`：`PourCommand` 经 `getItemDef` 识别试剂瓶——试剂瓶作源时 `keepSource: true`（液体不减少、可重复倾倒），试剂瓶作目标时禁止转移（`movedMl = 0`，双方状态不变）。

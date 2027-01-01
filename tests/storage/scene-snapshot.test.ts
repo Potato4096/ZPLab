@@ -506,6 +506,72 @@ describe('场景快照序列化与还原', () => {
     expect(waypointsOf('e')).toEqual([{ x: 1, y: 1 }]);
   });
 
+  it('容器的反应历史随快照往返；损坏的历史条目被忽略', () => {
+    const scene = new Scene();
+    scene.addItem({
+      id: 'beaker',
+      defId: 'beaker',
+      x: 0,
+      y: 0,
+      state: {
+        kind: 'container',
+        container: createContainerState({
+          capacityMl: 500,
+          volumeMl: 500,
+          contents: [{ substanceId: 'water', moles: 5, phase: 'liquid' }],
+          reactionHistory: [
+            {
+              reactants: [
+                { substanceId: 'cuso4-aq', coefficient: 1 },
+                { substanceId: 'naoh-aq', coefficient: 2 },
+              ],
+              products: [
+                { substanceId: 'cuoh2', coefficient: 1 },
+                { substanceId: 'na2so4-aq', coefficient: 1 },
+              ],
+              deltaGKJPerMol: -123.6,
+              deltaHKJPerMol: -150.2,
+              extentMol: 0.01,
+            },
+          ],
+        }),
+      },
+    });
+    const saved = roundTrip(serializeScene(scene));
+    const state = saved.items[0]?.state;
+    expect(state?.kind).toBe('container');
+    if (state?.kind !== 'container') return;
+    expect(state.container.reactionHistory).toHaveLength(1);
+    expect(state.container.reactionHistory?.[0]?.extentMol).toBeCloseTo(0.01, 10);
+    expect(state.container.reactionHistory?.[0]?.products[0]?.substanceId).toBe('cuoh2');
+
+    // 非法条目：缺少产物、负系数、非数值 ΔG 与未知字段被跳过
+    const raw = JSON.parse(JSON.stringify(serializeScene(scene))) as SavedScene;
+    const itemState = raw.items[0]?.state as unknown as { container: Record<string, unknown> };
+    const container = itemState.container;
+    container.reactionHistory = [
+      ...((container.reactionHistory as unknown[]) ?? []),
+      { reactants: [{ substanceId: 'a', coefficient: 1 }], products: [], deltaGKJPerMol: -1, deltaHKJPerMol: -1, extentMol: 1 },
+      { reactants: [{ substanceId: 'a', coefficient: -2 }], products: [{ substanceId: 'b', coefficient: 1 }], deltaGKJPerMol: -1, deltaHKJPerMol: -1, extentMol: 1 },
+      { reactants: [{ substanceId: 'a', coefficient: 1 }], products: [{ substanceId: 'b', coefficient: 1 }], deltaGKJPerMol: 'x', deltaHKJPerMol: -1, extentMol: 1 },
+      'broken',
+    ];
+    const parsed = parseSavedScene(raw);
+    const parsedState = parsed?.items[0]?.state;
+    expect(parsedState?.kind).toBe('container');
+    if (parsedState?.kind !== 'container') return;
+    expect(parsedState.container.reactionHistory).toHaveLength(1);
+
+    // 容器历史在还原时被深拷贝，场景内修改不影响快照
+    const restored = new Scene();
+    restoreScene(restored, saved, DEFS);
+    const restoredState = restored.getItem('beaker')?.state;
+    expect(restoredState?.kind).toBe('container');
+    if (restoredState?.kind !== 'container') return;
+    restoredState.container.reactionHistory?.[0]?.reactants.push({ substanceId: 'x', coefficient: 1 });
+    expect(state.container.reactionHistory?.[0]?.reactants).toHaveLength(2);
+  });
+
   it('序列化产生的快照带有当前 schema 版本常量可供存储层校验', () => {
     expect(SAVE_SCHEMA_VERSION).toBe(1);
   });

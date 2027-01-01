@@ -1,6 +1,7 @@
 /** 容器倾倒：按体积比例在容器间转移液相物质，受目标剩余容量限制。 */
 
 import type { ContainerState, ContentEntry } from '../core/scene';
+import { cloneReactionHistory } from '../core/scene';
 import { getSubstanceVisual, liquidVolumeForMoles } from '../data/substances';
 import { coloringLiquidEntries, liquidVolumeMl, remainingCapacityMl } from './container';
 
@@ -14,10 +15,14 @@ export interface PourResult {
 const EPSILON = 1e-12;
 
 export function cloneContainerState(state: ContainerState): ContainerState {
-  return {
+  const clone: ContainerState = {
     ...state,
     contents: state.contents.map((entry) => ({ ...entry })),
   };
+  const history = cloneReactionHistory(state.reactionHistory);
+  if (history) clone.reactionHistory = history;
+  else delete clone.reactionHistory;
+  return clone;
 }
 
 /** 两个不同容器之间最多可倾倒的体积（mL）。 */

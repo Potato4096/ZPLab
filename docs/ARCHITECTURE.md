@@ -57,6 +57,7 @@ interface ContainerState {
   volumeMl: number;           // 容器容积，用于气体压强计算（m³）
   tempK: number;
   sealed: boolean;            // 密闭容器才计算气相压强
+  reactionHistory?: ContainerReactionRecord[]; // 已发生反应：配平反应、ΔrG°/ΔrH°、累计进度（T23）
 }
 ```
 
@@ -89,7 +90,7 @@ interface ContainerState {
 8. **容器反应推进**（`settleContainerReaction(container, maxSteps = 200)`）：无液相或无发现反应时返回未变化；以液相体积为 `volumeL`、密封容器剩余容积为顶空（敞口为 0）建 `ChemicalVessel`，循环 `stepChemicalVessel(vessel, vesselReactions, 0.05, { ventPressureBar: sealed ? Infinity : 0, thermal: true })` 直至 `settled` 或步数用尽（表观速率常数 1000 mol/(L·s)、活化能 50 kJ/mol，常见体系约 10 s 模拟时间内基本反应完）；累计进度 ≥ 1e-6 mol 时按 `containerPhaseFor`（solid / gas 按物质相态，其余为 liquid）写回 `contents`（保留原物质顺序并追加新物质、去掉近零条目）与 `tempK`，返回 `ReactionOutcome`：命中方程式、ΔrG°、ΔrH°、进度，气体 / 固体生成总量，逸出量与温度变化。
 9. **实验台接入与现象**（T55 / T22，试剂瓶规则见 T60）：`PourCommand` 构造时在 `pourLiquid` 后调用 `settleContainerReaction(targetAfter)` 并把结果存为只读 `reaction`（源为试剂瓶时 `keepSource` 不消耗源液体，目标为试剂瓶时拒绝转移），`execute / undo` 整体替换源与目标容器快照，撤销 / 重做一步恢复全部内容物、沉淀与温度；`LabController.finishPourGesture` 把 `reaction` 交给 `SceneRenderer.addReactionEffect`。渲染层 `drawItemShape` 在液体之后按固相绘制底部沉淀层（`getSolidDisplay` 体积加权取色与厚度、`paintSediment` 渐变与颗粒）并在气相生成 > 1e-5 mol 时播放 2.2–4.2 s 的上升气泡（`paintBubbles`）；液相颜色按显色条目（除水外溶质，纯水时取水）按体积加权混合，随反应后离子组成实时变化；试剂瓶标签按 `ItemDef.reagent` 的规格名称固定绘制（`reagentLabelForSpec`，T60），不随瓶内状态变化；放热 / 吸热经 `tempK` 体现在属性栏温度与液柱上；`src/render/liquid-level.ts` 为每种器皿登记液面剖面（含试剂瓶），倾斜时按剖面采样求水平液面，未登记形状退回线性剖面。
 
-教学面板为可选功能：选中容器后展开，显示该容器内正在进行或已发生的反应方程式、各物质浓度、温度、压强，以及 Q 与 K 等推导量。
+教学面板（T23，可选折叠面板，位于无机化学左侧属性栏底部）：选中一个内容非空的容器时由 `src/modules/inorganic/extension.ts` 渲染 `buildTeachingReport(container)`（`src/chem/teaching.ts`，纯计算）的结果——温度、压强（敞口为 1.00 bar 环境压强；密闭容器按顶空气体 `pV = nRT` 求总压与各气体分压）、液相体积、各物质（液相浓度 mol/L、沉淀质量 g 与物质的量、气相分压），以及容器 `reactionHistory` 中每个已发生反应的方程式（带下标排版）、ΔrG°、ΔrH°、反应进度、当前组成与温度下由 `evaluateReaction` 算出的 Q、K、ΔrG 与方向。反应历史由 `settleContainerReaction` 在反应实际发生后写入并随存档保留（同一方程式多次发生合并累加进度，最多 16 条），撤销 / 重做随容器快照一并恢复；旧存档没有该字段时面板仅显示当前组成，显示「尚未发生反应」。
 
 ## 6. 力学引擎
 
@@ -179,7 +180,7 @@ interface ContainerState {
 
 - 设置类小数据存 `localStorage`（如主题、音效开关与音量 `zplab:settings`，其中 `theme`、`sound`、`volume` 字段并列，`schemaVersion: 1`）；实验存档统一由 `src/storage/` 管理，所有持久化结构都带 `schemaVersion`，读取时容错解析、损坏或旧版本数据忽略而非报错。
 - 不使用 cookies 存储实验数据。不提供云同步与后端上传，模板分享通过本地文件导出 / 导入完成。
-- **统一存档格式**：`SavedScene { items: SavedItem[], view?: SavedView }`（`SAVE_SCHEMA_VERSION = 1`，`src/storage/scene-snapshot.ts`）。`serializeScene(scene, view?)` 只保留用户可编辑状态——容器完整保留；电路只保留 `closed / lengthCm / left / right / waypoints / params`，剔除求解器写回的亮度、读数、功率、机械功率、转速等动态量；`params` 只含用户改过的参数键，读取与还原时按元件类型经 `sanitizeCircuitParams` 校验、钳制并丢弃未知字段；`parseSavedScene` 逐条校验（重复 id、非法数值、非法状态、容器缺容量或温度、内容物非法相态或负摩尔数等一律过滤）；`restoreScene(scene, saved, defs)` 清空后按快照还原、跳过未知 `defId` 并按物品定义归一状态，返回 `{ added, skipped }`。
+- **统一存档格式**：`SavedScene { items: SavedItem[], view?: SavedView }`（`SAVE_SCHEMA_VERSION = 1`，`src/storage/scene-snapshot.ts`）。`serializeScene(scene, view?)` 只保留用户可编辑状态——容器完整保留（含可选的反应历史 `reactionHistory`，最多 16 条）；电路只保留 `closed / lengthCm / left / right / waypoints / params`，剔除求解器写回的亮度、读数、功率、机械功率、转速等动态量；`params` 只含用户改过的参数键，读取与还原时按元件类型经 `sanitizeCircuitParams` 校验、钳制并丢弃未知字段；`parseSavedScene` 逐条校验（重复 id、非法数值、非法状态、容器缺容量或温度、内容物非法相态或负摩尔数等一律过滤）；`restoreScene(scene, saved, defs)` 清空后按快照还原、跳过未知 `defId` 并按物品定义归一状态，返回 `{ added, skipped }`。
 - **存档记录**：`StoredSave { id, moduleId, kind: 'auto' | 'local', name, schemaVersion, savedAt, scene }`（`src/storage/save-store.ts`）。`kind: 'auto'` 为「通用存档」，每个板块固定一条 `auto:<moduleId>`；`kind: 'local'` 为本地存档，id 以 `local:` 开头，支持保存、按时间倒序列出、读取与删除（`removeLocalSave` 拒绝删除非 `local:` 记录）。
 - **存储降级**：`openSaveStore()` 依次尝试 `IndexedDbSaveStore`（库 `zplab-saves`，对象仓库 `saves`，`keyPath: id`，索引 `moduleId`）→ `LocalStorageSaveStore`（键 `zplab:saves:v1`，外层 `{ schemaVersion, records }`，写入前探测可写）→ `MemorySaveStore`（`persistent = false`，仅本次会话有效，面板给出提示）。
 - **自动保存**：`SceneAutoSaver`（`src/storage/auto-save.ts`）监听场景 `item:add / item:remove / item:move / item:change` 与 `scene:clear`，500 ms 防抖后写入通用存档；写操作串行排队，失败置 `error` 状态不抛出；载入存档期间 `suspend()` 暂停，`flush()` 立即落盘（页面隐藏 / 离开时调用），`dispose()` 停止监听并落盘未保存改动。`LabController` 提供 `getView / setView / snapshot / restore` 以随存档恢复相机视野。
@@ -207,7 +208,8 @@ interface ContainerState {
 | 化学引擎：热力学平衡与方向判据（活度、Q、K、ΔrG、平衡反应进度）与 Ksp 溶解度 | 已完成（`src/chem/equilibrium.ts`） |
 | 化学引擎：动力学积分与容器模型（阿伦尼乌斯速率、子步推进、放热 / 吸热、气体逸出、固体析出） | 已完成（`src/chem/kinetics.ts`） |
 | 化学引擎：反应发现（元素守恒配平 + ΔrG° 驱动力）与容器反应推进、实验台接入（`PourCommand.reaction`、试剂瓶 9 种与 `reagent-bottle.svg`、沉淀层 / 气泡动效 / 沉淀行、撤销重做） | 已完成（`src/chem/reaction.ts`、`src/interaction/commands.ts`、`src/interaction/lab-controller.ts`、`src/render/shapes.ts`、`src/render/renderer.ts`、`src/data/items.ts`、`src/chem/container.ts`、`src/ui/lab.ts`；T55） |
-| 化学引擎：离子级溶解平衡、教学面板（方程式、浓度、温度、压强、Q/K） | 计划中 |
+| 化学引擎：教学面板（可选折叠面板：反应方程式与 ΔrG°/ΔrH°、各物质浓度 / 质量 / 分压、温度、压强、Q/K 与方向；容器反应历史随存档保留） | 已完成（`src/chem/teaching.ts`、`src/modules/inorganic/extension.ts`、`src/core/scene.ts` 的 `reactionHistory`、`src/chem/reaction.ts`；T23） |
+| 化学引擎：离子级溶解平衡 | 计划中 |
 | 电学模块骨架与电路元件（规格、接线柱、状态、17 个 SVG 素材，共 12 种元件） | 已完成（`src/electricity/`、`src/modules/electricity/`） |
 | 电学求解器（MNA 节点法、二极管肖克利模型与牛顿迭代、电动机机械功率与转速、场景网表、亮度与电表读数） | 已完成（`src/electricity/mna.ts`、`circuit.ts`、`params.ts`） |
 | 电学接线交互、开关切换与动态渲染 | 已完成（`src/electricity/wire.ts`、`src/modules/electricity/extension.ts`、`src/render/shapes.ts`、`src/render/renderer.ts`） |
