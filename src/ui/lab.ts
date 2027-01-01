@@ -14,7 +14,7 @@ import { drawDefPreview } from '../render/shapes';
 import { SceneAutoSaver } from '../storage/auto-save';
 import { listCloudSaves } from '../storage/cloud-saves';
 import { presetGuideFor } from '../storage/preset-guide';
-import { openSaveStore, readAutoSave } from '../storage/save-store';
+import { listLocalSaves, openSaveStore, readAutoSave } from '../storage/save-store';
 import { restoreScene, serializeScene, type RestoreResult, type SavedScene } from '../storage/scene-snapshot';
 import type { LabExtensionFactory } from '../modules/types';
 import { createGuidePanel, type GuidePanelHandle } from './guide-panel';
@@ -587,6 +587,15 @@ export async function mountLab(host: HTMLElement, config: LabConfig): Promise<La
     layer: presetLayer,
     presets,
     getCurrentId: () => (sceneOrigin.kind === 'cloud' ? sceneOrigin.id : null),
+    getCurrentTemplateId: () => (sceneOrigin.kind === 'local' ? sceneOrigin.id : null),
+    listTemplates: () => listLocalSaves(store, config.moduleId),
+    loadTemplate: (template) => {
+      const result = applySceneData(template.scene);
+      sceneOrigin = { kind: 'local', id: template.id, name: template.name };
+      guidePanel?.close();
+      const skipped = result.skipped > 0 ? `（跳过 ${result.skipped} 件本板块不支持的物品）` : '';
+      showToast(`已载入我的实验《${template.name}》${skipped}`);
+    },
     hasItems: () => scene.size > 0,
     loadPreset: (preset) => {
       const result = applySceneData(preset.scene);

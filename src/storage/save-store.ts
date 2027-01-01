@@ -11,6 +11,8 @@ export type SaveKind = 'auto' | 'local';
 
 export const AUTO_SAVE_NAME = '通用存档';
 export const SAVE_NAME_MAX_LENGTH = 40;
+/** 本地实验说明的最大长度。 */
+export const SAVE_NOTE_MAX_LENGTH = 60;
 export const LOCAL_SAVES_STORAGE_KEY = 'zplab:saves:v1';
 
 export interface StoredSave {
@@ -18,6 +20,8 @@ export interface StoredSave {
   moduleId: string;
   kind: SaveKind;
   name: string;
+  /** 可选的一句话说明（模板用途等），旧存档没有该字段。 */
+  note?: string;
   schemaVersion: number;
   savedAt: number;
   scene: SavedScene;
@@ -49,11 +53,13 @@ export function parseStoredSave(raw: unknown): StoredSave | null {
   const scene = parseSavedScene(raw.scene);
   if (!scene) return null;
   const name = typeof raw.name === 'string' ? raw.name : '';
+  const note = typeof raw.note === 'string' ? normalizeSaveNote(raw.note) : '';
   return {
     id: raw.id,
     moduleId: raw.moduleId,
     kind: raw.kind,
     name,
+    ...(note.length > 0 ? { note } : {}),
     schemaVersion: SAVE_SCHEMA_VERSION,
     savedAt,
     scene,
@@ -61,11 +67,13 @@ export function parseStoredSave(raw: unknown): StoredSave | null {
 }
 
 function cloneStored(save: StoredSave): StoredSave {
+  const note = normalizeSaveNote(save.note ?? '');
   return {
     id: save.id,
     moduleId: save.moduleId,
     kind: save.kind,
     name: save.name,
+    ...(note.length > 0 ? { note } : {}),
     schemaVersion: SAVE_SCHEMA_VERSION,
     savedAt: save.savedAt,
     scene: cloneSavedScene(save.scene),
@@ -321,6 +329,11 @@ export function normalizeSaveName(raw: string, fallback = '未命名实验'): st
   return cleaned.length > 0 ? cleaned : fallback;
 }
 
+/** 规范化本地实验说明：去首尾空白、合并连续空白、限制长度；空说明返回空串（即不保存说明）。 */
+export function normalizeSaveNote(raw: string): string {
+  return raw.trim().replace(/\s+/g, ' ').slice(0, SAVE_NOTE_MAX_LENGTH);
+}
+
 export async function readAutoSave(store: SaveStore, moduleId: string): Promise<StoredSave | null> {
   return store.get(autoSaveId(moduleId));
 }
@@ -361,18 +374,69 @@ export async function createLocalSave(
   name: string,
   scene: SavedScene,
   savedAt = Date.now(),
+  note = '',
 ): Promise<StoredSave> {
+  const cleanedNote = normalizeSaveNote(note);
   const record: StoredSave = {
     id: nextLocalId(moduleId, savedAt),
     moduleId,
     kind: 'local',
     name: normalizeSaveName(name),
+    ...(cleanedNote.length > 0 ? { note: cleanedNote } : {}),
     schemaVersion: SAVE_SCHEMA_VERSION,
     savedAt,
     scene: cloneSavedScene(scene),
   };
   await store.put(record);
   return record;
+}
+
+/**
+ * 重命名本地存档并可选更新说明；不改变场景内容与保存时间（列表排序不变）。
+ * 非本地存档、记录不存在或板块不符时返回 null。
+ */
+export async function renameLocalSave(
+  store: SaveStore,
+  id: string,
+  name: string,
+  note?: string,
+): Promise<StoredSave | null> {
+  if (!id.startsWith('local:')) return null;
+  const current = await store.get(id);
+  if (!current || current.kind !== 'local') return null;
+  const cleanedName = normalizeSaveName(name, current.name);
+  const cleanedNote = normalizeSaveNote(note ?? current.note ?? '');
+  const record: StoredSave = {
+    ...current,
+    name: cleanedName,
+    ...(cleanedNote.length > 0 ? { note: cleanedNote } : {}),
+  };
+  if (cleanedNote.length === 0) delete record.note;
+  await store.put(record);
+  return cloneStored(record);
+}
+
+/**
+ * 用新的场景内容覆盖更新本地存档（保留名称、说明与 id），保存时间更新为当前时间。
+ * 非本地存档或记录不存在时返回 null。
+ */
+export async function overwriteLocalSave(
+  store: SaveStore,
+  id: string,
+  scene: SavedScene,
+  savedAt = Date.now(),
+): Promise<StoredSave | null> {
+  if (!id.startsWith('local:')) return null;
+  const current = await store.get(id);
+  if (!current || current.kind !== 'local') return null;
+  const record: StoredSave = {
+    ...current,
+    savedAt,
+    schemaVersion: SAVE_SCHEMA_VERSION,
+    scene: cloneSavedScene(scene),
+  };
+  await store.put(record);
+  return cloneStored(record);
 }
 
 /** 删除本地存档；通用存档（auto）不允许通过此入口删除。 */

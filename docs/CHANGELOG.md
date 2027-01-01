@@ -6,6 +6,12 @@
 
 ### 变更
 
+- 自定义实验模板保存与再编辑（T63）：
+  - `src/storage/save-store.ts`：`StoredSave` 新增可选 `note?: string`，新增 `SAVE_NOTE_MAX_LENGTH = 60` 与 `normalizeSaveNote`；`createLocalSave` 增加可选说明参数，`parseStoredSave` / `cloneStored` 容错保留说明且空说明不写字段（`schemaVersion` 仍为 1，旧记录照常读取）；新增 `renameLocalSave(store, id, name, note?)`（只接受 `local:` 记录，不改场景、id 与 `savedAt`）与 `overwriteLocalSave(store, id, scene, savedAt?)`（保留名称与说明，替换为深拷贝场景并刷新时间），二者拒绝通用存档与不存在的记录。
+  - `src/ui/save-panel.ts`：保存表单新增可选说明输入（`data-save="note-input"`，`maxlength=60`）；本地存档行显示说明并提供「读取 / 更新 / 重命名 / 删除」按钮，更新与删除需 3.5 秒内二次确认（`确认更新` / `确认删除`），空实验台更新提示「实验台是空的，无法更新本地存档」；重命名改为行内表单（名称 + 说明，Escape / 取消退出编辑），保存后同步当前来源名称；来源条文案补充可用「更新」覆盖保存。
+  - `src/ui/preset-panel.ts`：「选择实验」面板置顶新增「我的实验」分组（仅当本板块有本地存档时显示，异步刷新并防止请求竞态），显示名称、物品数、保存时间与说明，标记「当前」并支持载入 / 重新载入；说明文案按教材实验与我的实验数量变化。`src/ui/lab.ts` 接入 `listLocalSaves` 与载入回调（恢复场景、收起引导、来源设为本地存档、提示「已载入我的实验《名称》」）。
+  - `src/styles.css`：新增 `.save-form--stack` 网格、`.save-rename` 行内表单、`.save-row__note`、`.save-row__actions` 换行与 `.save-btn.is-confirming` 强调态；≤520px 时重命名表单纵向占满行宽、输入框保持 34px 高。
+  - 测试：`tests/storage/save-store.test.ts` 新增 5 条（说明规范化、说明保存与旧记录容错、重命名、覆盖更新、localStorage 持久化）；全量 483 条 / 48 个文件通过，`npx tsc --noEmit`、`npm run build` 通过；无头 Edge 端到端 9/9 通过（保存带说明、重命名与 Escape 取消、更新二次确认、清空实验台后从「我的实验」载入、刷新保留、空实验台更新提示、删除二次确认、移动端 390×844 排版；无脚本异常）。
 - 色弱友好配色（T29）：
   - 设置与主题：`src/core/theme.ts` 新增 `ColorVisionMode`；`src/ui/theme.ts` 新增 `getColorVisionMode` / `toggleColorVisionMode` / `syncPaletteToggles`，`palette` 写入 `zplab:settings`（`schemaVersion: 1`）并设置根元素 `data-palette`，主题或配色变化时通知 Canvas 重绘；四个页面的首屏内联脚本同步读取 `palette`，刷新无闪烁。
   - 入口：新增 `assets/ui/colorblind.svg` 与 `ICON.colorblind`，主页页头与实验台工具栏新增 `data-action="colorblind-toggle"` 按钮（`aria-pressed` 与「开启 / 关闭色弱友好配色」文案同步，开启时高亮）；`src/main.ts` 与 `src/ui/module-page.ts` 事件委托切换。

@@ -6,14 +6,18 @@ import {
   LocalStorageSaveStore,
   MemorySaveStore,
   SAVE_NAME_MAX_LENGTH,
+  SAVE_NOTE_MAX_LENGTH,
   autoSaveId,
   createLocalSave,
   listLocalSaves,
   normalizeSaveName,
+  normalizeSaveNote,
   openSaveStore,
+  overwriteLocalSave,
   parseStoredSave,
   readAutoSave,
   removeLocalSave,
+  renameLocalSave,
   saveCloudAsLocal,
   writeAutoSave,
   type StoredSave,
@@ -122,6 +126,105 @@ describe('存档仓库（内存与 localStorage）', () => {
     expect(normalizeSaveName('x'.repeat(60), '回退')).toHaveLength(SAVE_NAME_MAX_LENGTH);
   });
 
+  it('说明规范化：去空白、合并空格、限制长度，空说明不保存', () => {
+    expect(normalizeSaveNote('  课堂   演示  ')).toBe('课堂 演示');
+    expect(normalizeSaveNote('   ')).toBe('');
+    expect(normalizeSaveNote('说'.repeat(100))).toHaveLength(SAVE_NOTE_MAX_LENGTH);
+    expect(SAVE_NOTE_MAX_LENGTH).toBe(60);
+  });
+
+  it('本地存档可带可选说明；空说明与旧存档不带 note 字段', async () => {
+    const store = new MemorySaveStore();
+    const withNote = await createLocalSave(store, 'inorganic', '硫酸铜实验', sceneWith('a'), 1000, '  中和   反应演示 ');
+    expect(withNote.note).toBe('中和 反应演示');
+    expect(withNote.schemaVersion).toBe(SAVE_SCHEMA_VERSION);
+
+    const withoutNote = await createLocalSave(store, 'inorganic', '纯碱实验', sceneWith('b'), 2000, '   ');
+    expect('note' in withoutNote).toBe(false);
+    expect('note' in (await store.get(withoutNote.id) as StoredSave)).toBe(false);
+
+    const loaded = await store.get(withNote.id);
+    expect(loaded?.note).toBe('中和 反应演示');
+
+    // 解析容错：旧记录没有 note、note 非字符串或全空白都被忽略
+    const { note: _dropped, ...legacy } = withNote;
+    expect(parseStoredSave(legacy)?.note).toBeUndefined();
+    expect('note' in (parseStoredSave(legacy) as StoredSave)).toBe(false);
+    expect(parseStoredSave({ ...withNote, note: 42 })?.note).toBeUndefined();
+    expect(parseStoredSave({ ...withNote, note: '   ' })?.note).toBeUndefined();
+    expect(parseStoredSave({ ...withNote, note: '  新 说明 ' })?.note).toBe('新 说明');
+  });
+
+  it('重命名本地存档可同时更新名称与说明，不改变场景、id 与保存时间', async () => {
+    const store = new MemorySaveStore();
+    const created = await createLocalSave(store, 'inorganic', '旧名字', sceneWith('a'), 1000, '旧说明');
+
+    const renamed = await renameLocalSave(store, created.id, '  新   名字  ', '  新  说明 ');
+    expect(renamed).toMatchObject({
+      id: created.id,
+      moduleId: 'inorganic',
+      kind: 'local',
+      name: '新 名字',
+      note: '新 说明',
+      savedAt: 1000,
+    });
+    expect(renamed?.scene).toEqual(created.scene);
+    expect((await listLocalSaves(store, 'inorganic')).map((record) => record.name)).toEqual(['新 名字']);
+
+    // 名称留空保留原名称；说明留空移除 note；省略说明保留原说明
+    const keepName = await renameLocalSave(store, created.id, '   ', undefined);
+    expect(keepName).toMatchObject({ name: '新 名字', note: '新 说明' });
+    const clearNote = await renameLocalSave(store, created.id, '新 名字', '');
+    expect(clearNote?.name).toBe('新 名字');
+    expect(clearNote?.note).toBeUndefined();
+    expect('note' in (clearNote as StoredSave)).toBe(false);
+    const again = await renameLocalSave(store, created.id, '第三次改名');
+    expect(again?.note).toBeUndefined();
+
+    // 通用存档、未知 id 与不存在的记录不会被重命名
+    await writeAutoSave(store, 'inorganic', sceneWith('auto'), 1500);
+    expect(await renameLocalSave(store, autoSaveId('inorganic'), '不该改名')).toBeNull();
+    expect(await renameLocalSave(store, 'local:inorganic:404', '不该改名')).toBeNull();
+    expect(await readAutoSave(store, 'inorganic')).toMatchObject({ name: AUTO_SAVE_NAME });
+  });
+
+  it('用当前场景覆盖更新本地存档：保留名称与说明，刷新保存时间并排到最前', async () => {
+    const store = new MemorySaveStore();
+    const first = await createLocalSave(store, 'inorganic', '第一个', sceneWith('a'), 1000, '演示说明');
+    const second = await createLocalSave(store, 'inorganic', '第二个', sceneWith('b'), 2000);
+    const updatedScene: SavedScene = {
+      items: [
+        ...sceneWith('a').items,
+        { id: 'item-2', defId: 'glass-rod', x: 5, y: 6, rotation: 0, z: 1, state: { kind: 'plain' } },
+      ],
+      view: { centerX: 3, centerY: -2, zoom: 14 },
+    };
+
+    const updated = await overwriteLocalSave(store, first.id, updatedScene, 5000);
+    expect(updated).toMatchObject({
+      id: first.id,
+      name: '第一个',
+      note: '演示说明',
+      savedAt: 5000,
+      schemaVersion: SAVE_SCHEMA_VERSION,
+    });
+    expect(updated?.scene.items).toHaveLength(2);
+    expect(updated?.scene.view).toEqual({ centerX: 3, centerY: -2, zoom: 14 });
+    expect(updated?.scene).toEqual(updatedScene);
+    // 源场景后续修改不影响已覆盖内容
+    updatedScene.items.pop();
+    const list = await listLocalSaves(store, 'inorganic');
+    expect(list.map((record) => record.id)).toEqual([first.id, second.id]);
+    expect(list[0]?.scene.items).toHaveLength(2);
+    expect(list[1]?.scene.items).toHaveLength(1);
+
+    // 通用存档、未知 id 不会被覆盖
+    await writeAutoSave(store, 'inorganic', sceneWith('auto'), 1500);
+    expect(await overwriteLocalSave(store, autoSaveId('inorganic'), updatedScene, 6000)).toBeNull();
+    expect(await overwriteLocalSave(store, 'local:inorganic:404', updatedScene, 6000)).toBeNull();
+    expect((await readAutoSave(store, 'inorganic'))?.savedAt).toBe(1500);
+  });
+
   it('云存档转为本地存档：复制场景与名称，不改变云存档本身', async () => {
     const store = new MemorySaveStore();
     const cloudScene = sceneWith('cloud');
@@ -171,7 +274,7 @@ describe('存档仓库（内存与 localStorage）', () => {
     const store = new LocalStorageSaveStore(storage);
     expect(store.persistent).toBe(true);
 
-    const saved = await createLocalSave(store, 'inorganic', '酸碱实验', sceneWith('a'), 1000);
+    const saved = await createLocalSave(store, 'inorganic', '酸碱实验', sceneWith('a'), 1000, '带说明的存档');
     await writeAutoSave(store, 'inorganic', sceneWith('auto'), 1100);
 
     const raw = JSON.parse(storage.getItem(LOCAL_SAVES_STORAGE_KEY) ?? '{}') as {
@@ -185,6 +288,13 @@ describe('存档仓库（内存与 localStorage）', () => {
     expect((await listLocalSaves(reopened, 'inorganic')).map((record) => record.id)).toEqual([saved.id]);
     expect((await readAutoSave(reopened, 'inorganic'))?.scene).toEqual(sceneWith('auto'));
     expect(await reopenGet(reopened, saved.id)).toEqual(saved);
+    expect((await reopenGet(reopened, saved.id))?.note).toBe('带说明的存档');
+
+    // 重命名与覆盖更新同样持久化到 localStorage
+    await renameLocalSave(reopened, saved.id, '改过名的实验', '新的说明');
+    await overwriteLocalSave(reopened, saved.id, sceneWith('overwritten'), 1500);
+    const persisted = await new LocalStorageSaveStore(storage).get(saved.id);
+    expect(persisted).toMatchObject({ name: '改过名的实验', note: '新的说明', savedAt: 1500 });
 
     await removeLocalSave(reopened, saved.id);
     expect(await listLocalSaves(new LocalStorageSaveStore(storage), 'inorganic')).toEqual([]);
