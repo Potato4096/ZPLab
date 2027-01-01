@@ -6,6 +6,11 @@
 
 ### 变更
 
+- 物质库扩充与数据校对（T66）：
+  - `src/data/substances.ts`：物质库 200 → 300 种，新增 100 条——单质与气体 16 种（氟气、氦 / 氖 / 氩 / 氪气、锂、铷、铯、锶、钛、硼、铂、金、钨、白磷、金刚石）；氧化物与氢氧化物 15 种（SnO₂、NiO、CoO、TiO₂、Mn₃O₄、V₂O₅、B₂O₃、Li₂O、CdO、WO₃、Pb₃O₄、SrO、Zn(OH)₂、Mn(OH)₂、LiOH）；酸 2 种（次氯酸、硼酸）；盐类固体 24 种（KHCO₃、KHSO₄、KH₂PO₄、Na₃PO₄、NaClO₃、KClO₄、K₂CrO₄、CH₃COONa、CaF₂、Ca₃(PO₄)₂、ZnCO₃、MnCO₃、NaF、NaBr、NaI、MnSO₄、PbI₂、NaNO₂、LiCl、NH₄Br、石膏、芒硝、碳酸钠晶体、CuCl）；盐溶液 35 种（磷酸钠 / 氢盐 / 二氢盐与磷酸铵盐、亚硫酸钠 / 钾、次氯酸钠、铬酸钾 / 重铬酸钾、碳酸氢钙 / 镁 / 钡、碳酸铵、醋酸铵 / 钠 / 钾 / 铅、硫酸氢钾 / 铵、氟化钠、溴化钠、碘化钠、氯化锰、硫酸锰、硝酸锌 / 锰 / 亚铁 / 铝 / 铅、硫酸铝、磷酸二氢钙 / 铵 / 氢二铵）；有机物 8 种（苯酚、苯甲酸、丙酮、乙烷、丙烷、丙烯、甲苯、正丙醇）。溶液条目的 ΔfH° / ΔfG° 取对应离子标准值之和；新增难溶物补齐 Ksp 并与 ΔG 自洽（Zn(OH)₂、Mn(OH)₂、CaF₂、Ca₃(PO₄)₂、ZnCO₃、MnCO₃、PbI₂、CuCl）；水合物以水合放热校对。
+  - 反应发现（沿用既有三条产物池过滤，不新增规则）：新增 `2NaOH + ZnSO4 → Na2SO4 + Zn(OH)2`、`MnCl2 + 2NaOH → 2NaCl + Mn(OH)2`、`Na2CO3 + ZnSO4 → Na2SO4 + ZnCO3`、`CaCl2 + 2NaF → 2NaCl + CaF2`、`3CaCl2 + 2Na3PO4 → 6NaCl + Ca3(PO4)2`、`2KI + Pb(NO3)2 → 2KNO3 + PbI2`、`Cu + CuCl2 → 2CuCl`、`H2SO4 + 2K2CrO4 → H2O + K2SO4 + K2Cr2O7`、`Al2(SO4)3 + 6NaOH → 2Al(OH)3 + 3Na2SO4` 等路径；`CH3COOH + NaOH → H2O + CH3COONa`、`2CH3COOH + Na2CO3 → H2O + CO2 + 2CH3COONa`、`NaOH + CH3COONH4 → H2O + NH3 + CH3COONa` 修正了此前醋酸与强碱生成 H₂ 与碳酸钠的假路径；苯酚、正丙醇、丙酮、甲苯只发现完全燃烧。
+  - 取舍说明：甲酸、草酸、乙二醇、碳酸亚铁因扩库后会引入明显不合理的分解或氧化还原路径而未入库；未建模氧化态 / 酸碱度的既有边界仍存在（如 `H2O2 + MnO2` 额外发现生成 Mn(OH)₂ 的路径），已在任务文档记录。
+  - 测试：`tests/chem/substances.test.ts` 新增 2 条（共 10 条：第二批物质的摩尔质量 / 相态 / pKa / Ksp 抽查；溶液离子求和、水合放热与难溶物数据自洽），`tests/chem/reaction.test.ts` 新增 6 条（共 30 条：新增沉淀、醋酸中和 / 复分解、铬酸盐与铝盐、有机物燃烧、不合理路径排除、Zn(OH)₂ 固相析出）；全量 514 条 / 50 个文件通过，`npx tsc --noEmit`、`npm run build` 通过；无头 Edge 回归 `zplab-e2e-t62.mjs` 6/6 通过。
 - 移动端性能目标与降级策略（T65）：
   - 按需渲染（`src/ui/lab.ts`）：主循环仅在场景事件置脏、画布 250ms 交互保活窗口内、渲染器存在动态内容（倾倒液流 / 反应气泡 / 吸附缓动 / 接线预览 / 倾倒选量）、控制器手势进行中或模块扩展活跃时重绘，空闲画面零重绘（省电省 CPU）；`LabExtension` 新增可选 `isActive()`，力学播放中、电学电路通电（任一导线电流 ≥ 0.002 A）时保持逐帧渲染。
   - rAF 停摆兜底：无头浏览器与部分省电节流环境在画面长时间无合成更新时会暂停 rAF，活跃度检查随之死锁；新增 300ms 常驻自续看门狗定时器，rAF 停滞超过 400ms 且当前活跃时由它驱动渲染，渲染让合成器恢复派帧。

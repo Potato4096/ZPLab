@@ -404,3 +404,60 @@ describe('扩充物质库后的反应发现', () => {
     expect(equationsOf(['fes', 'h2so4-aq']).some((eq) => eq.includes('H2S'))).toBe(true);
   });
 });
+
+describe('第二批物质库扩充后的反应发现', () => {
+  it('新增的氢氧化物、碳酸盐、氟化物、磷酸盐与碘化物沉淀能被发现', () => {
+    expect(equationsOf(['znso4-aq', 'naoh-aq'])).toEqual(['2NaOH + ZnSO4 → Na2SO4 + Zn(OH)2']);
+    expect(equationsOf(['mncl2-aq', 'naoh-aq'])).toEqual(['MnCl2 + 2NaOH → 2NaCl + Mn(OH)2']);
+    expect(equationsOf(['znso4-aq', 'na2co3-aq'])).toEqual(['Na2CO3 + ZnSO4 → Na2SO4 + ZnCO3']);
+    expect(equationsOf(['mnso4-aq', 'na2co3-aq'])).toEqual(['MnSO4 + Na2CO3 → Na2SO4 + MnCO3']);
+    expect(equationsOf(['cacl2-aq', 'naf-aq'])).toEqual(['CaCl2 + 2NaF → 2NaCl + CaF2']);
+    expect(equationsOf(['cacl2-aq', 'na3po4-aq'])).toEqual(['3CaCl2 + 2Na3PO4 → 6NaCl + Ca3(PO4)2']);
+    expect(equationsOf(['pbno32-aq', 'ki-aq'])).toEqual(['2KI + Pb(NO3)2 → 2KNO3 + PbI2']);
+    expect(equationsOf(['pbac2-aq', 'ki-aq'])).toEqual(['2KI + Pb(CH3COO)2 → PbI2 + 2CH3COOK']);
+    expect(equationsOf(['cu', 'cucl2-aq'])).toEqual(['Cu + CuCl2 → 2CuCl']);
+  });
+
+  it('醋酸与碱、碳酸盐按中和与复分解发现，不再生成 H₂ 或苯等假产物', () => {
+    expect(equationsOf(['ch3cooh-aq', 'naoh-aq'])).toEqual(['CH3COOH + NaOH → H2O + CH3COONa']);
+    expect(equationsOf(['ch3cooh-aq', 'na2co3-aq'])).toEqual(['2CH3COOH + Na2CO3 → H2O + CO2 + 2CH3COONa']);
+    expect(equationsOf(['ch3cooh-aq', 'nahco3-aq'])).toEqual(['CH3COOH + NaHCO3 → H2O + CO2 + CH3COONa']);
+    expect(equationsOf(['nh4ac-aq', 'naoh-aq'])).toEqual(['NaOH + CH3COONH4 → H2O + NH3 + CH3COONa']);
+    expect(equationsOf(['ch3cooh-aq', 'naoh-aq']).some((eq) => /(^|\s|\+)H2(\s|$)/.test(eq))).toBe(false);
+  });
+
+  it('铬酸盐、铝盐与酸式盐的反应结果符合预期', () => {
+    expect(equationsOf(['k2cro4-aq', 'h2so4-aq'])).toEqual(['H2SO4 + 2K2CrO4 → H2O + K2SO4 + K2Cr2O7']);
+    expect(equationsOf(['al2so43-aq', 'naoh-aq'])).toEqual(['Al2(SO4)3 + 6NaOH → 2Al(OH)3 + 3Na2SO4']);
+    expect(equationsOf(['alno33-aq', 'naoh-aq'])).toEqual(['Al(NO3)3 + 3NaOH → Al(OH)3 + 3NaNO3']);
+    expect(equationsOf(['khso4-aq', 'naoh-aq'])).toEqual(['2KHSO4 + 2NaOH → 2H2O + Na2SO4 + K2SO4']);
+    expect(equationsOf(['cuo', 'h2so4-aq'])).toEqual(['CuO + H2SO4 → H2O + CuSO4']);
+  });
+
+  it('新增有机物可被发现燃烧，不产生不合理的分解产物', () => {
+    expect(equationsOf(['c6h5oh', 'o2'])[0]).toBe('C6H5OH + 7O2 → 3H2O + 6CO2');
+    expect(equationsOf(['c3h7oh', 'o2'])[0]).toBe('2C3H7OH + 9O2 → 8H2O + 6CO2');
+    expect(equationsOf(['ch3coch3', 'o2'])[0]).toBe('CH3COCH3 + 4O2 → 3H2O + 3CO2');
+    expect(equationsOf(['c7h8', 'o2'])[0]).toBe('C7H8 + 9O2 → 4H2O + 7CO2');
+  });
+
+  it('扩库不引入明显不合理路径：铁盐与碳酸钠不生成 Cl₂ 或 FeCO₃，高氯酸钾只分解为 KCl 与 O₂', () => {
+    expect(equationsOf(['fecl3-aq', 'na2co3-aq']).some((eq) => eq.includes('Cl2') || eq.includes('FeCO3'))).toBe(false);
+    expect(equationsOf(['kclo4'])).toEqual(['KClO4 → 2O2 + KCl']);
+    expect(equationsOf(['h2o2', 'mno2'])).toContain('2H2O2 → O2 + 2H2O');
+  });
+
+  it('新增沉淀在容器中实际析出为固相并留在容器内', () => {
+    const container = containerWith(500, [
+      ...solution('znso4-aq', 0.5, 20),
+      ...solution('naoh-aq', 1, 20),
+    ]);
+    const outcome = settleContainerReaction(container);
+    expect(outcome.changed).toBe(true);
+    expect(outcome.reactions[0]?.equation).toBe('2NaOH + ZnSO4 → Na2SO4 + Zn(OH)2');
+    expect(outcome.solidProducedMoles.znoh2).toBeGreaterThan(0.009);
+    expect(molesOf(container, 'znoh2')).toBeGreaterThan(0.009);
+    expect(entryOf(container, 'znoh2')?.phase).toBe('solid');
+    expect(outcome.ventedMoles).toEqual({});
+  });
+});
