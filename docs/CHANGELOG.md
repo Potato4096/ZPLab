@@ -6,6 +6,13 @@
 
 ### 变更
 
+- 稀溶液的依数性（T71）：
+  - 新增 `src/chem/colligative.ts`：`computeColligativeProperties(c_particles, waterMoles, volumeL, T = 298.15)` 按理想稀溶液近似计算粒子质量摩尔浓度 `b = c·V/(n_水·0.018015)`、渗透压 `π = cRT`（R = 0.08314462618 L·bar/(mol·K)）、沸点升高 `ΔTb = Kb·b` 与凝固点降低 `ΔTf = Kf·b`（水 Kb = 0.512、Kf = 1.86 K·kg/mol，正常沸点 373.15 K、凝固点 273.15 K）；负粒子按 0 处理、无水时 b = 0。
+  - `src/chem/acid-base.ts`：新增 `soluteParticlesMolPerL`（平衡时溶质粒子总浓度）与 `molecularSoluteMolPerL`——H⁺、OH⁻、各质子化体系 / 强电解质离子（有配位分布的金属中心按未配位部分 + 配离子计，避免重复计数）、未列入电离组成的非电解质溶解分子（蔗糖、乙醇等）；气相与未溶解固相不计，固相溶出的离子计入；`SolutionAcidBase` 新增 `soluteParticlesMolPerL` 与 `colligative`。
+  - 教学面板（`src/modules/inorganic/extension.ts`）：新增「溶液依数性（稀溶液近似，25 ℃）」区块（`data-teaching="colligative"`），显示溶质粒子总浓度（`particles`）、质量摩尔浓度（`molality`）、渗透压（`osmotic`）、沸点（`boiling-point`）、凝固点（`freezing-point`）及公式说明，复用既有统计卡片样式。
+  - 结果：0.2 mol/L NaCl 粒子 0.4 mol/L、π ≈ 9.92 bar、沸点 100.20 ℃、凝固点 −0.74 ℃；0.1 mol/L 醋酸粒子 ≈ 0.1013 mol/L（部分电离）、ΔTf ≈ 0.188 K；0.05 mol/L CaCl₂ 粒子 0.15 mol/L（i = 3）；0.1 mol/L 蔗糖粒子 0.1 mol/L 且与 NaCl 粒子数可加和；AgCl 饱和溶液粒子 ≈ 2√Ksp；AgNO₃ 0.1 + NH₃ 1.0 mol/L 因配位消耗 2 NH₃ 合成 1 个配离子，粒子 ≈ 1.0 mol/L（较分别计少 0.15 以上）；不含氨 / 不含固相 / 原有酸碱与配位结果不变。
+  - 测试：新增 `tests/chem/colligative.test.ts` 10 条；全量 615 条 / 53 个文件通过，`npx tsc --noEmit`、`npm run build` 通过；无头 Edge 端到端 `zplab-e2e-t71.mjs` 4/4 通过。
+  - 边界：理想稀溶液近似，不含蒸气压下降；Kb / Kf 固定为 25 ℃ 常用值、依数性按 25 ℃ 计算；非电解质固体的溶解平衡仍未建模。
 - 氨配离子的溶解平衡（T70）：
   - 新增 `src/data/complexes.ts`：配体 NH₃（氨体系中性的 NH₃ 形态）与三种氨配离子——Ag(NH₃)₂⁺（β = 1.1×10⁷，中心 Ag⁺）、Cu(NH₃)₄²⁺（β = 2.1×10¹³，中心 Cu²⁺）、Zn(NH₃)₄²⁺（β = 2.9×10⁹，中心 Zn²⁺）；中间配位数并入总累积常数 β_n，配体为中性分子故配离子电荷与中心离子相同。
   - 新增 `src/chem/complexation.ts`：`metalDistribution(center, T, [H⁺], [L])` 按 `T_u = T/D`、`D = 1 + f₀·Σβ_n[L]^n`、`[ML_n] = β_n·f₀·T_u·[L]^n` 给出未配位各水解形态、游离金属离子、配离子浓度与电荷贡献；未登记配离子的中心退化为普通 [H⁺] 分布。

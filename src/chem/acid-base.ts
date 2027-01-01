@@ -1,5 +1,5 @@
 /**
- * 溶液酸碱平衡、离子组成与配位平衡（T67 / T68 / T70，无 DOM 依赖）：
+ * 溶液酸碱平衡、离子组成、配位平衡与依数性（T67 / T68 / T70 / T71，无 DOM 依赖）：
  *
  * 由容器中实际存在的物质与其电离组成（`src/data/ions.ts`），以及容器中的难溶固体
  * （`src/data/solubility.ts` 的溶解方程与物质库 Ksp）和配离子（`src/data/complexes.ts` 的 β），
@@ -12,7 +12,9 @@
  * 其中 z̄_s 是某金属中心在给定 [H⁺] 与游离配体浓度下对电荷的平均贡献（未配位的水解链
  * 加上配离子）；C_s、c_j 是溶于液相的各质子化体系总量与强电解质离子；固相溶入的离子计入
  * C_s、c_j（`solubility.ts`）。外层在 [H⁺] 的对数坐标上对电荷守恒二分（电荷随 [H⁺] 单调），
- * 内层对给定 [H⁺] 解固相溶解与配体物料衡算。pH = −lg[H⁺]，并按分布给出全部离子与配离子的浓度。
+ * 内层对给定 [H⁺] 解固相溶解与配体物料衡算。pH = −lg[H⁺]，并按分布给出全部离子与配离子的浓度；
+ * 同时统计平衡时溶质粒子总浓度（离子、未电离分子、配离子，不含水与固相），交 `colligative.ts`
+ * 计算稀溶液依数性（T71：渗透压、沸点升高、凝固点降低）。
  *
  * 建模范围：以水为溶剂的稀溶液（25 ℃ 常数）；铝、锌计完整的羟基配离子链（含阴离子形态
  * Al(OH)₄⁻、Zn(OH)₃⁻、Zn(OH)₄²⁻，T69 起两性氢氧化物可在强碱中溶解），其余金属离子只计
@@ -22,7 +24,13 @@
  */
 
 import { centerKey, spectatorCenter, systemCenter, type MetalDistribution } from './complexation';
+import {
+  computeColligativeProperties,
+  COLLIGATIVE_REFERENCE_TEMPERATURE_K,
+  type ColligativeProperties,
+} from './colligative';
 import { ION_SYSTEMS, SPECTATOR_IONS, SUBSTANCE_IONIZATION } from '../data/ions';
+import { getSubstance } from '../data/substances';
 import { averageCharge, formFractions, WATER_ION_PRODUCT } from './ion-forms';
 import {
   solveSolubilityEquilibrium,
@@ -78,6 +86,10 @@ export interface SolutionAcidBase {
   ligands: SolutionLigand[];
   /** 配位平衡：主要配离子（按浓度从大到小，同时已计入 ions）。 */
   complexIons: SolutionIon[];
+  /** 溶液中溶质粒子总浓度（mol/L：离子、未电离分子与配离子，不含水与固相）。 */
+  soluteParticlesMolPerL: number;
+  /** 稀溶液依数性（渗透压、沸点升高、凝固点降低；按 25 ℃ 与水的质量计算，见 colligative.ts）。 */
+  colligative: ColligativeProperties;
 }
 
 export function describeAcidity(acidity: SolutionAcidity): string {
@@ -116,9 +128,62 @@ function netCharge(totals: SolutionTotals, hydrogenIon: number): number {
   return total;
 }
 
+/** 未列入电离组成的非电解质溶解分子（蔗糖、乙醇等）对粒子浓度的贡献，mol/L。 */
+function molecularSoluteMolPerL(
+  amounts: Readonly<Record<string, number>>,
+  solids: readonly SolidPhaseAmount[],
+  volumeL: number,
+): number {
+  const solidMoles = new Map<string, number>();
+  for (const solid of solids) {
+    if (solid.moles > 0) solidMoles.set(solid.substanceId, (solidMoles.get(solid.substanceId) ?? 0) + solid.moles);
+  }
+  let total = 0;
+  for (const [substanceId, moles] of Object.entries(amounts)) {
+    if (!(moles > 0) || substanceId === 'water') continue;
+    if (SUBSTANCE_IONIZATION[substanceId]) continue;
+    const substance = getSubstance(substanceId);
+    if (!substance || substance.phase === 'gas') continue;
+    // 固相中未溶解的部分不计入溶液粒子；作为液相 / 水溶液投入或未被列入固相的按溶解分子计
+    const dissolved = substance.phase === 'solid' ? moles - (solidMoles.get(substanceId) ?? 0) : moles;
+    if (dissolved > 0) total += dissolved / volumeL;
+  }
+  return total;
+}
+
+/** 平衡时溶质粒子总浓度（mol/L）：H⁺、OH⁻、各体系形态（含配位中心未配位部分）、配离子、强电解质离子与未电离分子。 */
+function soluteParticlesMolPerL(
+  totals: SolutionTotals,
+  hydrogenIon: number,
+  hydroxideIon: number,
+  molecularSolutes: number,
+): number {
+  let particles = hydrogenIon + hydroxideIon + molecularSolutes;
+  for (const [systemId, concentration] of totals.systems) {
+    const distribution = totals.distributions.get(centerKey(systemCenter(systemId)));
+    if (distribution) {
+      particles += distribution.uncomplexedMolPerL;
+      for (const complex of distribution.complexes) particles += complex.concentrationMolPerL;
+    } else {
+      particles += concentration;
+    }
+  }
+  for (const [ionId, concentration] of totals.spectators) {
+    const distribution = totals.distributions.get(centerKey(spectatorCenter(ionId)));
+    if (distribution) {
+      particles += distribution.uncomplexedMolPerL;
+      for (const complex of distribution.complexes) particles += complex.concentrationMolPerL;
+    } else {
+      particles += concentration;
+    }
+  }
+  return particles;
+}
+
 /**
  * 由容器中已溶解物质的量、液相体积与存在的难溶固体，求溶液酸碱状态、
- * 离子组成与配位平衡。不是水溶液（没有水或没有液相体积）时返回 undefined。
+ * 离子组成、配位平衡、溶质粒子总浓度与依数性。
+ * 不是水溶液（没有水或没有液相体积）时返回 undefined。
  */
 export function computeSolutionAcidBase(
   amounts: Readonly<Record<string, number>>,
@@ -281,6 +346,15 @@ export function computeSolutionAcidBase(
   }
   ligands.sort((a, b) => b.concentrationMolPerL - a.concentrationMolPerL);
 
+  const molecularSolutes = molecularSoluteMolPerL(amounts, solids, volumeL);
+  const soluteParticles = soluteParticlesMolPerL(totals, hydrogenIon, hydroxideIon, molecularSolutes);
+  const colligative = computeColligativeProperties(
+    soluteParticles,
+    amounts.water ?? 0,
+    volumeL,
+    COLLIGATIVE_REFERENCE_TEMPERATURE_K,
+  );
+
   return {
     pH,
     hydrogenIonMolPerL: hydrogenIon,
@@ -290,5 +364,7 @@ export function computeSolutionAcidBase(
     solids: totals.solidStates,
     ligands,
     complexIons: complexIons.slice(0, ION_REPORT_MAX_COUNT),
+    soluteParticlesMolPerL: soluteParticles,
+    colligative,
   };
 }

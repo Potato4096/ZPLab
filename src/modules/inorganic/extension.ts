@@ -244,6 +244,21 @@ export function createInorganicExtension(ctx: LabExtensionContext): LabExtension
       </section>
     `
         : '';
+    const colligativeSection = report.solution
+      ? `
+      <section class="teaching-section" data-teaching="colligative">
+        <h3 class="teaching-section__title">溶液依数性（稀溶液近似，25 ℃）</h3>
+        <div class="teaching-stats">
+          <div class="teaching-stat"><span>溶质粒子总浓度</span><strong data-teaching="particles">${escapeHtml(formatConcentration(report.solution.soluteParticlesMolPerL))}</strong></div>
+          <div class="teaching-stat"><span>质量摩尔浓度</span><strong data-teaching="molality">${escapeHtml(formatNumber(report.solution.colligative.soluteParticlesMolPerKg))} mol/kg</strong></div>
+          <div class="teaching-stat"><span>渗透压</span><strong data-teaching="osmotic">${escapeHtml(formatPressureBar(report.solution.colligative.osmoticPressureBar))}</strong></div>
+          <div class="teaching-stat"><span>沸点</span><strong data-teaching="boiling-point">${(report.solution.colligative.boilingPointK - 273.15).toFixed(2)} ℃</strong></div>
+          <div class="teaching-stat"><span>凝固点</span><strong data-teaching="freezing-point">${(report.solution.colligative.freezingPointK - 273.15).toFixed(2)} ℃</strong></div>
+        </div>
+        <p class="teaching-note">按理想稀溶液近似：π = cRT，ΔTb = Kb·b（Kb = 0.512 K·kg/mol），ΔTf = Kf·b（Kf = 1.86 K·kg/mol），b 为溶质粒子质量摩尔浓度（mol/kg 水）。粒子总浓度由平衡组成自动统计：强电解质完全电离，弱电解质按电离平衡部分电离，配位与水解按实际微粒计数，非电解质按溶解分子计，水与固相不计。</p>
+      </section>
+    `
+      : '';
     const reactionSection = `
       <section class="teaching-section">
         <h3 class="teaching-section__title">反应与 Q / K</h3>
@@ -255,7 +270,7 @@ export function createInorganicExtension(ctx: LabExtensionContext): LabExtension
         <p class="teaching-note">Q、K 按容器当前温度与浓度计算；纯液体与固体的活度取 1，水作溶剂不列入浓度项。</p>
       </section>
     `;
-    body.innerHTML = `${stats}${speciesSection}${solidSection}${complexSection}${ionSection}${reactionSection}`;
+    body.innerHTML = `${stats}${speciesSection}${solidSection}${complexSection}${ionSection}${colligativeSection}${reactionSection}`;
     ctx.propsExtra.hidden = false;
   };
 
