@@ -8,6 +8,7 @@
 import type { ContainerReactionRecord, ContainerState } from '../core/scene';
 import { getSubstance, getSubstanceVisual } from '../data/substances';
 import { computeSolutionAcidBase, type SolutionAcidBase } from './acid-base';
+import type { SolidPhaseAmount } from './solubility';
 import { formatBalancedReaction, type BalancedReaction } from './balance';
 import { gasEntries, liquidVolumeMl } from './container';
 import {
@@ -72,7 +73,7 @@ export interface TeachingReport {
   pressureBar: number;
   species: TeachingSpecies[];
   reactions: TeachingReaction[];
-  /** 水溶液的酸碱平衡结果（pH、[H⁺]、[OH⁻]、酸碱性、主要离子）；没有水时为空。 */
+  /** 水溶液的酸碱平衡结果（pH、[H⁺]、[OH⁻]、酸碱性、主要离子、难溶固体的溶解平衡）；没有水时为空。 */
   solution: SolutionAcidBase | null;
   /** 容器内既无物质也无反应历史。 */
   empty: boolean;
@@ -138,7 +139,16 @@ export function buildTeachingReport(container: ContainerState): TeachingReport {
     temperatureK: container.tempK,
   });
 
-  const solution = computeSolutionAcidBase(amounts, volumeL);
+  const solidAmounts = new Map<string, number>();
+  for (const entry of container.contents) {
+    if (entry.phase !== 'solid' || !(entry.moles > 0)) continue;
+    solidAmounts.set(entry.substanceId, (solidAmounts.get(entry.substanceId) ?? 0) + entry.moles);
+  }
+  const solidPhases: SolidPhaseAmount[] = [...solidAmounts.entries()].map(([substanceId, moles]) => ({
+    substanceId,
+    moles,
+  }));
+  const solution = computeSolutionAcidBase(amounts, volumeL, solidPhases);
 
   const reactions: TeachingReaction[] = [];
   for (const record of container.reactionHistory ?? []) {

@@ -170,6 +170,14 @@ export const ION_SYSTEMS: Readonly<Record<string, IonSystemDef>> = {
     ],
     pKa: [11.4],
   },
+  sulfide: {
+    forms: [
+      { charge: 0, label: 'H₂S' },
+      { charge: -1, label: 'HS⁻' },
+      { charge: -2, label: 'S²⁻' },
+    ],
+    pKa: [7.0, 14.0],
+  },
 };
 
 /** 不参与质子转移的强电解质离子：完全解离，计入电荷守恒。 */
@@ -188,6 +196,8 @@ export const SPECTATOR_IONS: Readonly<Record<string, SpectatorIonDef>> = {
   'mno4-': { charge: -1, label: 'MnO₄⁻' },
   'cro4-2': { charge: -2, label: 'CrO₄²⁻' },
   'cr2o7-2': { charge: -2, label: 'Cr₂O₇²⁻' },
+  'cd2+': { charge: 2, label: 'Cd²⁺' },
+  'cu+': { charge: 1, label: 'Cu⁺' },
 };
 
 /**

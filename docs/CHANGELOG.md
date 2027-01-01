@@ -6,6 +6,13 @@
 
 ### 变更
 
+- 难溶电解质溶解平衡（T68）：
+  - 新增 `src/data/solubility.ts`：物质库全部 33 种带 Ksp 固体的溶解方程 M_aX_b(s) ⇌ a·M + b·X——阳离子 / 阴离子引用指向质子化体系形态（如 CO₃²⁻ = carbonate 形态 2、S²⁻ = sulfide 形态 2、PO₄³⁻ = phosphate 形态 3）、强电解质离子或水中的 OH⁻，Ksp 仍取 `substances.ts` 单一数据源；`src/data/ions.ts` 新增硫化物体系 H₂S / HS⁻ / S²⁻（pKa 7.0、14.0）与强电解质离子 Cd²⁺、Cu⁺。
+  - 新增 `src/chem/solubility.ts`：`solveSolubilityEquilibrium` 在给定 [H⁺] 下求各固相净溶解量 s_i（`(f_M·T_M)^a·(f_X·T_X)^b = Ksp`，共享离子自动耦合）。单固相用单调残差对分求根，多固相以单固相根为初值、数值雅可比 + 列主元高斯消元的阻尼牛顿联立求解，并把超过投料量（溶完不饱和）或低于析出下限（耗尽溶液离子）的固相夹到边界重解；输出 `SolidDissolutionState`（ksp、netDissolvedMoles、saturated、游离阳 / 阴离子浓度）。
+  - 抽出 `src/chem/ion-forms.ts`（分布分数、平均电荷、Kw）供 acid-base 与 solubility 共用；`computeSolutionAcidBase(amounts, volumeL, solids)` 增加可选固相参数，电荷守恒二分的内层每次求解溶解平衡，无固相时结果与 T67 完全一致；`SolutionAcidBase` 新增 `solids`。
+  - 教学面板（`src/chem/teaching.ts`、`src/modules/inorganic/extension.ts`、`src/styles.css`）：新增「沉淀溶解平衡（25 ℃）」区块（`data-teaching="solids"` / `"solid"`），每个固相显示化学式、名称、饱和状态（饱和（固体剩余）/ 饱和（析出）/ 全部溶解（未饱和））、Ksp 与溶解或析出的物质的量浓度；教学面板的 pH 与离子组成随固相溶入 / 析出更新（CuSO₄ + NaOH 反应后由 Cu(OH)₂ 溶解平衡缓冲为 pH ≈ 7.7 的弱碱性）。
+  - 测试：新增 `tests/chem/solubility.test.ts` 29 条——数据完整性（33 个 Ksp 固体与溶解方程一一对应、电荷守恒）、纯水饱和溶解度（AgCl 1.34×10⁻⁵、BaSO₄ 1.05×10⁻⁵、CaCO₃ pH 9.90、Mg(OH)₂ pH 10.36、Ca(OH)₂ pH 12.35 等）、31 个固相 Q = Ksp 与电荷守恒、同离子效应、酸溶与完全溶解（CaCO₃ / FeS + HCl）、过饱和析出、多固相共享离子（AgCl + AgBr + AgI、CaCO₃ + CaSO₄）、教学面板衔接；`tests/chem/teaching.test.ts` 修正 CuSO₄ + NaOH 反应后 pH 预期；全量 578 条 / 52 个文件通过，`npx tsc --noEmit`、`npm run build` 通过；无头 Edge 端到端 `zplab-e2e-t68.mjs` 5/5 通过。
+  - 边界：仅固相—液相溶解 / 析出，不含气相逸出（CO₂、H₂S 按留在液相计）、配合物与两性氢氧化物进一步溶解；反应发现与配平不读取该模块；固定 25 ℃。
 - 溶液酸碱度（pH）与离子组成求解（T67）：
   - 新增 `src/data/ions.ts`：17 个质子化体系（醋酸、碳酸、亚硫酸、硫酸第二级、磷酸、氨、氟化氢、次氯酸、硼酸、亚硝酸与 Al³⁺ / Fe³⁺ / Cu²⁺ / Pb²⁺ / Zn²⁺ / Fe²⁺ / Mn²⁺ / Mg²⁺ 水解体系，含逐级 pKa 与形态电荷）、旁观强电解质离子表（Li⁺ / Na⁺ / K⁺ / NH₄⁺ / Ca²⁺ / Ba²⁺ 等阳离子与 Cl⁻ / Br⁻ / I⁻ / NO₃⁻ / SO₄²⁻ / CO₃²⁻ / PO₄³⁻ / CH₃COO⁻ / CrO₄²⁻ / Cr₂O₇²⁻ / MnO₄⁻ 等阴离子）、物质库全部水溶液物质的电离组成映射（不引入任何显色 / 显性规则）。
   - 新增 `src/chem/acid-base.ts`：`computeSolutionAcidBase(amounts, volumeL)` 由水的离子积 `Kw = 1e-14`、逐级电离平衡常数与电荷守恒方程对 log₁₀[H⁺] 二分求解（1e-10 精度），输出 pH、[H⁺]、[OH⁻]、酸碱性（中性容差 ±0.05）、主要离子及其浓度（≥ 1e-6 mol/L、按浓度降序、最多 12 项；H⁺ / OH⁻ 仅在浓度可观或纯水中列出）；`describeAcidity` 给出中文文案。

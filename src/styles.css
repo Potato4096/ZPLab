@@ -3405,6 +3405,48 @@ dt {
   font-variant-numeric: tabular-nums;
 }
 
+.teaching-solid-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.teaching-solid {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 6px 8px;
+  border: 1px solid var(--line-faint);
+  border-radius: 7px;
+  background: var(--surface-1);
+}
+
+.teaching-solid__main {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.teaching-solid__label {
+  color: var(--text-soft);
+  font-size: 12px;
+}
+
+.teaching-solid__status {
+  color: var(--info-title);
+  font-size: 11px;
+}
+
+.teaching-solid__value {
+  color: var(--text-soft);
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+}
+
 .teaching-ion-list {
   display: flex;
   flex-wrap: wrap;

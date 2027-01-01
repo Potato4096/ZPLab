@@ -6,6 +6,8 @@
 
 import type { Item } from '../../core/scene';
 import { describeAcidity, type SolutionIon } from '../../chem/acid-base';
+import type { SolidDissolutionState } from '../../chem/solubility';
+import { getSubstance, getSubstanceVisual } from '../../data/substances';
 import {
   buildTeachingReport,
   formatConcentration,
@@ -70,6 +72,35 @@ function ionHtml(ion: SolutionIon): string {
     <li class="teaching-ion" data-teaching="ion" data-charge="${ion.charge}">
       <span class="teaching-ion__label">${escapeHtml(ion.label)}</span>
       <span class="teaching-ion__value">${escapeHtml(formatConcentration(ion.concentrationMolPerL))}</span>
+    </li>
+  `;
+}
+
+function solidHtml(solid: SolidDissolutionState, liquidVolumeMl: number): string {
+  const visual = getSubstanceVisual(solid.substanceId);
+  const formula = getSubstance(solid.substanceId)?.formula ?? solid.substanceId;
+  const volumeL = liquidVolumeMl / 1000;
+  const dissolvedConc = volumeL > 0 ? solid.netDissolvedMoles / volumeL : 0;
+  let status: string;
+  let detail: string;
+  if (!solid.saturated) {
+    status = '全部溶解（未饱和）';
+    detail = dissolvedConc > 0 ? `溶解 ${formatConcentration(dissolvedConc)}` : '已全部溶解';
+  } else if (dissolvedConc < 0) {
+    status = '饱和（析出）';
+    detail = `析出 ${formatConcentration(-dissolvedConc)}`;
+  } else {
+    status = '饱和（固体剩余）';
+    detail = `溶解 ${formatConcentration(dissolvedConc)}`;
+  }
+  return `
+    <li class="teaching-solid" data-teaching="solid" data-substance="${escapeHtml(solid.substanceId)}" data-saturated="${solid.saturated}">
+      <span class="teaching-solid__main">
+        <strong>${escapeHtml(prettyFormula(formula))}</strong>
+        <span class="teaching-solid__label">${escapeHtml(visual.name)}</span>
+        <span class="teaching-solid__status">${escapeHtml(status)}</span>
+      </span>
+      <span class="teaching-solid__value">Ksp = ${escapeHtml(formatEquilibriumK(solid.ksp))} · ${escapeHtml(detail)}</span>
     </li>
   `;
 }
@@ -164,6 +195,16 @@ export function createInorganicExtension(ctx: LabExtensionContext): LabExtension
         }
       </section>
     `;
+    const solidSection =
+      report.solution && report.solution.solids.length > 0
+        ? `
+      <section class="teaching-section" data-teaching="solids">
+        <h3 class="teaching-section__title">沉淀溶解平衡（25 ℃）</h3>
+        <ul class="teaching-solid-list">${report.solution.solids.map((solid) => solidHtml(solid, report.liquidVolumeMl)).join('')}</ul>
+        <p class="teaching-note">固相按溶度积 Ksp 与溶液中的游离离子达到溶解平衡（Q = Ksp 时饱和）；固相未溶完前溶液饱和，溶完则为不饱和溶液。</p>
+      </section>
+    `
+        : '';
     const ionSection =
       report.solution && report.solution.ions.length > 0
         ? `
@@ -185,7 +226,7 @@ export function createInorganicExtension(ctx: LabExtensionContext): LabExtension
         <p class="teaching-note">Q、K 按容器当前温度与浓度计算；纯液体与固体的活度取 1，水作溶剂不列入浓度项。</p>
       </section>
     `;
-    body.innerHTML = `${stats}${speciesSection}${ionSection}${reactionSection}`;
+    body.innerHTML = `${stats}${speciesSection}${solidSection}${ionSection}${reactionSection}`;
     ctx.propsExtra.hidden = false;
   };
 

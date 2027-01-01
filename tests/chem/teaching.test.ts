@@ -277,7 +277,7 @@ describe('溶液酸碱度与离子组成', () => {
     expect(new Set(labels)).toEqual(new Set(['Na⁺', 'Cl⁻']));
   });
 
-  it('硫酸铜与氢氧化钠反应后：Cu²⁺ 进入沉淀，溶液离子以 Na⁺ 与 SO₄²⁻ 为主且显碱性', () => {
+  it('硫酸铜与氢氧化钠反应后：Cu²⁺ 被 Cu(OH)₂ 沉淀与溶解平衡控制，溶液离子以 Na⁺ 与 SO₄²⁻ 为主且显弱碱性', () => {
     const container = containerWith(500, [
       ...pureWater(30),
       ...solution('cuso4-aq', 0.5, 20),
@@ -291,10 +291,14 @@ describe('溶液酸碱度与离子组成', () => {
     expect(labels).toContain('Na⁺');
     expect(labels).toContain('SO₄²⁻');
     expect(labels).not.toContain('Cu²⁺');
-    expect(solutionState?.pH ?? 0).toBeGreaterThan(10);
-    expect(solutionState?.pH ?? 0).toBeLessThan(12.5);
+    // 反应剩余微量 CuSO₄ / NaOH 继续析出到 Cu(OH)₂ 固相，溶液由 Cu(OH)₂ 的溶解平衡（Ksp 2.2×10⁻²⁰）缓冲
+    expect(solutionState?.pH ?? 0).toBeGreaterThan(7.2);
+    expect(solutionState?.pH ?? 0).toBeLessThan(8.2);
     expect(solutionState?.acidity).toBe('basic');
     expect(ionConcentrationOf(solutionState, 'Na⁺')).toBeGreaterThan(0.2);
+    const copperHydroxide = solutionState?.solids.find((solid) => solid.substanceId === 'cuoh2');
+    expect(copperHydroxide?.saturated).toBe(true);
+    expect(copperHydroxide?.netDissolvedMoles ?? 0).toBeLessThan(0);
   });
 
   it('没有水的容器（纯乙醇）没有酸碱状态', () => {
