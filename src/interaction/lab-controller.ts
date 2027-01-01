@@ -4,6 +4,13 @@ import type { CommandStack } from '../core/command';
 import { clamp, distance, snap, type Vec2 } from '../core/math';
 import { createCircuitState, createContainerState, type Item, type ItemInit, type Scene } from '../core/scene';
 import { reagentContents } from '../chem/container';
+import {
+  advanceTemperature,
+  isAlcoholLampDef,
+  isLitLamp,
+  lampHeatsContainer,
+  stirSummary,
+} from '../chem/heating';
 import { liquidColorHex } from '../chem/pour';
 import { GRID_SNAP_CM } from '../data/bench';
 import type { ItemDef } from '../data/items';
@@ -49,11 +56,13 @@ import {
   ClearSceneCommand,
   DuplicateItemsCommand,
   EditWireCommand,
+  IgniteLampCommand,
   MoveItemCommand,
   NudgeItemsCommand,
   PourCommand,
   RemoveItemCommand,
   SetCircuitParamsCommand,
+  SetLampLitCommand,
   ToggleSwitchCommand,
 } from './commands';
 import {
@@ -197,6 +206,10 @@ export class LabController {
   private longPressTimer: ReturnType<typeof setTimeout> | null = null;
   /** 最近一次方向键微调命令，用于把窗口内的连续按键并入同一步撤销。 */
   private lastNudge: NudgeItemsCommand | null = null;
+  /** 玻璃棒搅拌动画：棒绕容器内画约 3 圈小圈，结束后给出提示。 */
+  private stir: { rodId: string; containerId: string; elapsed: number; duration: number; message: string } | null = null;
+  /** 加热提示的节流记录：容器温度每变化 0.5 K 才通知一次界面刷新。 */
+  private readonly lastHeatNotify = new Map<string, number>();
 
   constructor(options: LabControllerOptions) {
     this.canvas = options.canvas;
@@ -276,8 +289,10 @@ export class LabController {
     return this.gesture.kind !== 'none' || this.snapMove !== null;
   }
 
-  /** 固定步长推进吸附缓动；缓动结束后重新计算倾倒按钮，让按钮在容器落位后才出现。 */
+  /** 固定步长推进加热、搅拌与吸附缓动；缓动结束后重新计算倾倒按钮，让按钮在容器落位后才出现。 */
   update(dt: number): void {
+    this.updateHeating(dt);
+    this.updateStir(dt);
     const move = this.snapMove;
     if (!move) return;
     if (!this.scene.getItem(move.itemId)) {
@@ -298,6 +313,97 @@ export class LabController {
   /** 取消吸附缓动并立即刷新倾倒按钮（场景整体替换等场景调用）。 */
   cancelSnapMove(): void {
     if (this.clearSnapMove()) this.refreshPourControl();
+  }
+
+  /** 逐帧加热：点燃的酒精灯把放在灯焰上方的容器加热（封顶沸点），其余容器向室温回落。 */
+  private updateHeating(dt: number): void {
+    const items = this.scene.listItems();
+    const lamps = items.filter((item) => isLitLamp(item) && isAlcoholLampDef(this.defs[item.defId]));
+    for (const item of items) {
+      if (item.state.kind !== 'container') continue;
+      const def = this.defs[item.defId];
+      if (!def) continue;
+      const heated = lamps.some((lamp) => {
+        const lampDef = this.defs[lamp.defId];
+        return lampDef !== undefined && lampHeatsContainer(lamp, lampDef, item, def);
+      });
+      const container = item.state.container;
+      const before = container.tempK;
+      container.tempK = advanceTemperature(before, heated, dt);
+      let last = this.lastHeatNotify.get(item.id);
+      if (last === undefined) {
+        this.lastHeatNotify.set(item.id, before);
+        last = before;
+      }
+      if (Math.abs(container.tempK - last) >= 0.5) {
+        this.lastHeatNotify.set(item.id, container.tempK);
+        this.scene.notifyItemChanged(item.id, 'heating');
+      }
+    }
+  }
+
+  /** 逐帧搅拌动画：玻璃棒绕容器内画约 3 圈小圈，结束后提示搅拌效果。 */
+  private updateStir(dt: number): void {
+    const stir = this.stir;
+    if (!stir) return;
+    if (!this.scene.getItem(stir.rodId) || !this.scene.getItem(stir.containerId)) {
+      this.stir = null;
+      this.renderer.stirOffset = null;
+      return;
+    }
+    stir.elapsed += dt;
+    const progress = Math.min(1, stir.elapsed / stir.duration);
+    const angle = progress * Math.PI * 2 * 3;
+    this.renderer.stirOffset = {
+      itemId: stir.rodId,
+      dx: 0.55 * Math.sin(angle),
+      dy: 0.16 * Math.cos(angle) - 0.08,
+    };
+    if (progress >= 1) {
+      this.stir = null;
+      this.renderer.stirOffset = null;
+      this.onNotice?.(stir.message);
+    }
+  }
+
+  /** 停止搅拌动画（物品被移除、撤销等场景调用时避免悬空引用）。 */
+  private stopStir(): void {
+    if (this.stir) {
+      this.stir = null;
+      this.renderer.stirOffset = null;
+    }
+  }
+
+  /** 命中检测：松手处是否有酒精灯（用于火柴点火）。 */
+  private findLampAt(world: Vec2): Item | null {
+    for (const item of this.scene.listItems()) {
+      const def = this.defs[item.defId];
+      if (!def || !isAlcoholLampDef(def)) continue;
+      if (
+        Math.abs(world.x - item.x) <= def.widthCm / 2 + 1.2 &&
+        Math.abs(world.y - item.y) <= def.heightCm / 2 + 1.2
+      ) {
+        return item;
+      }
+    }
+    return null;
+  }
+
+  /** 命中检测：松手处是否有容器（用于玻璃棒搅拌）。 */
+  private findContainerAt(world: Vec2, excludeId: string): Item | null {
+    for (const item of this.scene.listItems()) {
+      if (item.id === excludeId) continue;
+      if (item.state.kind !== 'container') continue;
+      const def = this.defs[item.defId];
+      if (!def) continue;
+      if (
+        Math.abs(world.x - item.x) <= def.widthCm / 2 + 0.8 &&
+        Math.abs(world.y - item.y) <= def.heightCm / 2 + 0.8
+      ) {
+        return item;
+      }
+    }
+    return null;
   }
 
   private clearSnapMove(): boolean {
@@ -1235,11 +1341,27 @@ export class LabController {
     }
 
     if (gesture.kind === 'item' && gesture.pointerId === event.pointerId) {
+      const dragged = gesture.moved ? this.scene.getItem(gesture.itemId) : null;
+      const draggedDef = dragged ? this.defs[dragged.defId] : undefined;
+      // 火柴拖到酒精灯上：一步「移过去 + 划火柴 + 消耗」，可整体撤销
+      if (dragged && draggedDef && draggedDef.shape === 'match') {
+        const lamp = this.findLampAt(gesture.lastValid);
+        if (lamp && !isLitLamp(lamp)) {
+          this.stopStir();
+          this.stack.execute(new IgniteLampCommand(this.scene, lamp.id, dragged, gesture.itemStart));
+          this.renderer.draggingId = null;
+          this.scene.setSelection([lamp.id]);
+          this.gesture = { kind: 'none' };
+          this.onNotice?.('火柴点燃了酒精灯，把容器放到灯焰上方即可加热');
+          this.refreshPourControl();
+          if (event.pointerType === 'mouse') this.updateHover(this.localPoint(event));
+          else this.setCursor('default');
+          return;
+        }
+      }
       if (gesture.moved) {
         let to = gesture.lastValid;
         // 松手后判定吸附：落点靠近或压在可盛装容器上时，容器平滑移到其右侧紧贴并使口部对齐
-        const dragged = this.scene.getItem(gesture.itemId);
-        const draggedDef = dragged ? this.defs[dragged.defId] : undefined;
         if (dragged && draggedDef) {
           const placement = findPourSnap({ item: dragged, def: draggedDef }, this.pourCandidates(dragged.id), to);
           if (placement) {
@@ -1250,16 +1372,37 @@ export class LabController {
           }
         }
         this.stack.execute(new MoveItemCommand(this.scene, gesture.itemId, gesture.itemStart, to));
+        // 玻璃棒拖到容器上：就地搅拌一圈并提示搅拌效果
+        if (dragged && draggedDef && draggedDef.shape === 'glass-rod') {
+          const target = this.findContainerAt(gesture.lastValid, dragged.id);
+          if (target && target.state.kind === 'container') {
+            const summary = stirSummary(target.state.container);
+            const message = !summary.hasLiquid
+              ? '容器里没有液体，搅拌不出效果'
+              : summary.hasSolids
+                ? '搅拌均匀，让固体与溶液充分接触'
+                : '搅拌均匀，溶液浓度与温度更均一';
+            this.stopStir();
+            this.stir = { rodId: dragged.id, containerId: target.id, elapsed: 0, duration: 1.8, message };
+          }
+        }
       }
       this.renderer.draggingId = null;
       const item = this.scene.getItem(gesture.itemId);
       this.scene.setSelection([gesture.itemId]);
       this.gesture = { kind: 'none' };
-      // 未拖动地点击开关：切换通断（其余元件仅选中）
+      // 未拖动地点击开关：切换通断；点击火柴 / 酒精灯给出点火与盖灭提示（其余元件仅选中）
       if (!gesture.moved && item) {
         const def = this.defs[item.defId];
         if (def?.circuit?.kind === 'switch') {
           this.stack.execute(new ToggleSwitchCommand(this.scene, item.id));
+        } else if (def?.shape === 'match') {
+          this.onNotice?.('把火柴拖到酒精灯灯芯上即可点燃');
+        } else if (isLitLamp(item)) {
+          this.stack.execute(new SetLampLitCommand(this.scene, item.id));
+          this.onNotice?.('已用灯帽盖灭酒精灯');
+        } else if (isAlcoholLampDef(def)) {
+          this.onNotice?.('用火柴拖到灯芯上，即可点燃酒精灯');
         }
       }
       this.refreshPourControl();

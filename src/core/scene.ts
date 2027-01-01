@@ -85,7 +85,7 @@ export interface CircuitState {
 }
 
 export type ItemState =
-  | { kind: 'plain' }
+  | { kind: 'plain'; /** 酒精灯等可点燃道具的点燃状态；未点燃时不带该字段。 */ lit?: boolean }
   | { kind: 'container'; container: ContainerState }
   | { kind: 'circuit'; circuit: CircuitState };
 
@@ -290,6 +290,7 @@ export function cloneItemState(state: ItemState): ItemState {
     }
     return { kind: 'circuit', circuit };
   }
+  if (state.kind === 'plain' && state.lit === true) return { kind: 'plain', lit: true };
   return { kind: 'plain' };
 }
 

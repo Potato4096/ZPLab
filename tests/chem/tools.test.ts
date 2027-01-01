@@ -1,6 +1,7 @@
 import balanceSource from '../../assets/shapes/chemistry/balance.svg?raw';
 import combustionSpoonSource from '../../assets/shapes/chemistry/combustion-spoon.svg?raw';
 import ironStandSource from '../../assets/shapes/chemistry/iron-stand.svg?raw';
+import matchSource from '../../assets/shapes/chemistry/match.svg?raw';
 import phPaperSource from '../../assets/shapes/chemistry/ph-paper.svg?raw';
 import testTubeClampSource from '../../assets/shapes/chemistry/test-tube-clamp.svg?raw';
 import thermometerSource from '../../assets/shapes/chemistry/thermometer.svg?raw';
@@ -9,7 +10,7 @@ import tweezersSource from '../../assets/shapes/chemistry/tweezers.svg?raw';
 import wireGauzeSource from '../../assets/shapes/chemistry/wire-gauze.svg?raw';
 import { getItemDef, ITEM_DEFS, PALETTE_ORDER } from '../../src/data/items';
 
-/** T73 新增的常用实验道具：工具、支撑器材与测量工具。 */
+/** T73 / T74 新增的常用实验道具：工具、支撑器材与测量工具。 */
 const NEW_TOOL_IDS = [
   'test-tube-clamp',
   'tweezers',
@@ -20,12 +21,14 @@ const NEW_TOOL_IDS = [
   'thermometer',
   'ph-paper',
   'balance',
+  'match',
 ] as const;
 
 const SOURCES: Record<string, string> = {
   balance: balanceSource,
   'combustion-spoon': combustionSpoonSource,
   'iron-stand': ironStandSource,
+  match: matchSource,
   'ph-paper': phPaperSource,
   'test-tube-clamp': testTubeClampSource,
   thermometer: thermometerSource,
@@ -44,7 +47,7 @@ describe('常用实验道具（T73）', () => {
       expect(def?.name.length, id).toBeGreaterThan(0);
       expect(def?.description.length, id).toBeGreaterThan(0);
     }
-    expect(PALETTE_ORDER.length).toBe(22);
+    expect(PALETTE_ORDER.length).toBe(23);
     expect(new Set(PALETTE_ORDER).size).toBe(PALETTE_ORDER.length);
     // 全部道具都能取到定义
     for (const id of PALETTE_ORDER) expect(ITEM_DEFS[id]).toBeDefined();
@@ -88,5 +91,10 @@ describe('常用实验道具（T73）', () => {
     expect(ITEM_DEFS.thermometer?.meta).toContain('℃');
     expect(ITEM_DEFS['ph-paper']?.meta).toContain('pH');
     expect(ITEM_DEFS.balance?.meta).toContain('200 g');
+  });
+
+  it('火柴与酒精灯同为加热工具，火柴紧随酒精灯入栏', () => {
+    expect(ITEM_DEFS.match?.category).toBe('heating');
+    expect(PALETTE_ORDER.indexOf('match')).toBe(PALETTE_ORDER.indexOf('alcohol-lamp') + 1);
   });
 });

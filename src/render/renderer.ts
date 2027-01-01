@@ -46,6 +46,8 @@ export class SceneRenderer {
   hoveredPourBadge = false;
   /** 松手吸附缓动的瞬时绘制偏移（世界坐标 cm）：逻辑位置已在吸附位，绘制时叠加该偏移使其从松手处滑过来。 */
   snapOffset: { itemId: string; dx: number; dy: number } | null = null;
+  /** 玻璃棒搅拌动画的瞬时绘制偏移（世界坐标 cm）：棒绕容器内画小圈。 */
+  stirOffset: { itemId: string; dx: number; dy: number } | null = null;
   /** 指针悬停的元件接线柱（鼠标未按下时）。 */
   hoveredTerminal: TerminalRef | null = null;
   /** 拖拽接线或导线端头时命中的有效目标接线柱。 */
@@ -105,12 +107,14 @@ export class SceneRenderer {
 
   /**
    * 是否存在需要逐帧重绘的动态内容（倾倒液流 / 反应气泡动效、吸附缓动偏移、
-   * 接线预览、正在拖动倾倒图标选量）。空闲场景返回 false，调用方可跳过重绘。
+   * 搅拌动画、点燃的酒精灯火焰、接线预览、正在拖动倾倒图标选量）。
+   * 空闲场景返回 false，调用方可跳过重绘。
    */
   hasDynamicContent(_now: number): boolean {
     if (this.pourEffects.length > 0 || this.reactionEffects.length > 0) return true;
-    if (this.snapOffset !== null || this.wireDraft !== null) return true;
+    if (this.snapOffset !== null || this.stirOffset !== null || this.wireDraft !== null) return true;
     if (this.pourControl !== null && this.pourControl.amountMl !== null) return true;
+    if (this.scene.listItems().some((item) => item.state.kind === 'plain' && item.state.lit === true)) return true;
     return false;
   }
 
@@ -278,7 +282,12 @@ export class SceneRenderer {
       return;
     }
     const snap = this.snapOffset && this.snapOffset.itemId === item.id ? this.snapOffset : null;
-    const p = camera.worldToScreen(item.x + (snap?.dx ?? 0), item.y + (snap?.dy ?? 0), viewport);
+    const stir = this.stirOffset && this.stirOffset.itemId === item.id ? this.stirOffset : null;
+    const p = camera.worldToScreen(
+      item.x + (snap?.dx ?? 0) + (stir?.dx ?? 0),
+      item.y + (snap?.dy ?? 0) + (stir?.dy ?? 0),
+      viewport,
+    );
     const dragging = this.draggingId === item.id;
     const control = this.pourControl;
     const pourTarget = control?.targetId === item.id;

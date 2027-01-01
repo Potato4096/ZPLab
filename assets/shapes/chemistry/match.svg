@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="-0.4 -4 0.8 8">
+  <!-- 火柴：方形木梗与红色药头。 -->
+  <g id="base">
+    <rect x="-0.16" y="-3.1" width="0.32" height="7" rx="0.08" fill="var(--wood-light, #e2bd8a)"/>
+    <path d="M -0.22 -3.1 C -0.22 -3.85 -0.16 -3.95 0 -3.95 C 0.16 -3.95 0.22 -3.85 0.22 -3.1 C 0.22 -2.75 -0.22 -2.75 -0.22 -3.1 Z"
+      fill="#d95548"/>
+  </g>
+  <g id="overlay" fill="none" stroke-linecap="round" stroke-linejoin="round">
+    <rect x="-0.16" y="-3.1" width="0.32" height="7" rx="0.08" stroke="var(--wood-stroke, #6f5231)" stroke-width="0.07"/>
+    <path d="M -0.22 -3.1 C -0.22 -3.85 -0.16 -3.95 0 -3.95 C 0.16 -3.95 0.22 -3.85 0.22 -3.1 C 0.22 -2.75 -0.22 -2.75 -0.22 -3.1 Z"
+      stroke="#a8392f" stroke-width="0.07"/>
+    <ellipse cx="-0.05" cy="-3.3" rx="0.06" ry="0.2" fill="rgba(255, 255, 255, 0.35)" stroke="none"/>
+    <path d="M -0.05 -0.6 L -0.05 2.4" stroke="rgba(255, 255, 255, 0.4)" stroke-width="0.05"/>
+  </g>
+</svg>

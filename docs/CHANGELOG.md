@@ -6,6 +6,13 @@
 
 ### 变更
 
+- 道具交互：火柴点火、酒精灯加热与玻璃棒搅拌（T74）：
+  - `src/data/items.ts`：新增火柴道具（0.8 × 8 cm，加热工具），道具栏 31 → 32 项；酒精灯描述更新为拖火柴点燃。
+  - `src/core/scene.ts` / `src/storage/scene-snapshot.ts`：plain 状态新增可选 `lit` 点燃标记（酒精灯），快照序列化、解析与 `stateForDef` 全链路保留，旧存档兼容。
+  - `src/chem/heating.ts`（新）：点燃的酒精灯对容器底部落在灯芯顶端上方 [−1.6, +6] cm 且水平间距 < 2.2 cm 的容器加热，一阶逼近（火焰有效温度 873.15 K、k = 0.006 /s，初始约 3.5 K/s），水溶液封顶沸点 373.15 K；熄灭后向室温 298.15 K 回落（k = 0.015 /s）；另含 `stirSummary` 搅拌概览。纯计算无 DOM。
+  - `src/interaction/lab-controller.ts`：`update(dt)` 逐帧推进加热（温度每变 0.5 K 节流发 `item:change`，属性栏温度实时显示）与搅拌动画（`renderer.stirOffset`，约 1.8 s 画三圈）；火柴拖到酒精灯上松手 → 一步 `IgniteLampCommand`（移过去 + 划火柴 + 消耗，整体可撤销）；点击点燃的酒精灯 → `SetLampLitCommand` 盖灭；点击火柴 / 未点燃灯给出提示；玻璃棒拖到容器上 → 搅拌并按内容（无液体 / 有固体 / 纯液体）提示。
+  - `src/render/renderer.ts` / `shapes.ts`：点燃的酒精灯叠加摇曳火焰（外焰 / 内焰 / 淡蓝焰底 / 暖色光晕），点燃状态与搅拌动画计入按需渲染的动态内容判定。
+  - 测试：新增 `tests/chem/heating.test.ts` 6 条（点燃判定、火焰几何边界、加热逼近与沸点封顶、冷却、搅拌概览、`lit` 随存档往返与旧存档兼容）；`tools.test.ts` 更新为 32 项并加火柴排序断言；全量 634 条 / 55 文件通过，`npx tsc --noEmit`、`npm run build` 通过；无头 Edge 端到端 8/8（逐件布置并断言坐标、划火柴点燃且火柴消耗、加热至 100 ℃ 封顶、盖灭回落 97.3 → 71 ℃、搅拌提示、撤销一致性；脚本经 `__zplabPerf.controller.update` 快进逻辑时间，规避无头 rAF 节流导致的模拟停摆）。
 - 补齐常用实验道具（T73）：
   - `src/data/items.ts`：新增 9 件常用化学实验道具——实验工具试管夹（1.8 × 14 cm）、镊子（1.4 × 10 cm）、燃烧匙（2 × 17 cm）；新增 `support`（支撑器材）类别并加入铁架台（13 × 27 cm，含底座 / 立杆 / 铁圈 / 夹持臂）、三脚架（12 × 11 cm）、石棉网（12.5 × 12.5 cm）；测量工具温度计（1.1 × 16 cm，−20–110 ℃）、pH 试纸（2.8 × 7 cm，pH 1–14）与托盘天平（15 × 12 cm，0–200 g）各带规格 `meta`；`PALETTE_ORDER` 追加 9 项，道具栏共 31 项。
   - 素材：`assets/shapes/chemistry/` 新增同名分层 SVG（`#base` / `#overlay` + `var(--…)` 主题配色，pH 试纸为固定纸色不随主题换色），viewBox 尺寸与 `widthCm` / `heightCm` 一致；新道具为普通可拖拽物品（plain 状态），不参与倾倒 / 电路 / 反应。

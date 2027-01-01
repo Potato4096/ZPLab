@@ -474,6 +474,57 @@ function drawMeterNeedle(
   ctx.restore();
 }
 
+/** 酒精灯灯芯顶端在本体局部坐标中的位置（与 alcohol-lamp.svg 的灯芯一致，单位 cm）。 */
+const LAMP_WICK_TOP_Y = -5.2;
+
+/** 点燃酒精灯的火焰：外焰 / 内焰随时间轻微摇曳，并带一圈暖色光晕。 */
+function drawLampFlame(ctx: CanvasRenderingContext2D): void {
+  const now = performance.now();
+  const sway = Math.sin(now / 140) * 0.09 + Math.sin(now / 57) * 0.04;
+  const flicker = 0.88 + 0.12 * Math.sin(now / 83 + 1.3);
+
+  // 光晕
+  ctx.save();
+  const glow = ctx.createRadialGradient(0, LAMP_WICK_TOP_Y - 0.7, 0.1, 0, LAMP_WICK_TOP_Y - 0.7, 1.8);
+  glow.addColorStop(0, 'rgba(255, 186, 90, 0.32)');
+  glow.addColorStop(1, 'rgba(255, 160, 60, 0)');
+  ctx.fillStyle = glow;
+  ctx.beginPath();
+  ctx.arc(0, LAMP_WICK_TOP_Y - 0.7, 1.8, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.restore();
+
+  // 外焰（橙）与内焰（亮黄），焰尖随 sway 摇曳
+  ctx.save();
+  ctx.lineJoin = 'round';
+  ctx.beginPath();
+  ctx.moveTo(-0.32, LAMP_WICK_TOP_Y + 0.05);
+  ctx.bezierCurveTo(-0.4, LAMP_WICK_TOP_Y - 0.7, sway - 0.16, LAMP_WICK_TOP_Y - 1.2, sway, LAMP_WICK_TOP_Y - 1.75 * flicker);
+  ctx.bezierCurveTo(sway + 0.16, LAMP_WICK_TOP_Y - 1.2, 0.4, LAMP_WICK_TOP_Y - 0.7, 0.32, LAMP_WICK_TOP_Y + 0.05);
+  ctx.closePath();
+  const outer = ctx.createLinearGradient(0, LAMP_WICK_TOP_Y, 0, LAMP_WICK_TOP_Y - 1.75);
+  outer.addColorStop(0, 'rgba(255, 170, 60, 0.92)');
+  outer.addColorStop(0.7, 'rgba(255, 140, 42, 0.85)');
+  outer.addColorStop(1, 'rgba(255, 110, 40, 0.35)');
+  ctx.fillStyle = outer;
+  ctx.fill();
+
+  ctx.beginPath();
+  ctx.moveTo(-0.16, LAMP_WICK_TOP_Y + 0.05);
+  ctx.bezierCurveTo(-0.2, LAMP_WICK_TOP_Y - 0.4, sway * 0.6 - 0.08, LAMP_WICK_TOP_Y - 0.7, sway * 0.6, LAMP_WICK_TOP_Y - 1.05 * flicker);
+  ctx.bezierCurveTo(sway * 0.6 + 0.08, LAMP_WICK_TOP_Y - 0.7, 0.2, LAMP_WICK_TOP_Y - 0.4, 0.16, LAMP_WICK_TOP_Y + 0.05);
+  ctx.closePath();
+  ctx.fillStyle = 'rgba(255, 236, 170, 0.95)';
+  ctx.fill();
+
+  // 灯芯根部的一圈淡蓝色焰底
+  ctx.beginPath();
+  ctx.ellipse(0, LAMP_WICK_TOP_Y - 0.02, 0.24, 0.12, 0, 0, Math.PI * 2);
+  ctx.fillStyle = 'rgba(140, 175, 255, 0.55)';
+  ctx.fill();
+  ctx.restore();
+}
+
 /** 在已变换到物品本地坐标（原点居中、单位 cm）的画布上绘制物品。 */
 export function drawItemShape(
   ctx: CanvasRenderingContext2D,
@@ -532,6 +583,11 @@ export function drawItemShape(
   }
 
   ctx.drawImage(art.overlay, -halfW, -halfH, def.widthCm, def.heightCm);
+
+  // 点燃的酒精灯：在素材之上叠加摇曳的火焰
+  if (def.shape === 'alcohol-lamp' && state.kind === 'plain' && state.lit === true) {
+    drawLampFlame(ctx);
+  }
 
   if (!spec || !circuit) return;
   const params = circuit.params;

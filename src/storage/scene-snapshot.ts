@@ -251,7 +251,7 @@ function parseState(raw: unknown): ItemState | null {
     case 'circuit':
       return parseCircuit(raw.circuit);
     case 'plain':
-      return { kind: 'plain' };
+      return raw.lit === true ? { kind: 'plain', lit: true } : { kind: 'plain' };
     default:
       return null;
   }
@@ -342,6 +342,7 @@ function serializeState(state: ItemState): ItemState {
     }
     return { kind: 'circuit', circuit };
   }
+  if (state.kind === 'plain' && state.lit === true) return { kind: 'plain', lit: true };
   return { kind: 'plain' };
 }
 
@@ -375,6 +376,7 @@ function stateForDef(state: ItemState, def: ItemDef): ItemState {
     else delete circuit.params;
     return { kind: 'circuit', circuit };
   }
+  if (state.kind === 'plain' && state.lit === true) return { kind: 'plain', lit: true };
   return { kind: 'plain' };
 }
 

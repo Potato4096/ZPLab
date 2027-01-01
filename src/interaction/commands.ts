@@ -254,6 +254,80 @@ export class PourCommand implements Command {
 }
 
 /** 切换开关开合；闭合并联电路、改变读数与亮度都由场景求解器重新计算。 */
+/**
+ * 点燃酒精灯：设置灯的点燃状态并消耗一根火柴；撤销时火柴回到拖动前的位置并熄灭酒精灯。
+ * 一步覆盖「移过去 + 划火柴 + 消耗」，撤销与重做保持装置状态一致。
+ */
+export class IgniteLampCommand implements Command {
+  readonly label = '点燃酒精灯';
+  private readonly lampBefore: boolean;
+  private readonly matchSnapshot: Item;
+
+  constructor(
+    private readonly scene: Scene,
+    private readonly lampId: string,
+    match: Item,
+    matchFrom: { x: number; y: number },
+  ) {
+    const lamp = scene.getItem(lampId);
+    this.lampBefore = lamp?.state.kind === 'plain' && lamp.state.lit === true;
+    const snapshot = cloneItem(match);
+    snapshot.x = matchFrom.x;
+    snapshot.y = matchFrom.y;
+    this.matchSnapshot = snapshot;
+  }
+
+  private applyLamp(lit: boolean): void {
+    const lamp = this.scene.getItem(this.lampId);
+    if (!lamp || lamp.state.kind !== 'plain') return;
+    if (lit) lamp.state.lit = true;
+    else delete lamp.state.lit;
+    this.scene.notifyItemChanged(this.lampId, 'lamp-flame');
+  }
+
+  execute(): void {
+    this.applyLamp(true);
+    this.scene.removeItem(this.matchSnapshot.id);
+  }
+
+  undo(): void {
+    this.scene.addItem(cloneItem(this.matchSnapshot));
+    this.applyLamp(this.lampBefore);
+  }
+}
+
+/** 盖灭酒精灯：切换点燃状态，可撤销。 */
+export class SetLampLitCommand implements Command {
+  readonly label = '盖灭酒精灯';
+  private readonly before: boolean;
+  private readonly after: boolean;
+
+  constructor(
+    private readonly scene: Scene,
+    private readonly itemId: string,
+  ) {
+    const item = scene.getItem(itemId);
+    this.before = item?.state.kind === 'plain' && item.state.lit === true;
+    this.after = !this.before;
+  }
+
+  private apply(lit: boolean): void {
+    const item = this.scene.getItem(this.itemId);
+    if (!item || item.state.kind !== 'plain') return;
+    if (lit) item.state.lit = true;
+    else delete item.state.lit;
+    this.scene.notifyItemChanged(this.itemId, 'lamp-flame');
+  }
+
+  execute(): void {
+    this.apply(this.after);
+  }
+
+  undo(): void {
+    this.apply(this.before);
+  }
+}
+
 export class ToggleSwitchCommand implements Command {
   readonly label = '切换开关';
   private readonly before: boolean;
