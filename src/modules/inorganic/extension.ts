@@ -201,7 +201,7 @@ export function createInorganicExtension(ctx: LabExtensionContext): LabExtension
       <section class="teaching-section" data-teaching="solids">
         <h3 class="teaching-section__title">沉淀溶解平衡（25 ℃）</h3>
         <ul class="teaching-solid-list">${report.solution.solids.map((solid) => solidHtml(solid, report.liquidVolumeMl)).join('')}</ul>
-        <p class="teaching-note">固相按溶度积 Ksp 与溶液中的游离离子达到溶解平衡（Q = Ksp 时饱和）；固相未溶完前溶液饱和，溶完则为不饱和溶液。</p>
+        <p class="teaching-note">固相按溶度积 Ksp 与溶液中的游离离子达到溶解平衡（Q = Ksp 时饱和）；固相未溶完前溶液饱和，溶完则为不饱和溶液。两性氢氧化物（Al(OH)₃、Zn(OH)₂）在高 pH 下会继续与 OH⁻ 结合成 Al(OH)₄⁻、Zn(OH)₄²⁻ 等羟基配离子而溶解。</p>
       </section>
     `
         : '';

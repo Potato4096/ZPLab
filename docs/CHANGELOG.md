@@ -6,6 +6,11 @@
 
 ### 变更
 
+- 两性氢氧化物在强碱中的溶解（T69）：
+  - `src/data/ions.ts`：`aluminum` 体系补全为 5 形态 Al³⁺ / Al(OH)²⁺ / Al(OH)₂⁺ / Al(OH)₃(aq) / Al(OH)₄⁻（pKa 5.0 / 5.1 / 6.7 / 6.7），`zinc2` 体系补全为 5 形态 Zn²⁺ / Zn(OH)⁺ / Zn(OH)₂(aq) / Zn(OH)₃⁻ / Zn(OH)₄²⁻（pKa 9.0 / 7.9 / 11.5 / 11.1），首级 pKa 与 T67 一致；β₄ 与物质库 Ksp 联立给出 Al(OH)₃(s)+OH⁻ ⇌ Al(OH)₄⁻ 的 K ≈ 0.41、Zn(OH)₂(s)+2OH⁻ ⇌ Zn(OH)₄²⁻ 的 K ≈ 0.95（教学量级，注释已写明）。
+  - 求解器零改动：`src/chem/solubility.ts` 与 `src/chem/acid-base.ts` 按游离形态分布分数与 Ksp 联立、以体系平均电荷（可为负）计入电荷守恒，高 pH 下自动得到两性溶解；仅更新两文件的建模范围注释与教学面板「沉淀溶解平衡」区块说明（补充 Al(OH)₄⁻、Zn(OH)₄²⁻ 等羟基配离子）。
+  - 测试：`tests/chem/solubility.test.ts` 新增 9 条（铝 / 锌配离子链数据、纯水饱和、过量与不足 NaOH 的溶解平衡与条件常数、酸溶、无固相盐水解不变、教学面板显示 Al(OH)₄⁻）；修正测试内 `chargeResidual` 辅助对 H⁺ / OH⁻ 的重复计入；全量 587 条 / 52 个文件通过，`npx tsc --noEmit`、`npm run build` 通过；无头 Edge 端到端 `zplab-e2e-t69.mjs` 4/4 通过。
+  - 边界：仅补铝、锌两个两性体系；不含银氨 / 铜氨等非羟基配合物与气相逸出；反应发现与配平仍不读取溶解平衡模块（ZnSO₄ + 过量 NaOH 在反应层面仍记 Zn(OH)₂ 沉淀，教学面板按平衡显示其在高 pH 下继续溶解）。
 - 难溶电解质溶解平衡（T68）：
   - 新增 `src/data/solubility.ts`：物质库全部 33 种带 Ksp 固体的溶解方程 M_aX_b(s) ⇌ a·M + b·X——阳离子 / 阴离子引用指向质子化体系形态（如 CO₃²⁻ = carbonate 形态 2、S²⁻ = sulfide 形态 2、PO₄³⁻ = phosphate 形态 3）、强电解质离子或水中的 OH⁻，Ksp 仍取 `substances.ts` 单一数据源；`src/data/ions.ts` 新增硫化物体系 H₂S / HS⁻ / S²⁻（pKa 7.0、14.0）与强电解质离子 Cd²⁺、Cu⁺。
   - 新增 `src/chem/solubility.ts`：`solveSolubilityEquilibrium` 在给定 [H⁺] 下求各固相净溶解量 s_i（`(f_M·T_M)^a·(f_X·T_X)^b = Ksp`，共享离子自动耦合）。单固相用单调残差对分求根，多固相以单固相根为初值、数值雅可比 + 列主元高斯消元的阻尼牛顿联立求解，并把超过投料量（溶完不饱和）或低于析出下限（耗尽溶液离子）的固相夹到边界重解；输出 `SolidDissolutionState`（ksp、netDissolvedMoles、saturated、游离阳 / 阴离子浓度）。

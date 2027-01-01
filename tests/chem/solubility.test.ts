@@ -44,10 +44,13 @@ function concentrationOf(solution: SolutionAcidBase, label: string): number {
   return solution.ions.find((ion) => ion.label === label)?.concentrationMolPerL ?? 0;
 }
 
-/** 电荷守恒残差：Σ c·z（mol/L）。 */
+/** 电荷守恒残差：Σ c·z（mol/L）；H⁺ / OH⁻ 只按标量场计一次，不重复计入离子列表中的同名项。 */
 function chargeResidual(solution: SolutionAcidBase): number {
   let total = solution.hydrogenIonMolPerL - solution.hydroxideIonMolPerL;
-  for (const ion of solution.ions) total += ion.charge * ion.concentrationMolPerL;
+  for (const ion of solution.ions) {
+    if (ion.id === 'h+' || ion.id === 'oh-') continue;
+    total += ion.charge * ion.concentrationMolPerL;
+  }
   return total;
 }
 
@@ -148,6 +151,17 @@ describe('纯水中的饱和溶液', () => {
     expect(phosphate.pH).toBeGreaterThan(8.5);
     expect(phosphate.pH).toBeLessThan(9.2);
     expect(concentrationOf(phosphate, 'Ca²⁺')).toBeCloseTo(8.95e-6, 6);
+  });
+
+  it('两性氢氧化物（Al(OH)₃、Zn(OH)₂）对应的羟基配离子链以阴离子形态收尾，可与强碱形成可溶羟基配离子', () => {
+    const aluminum = ION_SYSTEMS.aluminum;
+    const zinc = ION_SYSTEMS.zinc2;
+    expect(aluminum?.forms.map((form) => form.label)).toEqual(['Al³⁺', 'Al(OH)²⁺', 'Al(OH)₂⁺', 'Al(OH)₃', 'Al(OH)₄⁻']);
+    expect(aluminum?.forms.map((form) => form.charge)).toEqual([3, 2, 1, 0, -1]);
+    expect(aluminum?.pKa).toEqual([5.0, 5.1, 6.7, 6.7]);
+    expect(zinc?.forms.map((form) => form.label)).toEqual(['Zn²⁺', 'Zn(OH)⁺', 'Zn(OH)₂', 'Zn(OH)₃⁻', 'Zn(OH)₄²⁻']);
+    expect(zinc?.forms.map((form) => form.charge)).toEqual([2, 1, 0, -1, -2]);
+    expect(zinc?.pKa).toEqual([9.0, 7.9, 11.5, 11.1]);
   });
 
   it('所有饱和固相的离子积与 Ksp 一致，溶液满足电荷守恒', () => {
@@ -474,3 +488,161 @@ describe('液相体积与摩尔数接口', () => {
     expect(liquidMolesForVolume('water', 100)).toBeCloseTo(100 * WATER_MOLES_PER_ML, 8);
   });
 });
+
+describe('两性氢氧化物在强碱中的溶解（T69）', () => {
+  it('纯水：Al(OH)₃ 溶解度约 6.9×10⁻⁸ mol/L、pH ≈ 6.95（近中性微酸），Zn(OH)₂ pH ≈ 8.62', () => {
+    const aluminum = solutionOf(water(100), 0.1, [{ substanceId: 'aloh3', moles: 0.01 }]);
+    expect(aluminum.solids[0]?.saturated).toBe(true);
+    expect(aluminum.pH).toBeGreaterThan(6.85);
+    expect(aluminum.pH).toBeLessThan(7.05);
+    expect(aluminum.solids[0]?.netDissolvedMoles ?? 0).toBeGreaterThan(4e-9);
+    expect(aluminum.solids[0]?.netDissolvedMoles ?? 0).toBeLessThan(1e-8);
+    // 饱和条件 Q = Ksp：游离 Al³⁺ × [OH⁻]³
+    const alFree = aluminum.solids[0]?.freeCationMolPerL ?? 0;
+    const alOH = aluminum.solids[0]?.freeAnionMolPerL ?? 0;
+    expect((alFree * alOH ** 3) / 1.3e-33).toBeCloseTo(1, 1);
+
+    const zinc = solutionOf(water(100), 0.1, [{ substanceId: 'znoh2', moles: 0.01 }]);
+    expect(zinc.solids[0]?.saturated).toBe(true);
+    expect(zinc.pH).toBeGreaterThan(8.5);
+    expect(zinc.pH).toBeLessThan(8.75);
+    expect(concentrationOf(zinc, 'Zn²⁺')).toBeGreaterThan(1.5e-6);
+    expect(concentrationOf(zinc, 'Zn²⁺')).toBeLessThan(2e-6);
+    expect(concentrationOf(zinc, 'OH⁻')).toBeGreaterThan(3.8e-6);
+    expect(concentrationOf(zinc, 'OH⁻')).toBeLessThan(4.6e-6);
+  });
+
+  it('Al(OH)₃ 与过量 NaOH：全部溶解为 Al(OH)₄⁻，溶液不饱和，pH ≈ 13.95', () => {
+    const solution = solutionOf(
+      { ...water(90), 'naoh-aq': 0.1 },
+      0.1,
+      [{ substanceId: 'aloh3', moles: 0.01 }],
+    );
+    const state = solution.solids[0];
+    expect(state?.saturated).toBe(false);
+    expect(state?.netDissolvedMoles).toBeCloseTo(0.01, 12);
+    expect(concentrationOf(solution, 'Na⁺')).toBeCloseTo(1, 6);
+    expect(concentrationOf(solution, 'OH⁻')).toBeCloseTo(0.9, 6);
+    expect(concentrationOf(solution, 'Al(OH)₄⁻')).toBeCloseTo(0.1, 6);
+    expect(concentrationOf(solution, 'Al³⁺')).toBe(0);
+    expect(solution.pH).toBeCloseTo(13.95, 2);
+    expect(Math.abs(chargeResidual(solution))).toBeLessThan(1e-8);
+  });
+
+  it('Al(OH)₃ 与不足量 NaOH：部分溶解并保持饱和，[Al(OH)₄⁻]/[OH⁻] ≈ 0.41', () => {
+    const solution = solutionOf(
+      { ...water(100), 'naoh-aq': 0.005 },
+      0.1,
+      [{ substanceId: 'aloh3', moles: 0.01 }],
+    );
+    const state = solution.solids[0];
+    expect(state?.saturated).toBe(true);
+    expect(state?.netDissolvedMoles ?? 0).toBeGreaterThan(1.2e-3);
+    expect(state?.netDissolvedMoles ?? 0).toBeLessThan(1.7e-3);
+    const aluminate = concentrationOf(solution, 'Al(OH)₄⁻');
+    const hydroxide = solution.hydroxideIonMolPerL;
+    expect(aluminate).toBeCloseTo(0.0146, 3);
+    expect(hydroxide).toBeCloseTo(0.0354, 3);
+    // Al(OH)₃(s) + OH⁻ ⇌ Al(OH)₄⁻ 的条件平衡常数（= Ksp × β₄）
+    expect(aluminate / hydroxide).toBeCloseTo(0.41, 1);
+    // 饱和条件 Q = Ksp 仍成立
+    const alFree = state?.freeCationMolPerL ?? 0;
+    const alOH = state?.freeAnionMolPerL ?? 0;
+    expect((alFree * alOH ** 3) / 1.3e-33).toBeGreaterThan(0.99);
+    expect((alFree * alOH ** 3) / 1.3e-33).toBeLessThan(1.01);
+    // Na⁺ 与 OH⁻、Al(OH)₄⁻ 电荷守恒（三者均在报告阈值以上）
+    expect(Math.abs(chargeResidual(solution))).toBeLessThan(1e-6);
+  });
+
+  it('Zn(OH)₂ 与 0.1 mol/L NaOH：饱和，主要溶解形态为 Zn(OH)₄²⁻（[Zn(OH)₄²⁻]/[OH⁻]² ≈ 0.95）', () => {
+    const solution = solutionOf(
+      { ...water(100), 'naoh-aq': 0.01 },
+      0.1,
+      [{ substanceId: 'znoh2', moles: 0.01 }],
+    );
+    const state = solution.solids[0];
+    expect(state?.saturated).toBe(true);
+    expect(state?.netDissolvedMoles ?? 0).toBeGreaterThan(6e-4);
+    expect(state?.netDissolvedMoles ?? 0).toBeLessThan(8e-4);
+    const zincate = concentrationOf(solution, 'Zn(OH)₄²⁻');
+    const hydroxide = solution.hydroxideIonMolPerL;
+    expect(zincate).toBeCloseTo(7e-3, 3);
+    expect(hydroxide).toBeCloseTo(0.0859, 3);
+    expect(zincate / hydroxide ** 2).toBeCloseTo(0.95, 1);
+    expect(concentrationOf(solution, 'Zn²⁺')).toBe(0);
+    const zFree = state?.freeCationMolPerL ?? 0;
+    const zOH = state?.freeAnionMolPerL ?? 0;
+    expect((zFree * zOH ** 2) / 3e-17).toBeGreaterThan(0.99);
+    expect((zFree * zOH ** 2) / 3e-17).toBeLessThan(1.01);
+    expect(Math.abs(chargeResidual(solution))).toBeLessThan(1e-6);
+  });
+
+  it('Zn(OH)₂ 与过量 NaOH：全部溶解为 Zn(OH)₄²⁻（消耗 2 当量 OH⁻），溶液不饱和', () => {
+    const solution = solutionOf(
+      { ...water(90), 'naoh-aq': 0.1 },
+      0.1,
+      [{ substanceId: 'znoh2', moles: 0.01 }],
+    );
+    const state = solution.solids[0];
+    expect(state?.saturated).toBe(false);
+    expect(state?.netDissolvedMoles).toBeCloseTo(0.01, 12);
+    expect(concentrationOf(solution, 'Zn(OH)₄²⁻')).toBeGreaterThan(0.09);
+    expect(concentrationOf(solution, 'Zn(OH)₄²⁻')).toBeLessThan(0.11);
+    // 初始 NaOH 1 mol/L，溶解 0.1 mol/L Zn(OH)₂ 消耗 0.2 mol/L OH⁻
+    expect(solution.hydroxideIonMolPerL).toBeCloseTo(0.8, 3);
+    expect(solution.pH).toBeCloseTo(13.9, 1);
+    expect(Math.abs(chargeResidual(solution))).toBeLessThan(1e-6);
+  });
+
+  it('酸溶不受影响：Al(OH)₃ + 过量盐酸全部溶解为 Al³⁺，pH ≈ 1.00', () => {
+    const solution = solutionOf(
+      { ...water(100), 'hcl-aq': 0.04 },
+      0.1,
+      [{ substanceId: 'aloh3', moles: 0.01 }],
+    );
+    expect(solution.solids[0]?.saturated).toBe(false);
+    expect(solution.solids[0]?.netDissolvedMoles).toBeCloseTo(0.01, 12);
+    // 约 0.01% 的铝以 Al(OH)²⁺ 存在（与 pH ≈ 1 时的水解平衡一致）
+    expect(concentrationOf(solution, 'Al³⁺')).toBeGreaterThan(0.099);
+    expect(concentrationOf(solution, 'Al³⁺')).toBeLessThan(0.1);
+    expect(concentrationOf(solution, 'Al(OH)²⁺')).toBeGreaterThan(5e-6);
+    expect(solution.pH).toBeCloseTo(1, 2);
+  });
+
+  it('教学面板：Al(OH)₃ 固体与过量 NaOH 共存时显示全部溶解（不饱和），离子列表给出 Al(OH)₄⁻', () => {
+    const container = createContainerState({
+      capacityMl: 500,
+      volumeMl: 500,
+      contents: [
+        { substanceId: 'water', moles: 100 * WATER_MOLES_PER_ML, phase: 'liquid' },
+        { substanceId: 'naoh-aq', moles: 0.01, phase: 'liquid' },
+        { substanceId: 'aloh3', moles: 0.001, phase: 'solid' },
+      ],
+      tempK: 298.15,
+      sealed: false,
+    });
+    const report = buildTeachingReport(container);
+    const solid = report.solution?.solids.find((state) => state.substanceId === 'aloh3');
+    expect(solid).toBeDefined();
+    expect(solid?.saturated).toBe(false);
+    expect(solid?.netDissolvedMoles).toBeCloseTo(0.001, 9);
+    expect(report.solution?.ions.some((ion) => ion.label === 'Al(OH)₄⁻')).toBe(true);
+    expect(report.solution?.ions.some((ion) => ion.label === 'Al³⁺')).toBe(false);
+    expect(report.solution?.acidity).toBe('basic');
+  });
+
+  it('不含固相时铝盐 / 锌盐溶液的水解行为不变：0.1 mol/L Al(NO₃)₃ pH ≈ 3.00、Zn(NO₃)₂ pH ≈ 5.00', () => {
+    const aluminum = stateOfSolution({ water: 1, 'alno33-aq': 0.1 }, 1);
+    expect(aluminum.pH).toBeCloseTo(3, 1);
+    expect(aluminum.solids).toEqual([]);
+    const zinc = stateOfSolution({ water: 1, 'znno32-aq': 0.1 }, 1);
+    expect(zinc.pH).toBeCloseTo(5, 1);
+    expect(zinc.solids).toEqual([]);
+  });
+});
+
+function stateOfSolution(amounts: Record<string, number>, volumeL: number): SolutionAcidBase {
+  const solution = computeSolutionAcidBase(amounts, volumeL);
+  if (!solution) throw new Error('应得到溶液状态');
+  return solution;
+}

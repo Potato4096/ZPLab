@@ -114,12 +114,19 @@ export const ION_SYSTEMS: Readonly<Record<string, IonSystemDef>> = {
     ],
     pKa: [3.15],
   },
+  // 铝与锌为两性金属：羟基配离子链一直延伸到阴离子形态（Al(OH)₄⁻、Zn(OH)₄²⁻），
+  // 与物质的 Ksp 联立后自然给出“强碱过量时氢氧化物重新溶解”。pKa 取常见水解常数的教学量级：
+  //   铝 β₄ ≈ 10^32.5（Al(OH)₃(s) + OH⁻ ⇌ Al(OH)₄⁻ 的 K ≈ 0.4，Ksp = 1.3×10⁻³³）；
+  //   锌 β₄ ≈ 10^16.5（Zn(OH)₂(s) + 2OH⁻ ⇌ Zn(OH)₄²⁻ 的 K ≈ 0.95，Ksp = 3×10⁻¹⁷）。
   aluminum: {
     forms: [
       { charge: 3, label: 'Al³⁺' },
       { charge: 2, label: 'Al(OH)²⁺' },
+      { charge: 1, label: 'Al(OH)₂⁺' },
+      { charge: 0, label: 'Al(OH)₃' },
+      { charge: -1, label: 'Al(OH)₄⁻' },
     ],
-    pKa: [5.0],
+    pKa: [5.0, 5.1, 6.7, 6.7],
   },
   iron3: {
     forms: [
@@ -146,8 +153,11 @@ export const ION_SYSTEMS: Readonly<Record<string, IonSystemDef>> = {
     forms: [
       { charge: 2, label: 'Zn²⁺' },
       { charge: 1, label: 'Zn(OH)⁺' },
+      { charge: 0, label: 'Zn(OH)₂' },
+      { charge: -1, label: 'Zn(OH)₃⁻' },
+      { charge: -2, label: 'Zn(OH)₄²⁻' },
     ],
-    pKa: [9.0],
+    pKa: [9.0, 7.9, 11.5, 11.1],
   },
   iron2: {
     forms: [
