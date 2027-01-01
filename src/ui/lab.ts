@@ -8,8 +8,10 @@ import { describeLiquids, describeSolids, fillFraction, formatMl } from '../chem
 import { describeCircuitMeta, describeCircuitRuntime, describeCircuitSpec } from '../electricity/spec';
 import { ITEM_DEFS, type ItemDef } from '../data/items';
 import { LabController } from '../interaction/lab-controller';
+import type { LabExtension } from '../modules/types';
 import { adaptCameraForViewport, Camera, fitBenchView } from '../render/camera';
 import { SceneRenderer } from '../render/renderer';
+import { nextLowerQuality, PerformanceMonitor, pickInitialQuality, type RenderQuality } from '../render/quality';
 import { drawDefPreview } from '../render/shapes';
 import { SceneAutoSaver } from '../storage/auto-save';
 import { listCloudSaves } from '../storage/cloud-saves';
@@ -189,6 +191,14 @@ export async function mountLab(host: HTMLElement, config: LabConfig): Promise<La
   const camera = new Camera();
   const renderer = new SceneRenderer(canvas, scene, camera, defs);
   renderer.setTheme(getTheme());
+  // 性能：按设备能力选初始画质档位；帧率持续过低时由主循环自动降级
+  const perfMonitor = new PerformanceMonitor();
+  let quality: RenderQuality = pickInitialQuality({
+    coarsePointer,
+    hardwareConcurrency: window.navigator?.hardwareConcurrency ?? undefined,
+    deviceMemory: (window.navigator as Navigator & { deviceMemory?: number }).deviceMemory,
+  });
+  renderer.setQuality(quality);
   const commandStack = new CommandStack(120);
   // showToast 在下方定义，这里先经可变引用转发，保证控制器构造早于提示函数时也能调用
   let notice: (message: string) => void = () => {};
@@ -222,6 +232,7 @@ export async function mountLab(host: HTMLElement, config: LabConfig): Promise<La
     renderer.setTheme(getTheme());
     drawPalettePreviews();
     syncPaletteToggles(root);
+    markDirty();
   });
   syncPaletteToggles(root);
 
@@ -324,6 +335,38 @@ export async function mountLab(host: HTMLElement, config: LabConfig): Promise<La
   scene.events.on('scene:clear', updateEmptyState);
   updatePropsPanel();
   updateEmptyState();
+
+  // 按需渲染：场景变化置脏，指针 / 滚轮 / 键盘交互后短时间内持续重绘，
+  // 完全空闲时主循环跳过重绘（画面静止，省电省 CPU），见 T65
+  let renderDirty = true;
+  const markDirty = (): void => {
+    renderDirty = true;
+  };
+  scene.events.on('item:add', markDirty);
+  scene.events.on('item:remove', markDirty);
+  scene.events.on('item:move', markDirty);
+  scene.events.on('item:change', markDirty);
+  scene.events.on('selection:change', markDirty);
+  scene.events.on('scene:clear', markDirty);
+
+  const INTERACTION_KEEP_ALIVE_MS = 250;
+  let lastInteractionAt = performance.now();
+  const markInteraction = (): void => {
+    lastInteractionAt = performance.now();
+    renderDirty = true;
+  };
+  const interactionEventTypes = [
+    'pointerdown',
+    'pointermove',
+    'pointerup',
+    'pointercancel',
+    'pointerleave',
+    'wheel',
+    'keydown',
+  ] as const;
+  for (const type of interactionEventTypes) {
+    canvas.addEventListener(type, markInteraction, type === 'wheel' ? { passive: true } : undefined);
+  }
 
   // 音效：首次用户手势后解锁音频上下文；添加 / 移除物品、倾倒与开关切换播放对应合成音
   const sfx = getSfx();
@@ -648,6 +691,47 @@ export async function mountLab(host: HTMLElement, config: LabConfig): Promise<La
   window.addEventListener('pagehide', onPageHide);
   document.addEventListener('visibilitychange', onVisibilityChange);
 
+  // 按需渲染的状态：置脏标记、最近交互时间、上一次循环回调时间与看门狗定时器
+  let lastRenderAt = performance.now();
+  let lastLoopCallbackAt = performance.now();
+  let idleWakeTimer: ReturnType<typeof setTimeout> | null = null;
+  const isRenderActive = (now: number): boolean =>
+    renderDirty ||
+    now - lastInteractionAt < INTERACTION_KEEP_ALIVE_MS ||
+    renderer.hasDynamicContent(now) ||
+    controller.isActive() ||
+    (extension?.isActive?.() ?? false);
+  const renderFrame = (now: number): void => {
+    renderDirty = false;
+    renderer.render();
+    updateChrome();
+    // 帧率监测：只用真实渲染帧统计，持续低于目标时降一档画质（本会话不回升）
+    perfMonitor.recordFrame((now - lastRenderAt) / 1000);
+    lastRenderAt = now;
+    if (!perfMonitor.shouldDegrade()) return;
+    const lower = nextLowerQuality(quality);
+    perfMonitor.reset();
+    if (!lower) return;
+    quality = lower;
+    renderer.setQuality(lower);
+    renderDirty = true;
+    showToast('已降低画面特效以保持流畅');
+  };
+  const maybeRender = (now: number): void => {
+    if (!isRenderActive(now)) return;
+    renderFrame(now);
+  };
+  // 看门狗：部分浏览器（无头模式、省电节流）在画面长时间无合成更新时会暂停 rAF 派发，
+  // 循环的活跃度检查随之停摆。定时器常驻自续：rAF 正常时它空转，停滞时由它兜底驱动渲染
+  // （渲染会让合成器恢复派帧），销毁时清除
+  const watchdog = (): void => {
+    idleWakeTimer = null;
+    const now = performance.now();
+    if (now - lastLoopCallbackAt > 400) maybeRender(now);
+    idleWakeTimer = setTimeout(watchdog, 300);
+  };
+  idleWakeTimer = setTimeout(watchdog, 300);
+
   const loop = new FixedStepLoop({
     fixedDt: 1 / 60,
     update: (dt) => {
@@ -656,11 +740,19 @@ export async function mountLab(host: HTMLElement, config: LabConfig): Promise<La
       extension?.update(dt);
     },
     render: () => {
-      renderer.render();
-      updateChrome();
+      lastLoopCallbackAt = performance.now();
+      maybeRender(lastLoopCallbackAt);
     },
   });
   loop.start();
+
+  // 供端到端性能测试观测渲染次数与画质档位（无其他副作用）
+  (window as unknown as { __zplabPerf?: { renderer: SceneRenderer; controller: LabController; extension: LabExtension | null; quality(): RenderQuality } }).__zplabPerf = {
+    renderer,
+    controller,
+    extension,
+    quality: () => quality,
+  };
 
   let destroyed = false;
   return {
@@ -673,6 +765,11 @@ export async function mountLab(host: HTMLElement, config: LabConfig): Promise<La
       window.removeEventListener('resize', onViewportResize);
       window.removeEventListener('orientationchange', onViewportResize);
       if (resizeFrame !== 0) cancelAnimationFrame(resizeFrame);
+      if (idleWakeTimer !== null) clearTimeout(idleWakeTimer);
+      for (const type of interactionEventTypes) {
+        canvas.removeEventListener(type, markInteraction);
+      }
+      delete (window as unknown as { __zplabPerf?: unknown }).__zplabPerf;
       presetPanel?.destroy();
       guidePanel?.destroy();
       presetPanel = null;

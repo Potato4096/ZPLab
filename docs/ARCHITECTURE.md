@@ -176,6 +176,15 @@ interface ContainerState {
 - **控制器接入**（`src/interaction/lab-controller.ts`）：`onKeyDown` 豁免 `INPUT / TEXTAREA / SELECT / contentEditable`，带 Ctrl / ⌘ / Alt 时不处理方向键与方括号。方向键经 `nudgeSelected` 只移动选中的非导线物品（导线由接线柱定位，不参与微调）；`[` / `]` 经 `cycleSelected` 循环选中并调用 `revealItem` 用 `revealCenter` 平移相机；手势进行中（拖拽、连线等）不响应。`setKeyboardEnabled(false)`（存档面板打开）时全部快捷键暂停。
 - **界面提示与焦点**（`src/ui/lab.ts`、`src/styles.css`、`src/modules/electricity/index.ts`、`src/modules/mechanics/index.ts`）：桌面端（非 `pointer: coarse`）提示条追加「方向键 · 移动选中（Shift 加速，[ ] 切换）」，粗指针端仍只显示长按复制；默认画布无障碍说明与电学、力学 `canvasLabel` 补充键盘用法；`.lab-canvas:focus-visible` 绘制 2 px 主题色内描边焦点框（`outline-offset: -2px`）。色弱友好配色（T29）：`src/ui/theme.ts` 的 `getColorVisionMode / toggleColorVisionMode / syncPaletteToggles` 维护 `palette` 本地设置并设置根元素 `data-palette`，主页页头与实验台工具栏的 `data-action="colorblind-toggle"` 按钮（`assets/ui/colorblind.svg`，`aria-pressed` 同步）可随时开关；`src/styles.css` 在 `[data-palette='colorblind']` 下把 `--success-*` 由绿改为蓝、`--danger*` 由红改为朱橙（教学面板正向 / 反向徽标随之区分）；`src/render/palette.ts` 的 `setPaletteMode('colorblind')` 使 `getScenePalette / getShapePalette` 返回 `COLORBLIND_PALETTES`（仅替换 6 种受力箭头颜色为朱橙 / 天蓝 / 黄 / 青绿 / 紫 / 合力色，造型与结构色不变，SVG 素材预加载缓存不受影响）；切换后 `onThemeChange` 监听者重绘道具栏预览与画布，`initTheme()` 在载入时恢复已保存配色。
 
+## 7.7 按需渲染与性能降级
+
+- **性能目标**：空闲（无手势、无动效、模拟暂停、电路无电流）画布零重绘；交互期间中端移动设备 ≥ 45fps、桌面 60fps；画质降级会话内只降不升，避免帧率在阈值附近抖动。
+- **按需渲染**（`src/ui/lab.ts`）：主循环 `render` 回调先做活跃度判定，任一条件成立才执行 `renderer.render()` 与 `updateChrome()`——① 场景事件（`item:add / remove / move / change`、`selection:change`、`scene:clear`）或主题切换置脏；② 最近 250ms 内画布有指针 / 滚轮 / 键盘交互（保活窗口，覆盖悬停与相机反馈）；③ `renderer.hasDynamicContent()`（倾倒液流、反应气泡、吸附缓动偏移、接线预览、拖动倾倒图标选量）；④ `controller.isActive()`（拖拽 / 平移 / 捏合 / 倾倒手势或吸附缓动进行中）；⑤ `extension.isActive()`（`LabExtension` 可选方法：力学播放中、电学任一导线电流 ≥ 0.002 A 即电流光点动画期间）。
+- **rAF 停摆兜底**：无头浏览器与部分省电节流环境在页面无合成更新时会暂停派发 rAF，活跃度检查随循环停摆形成死锁。300ms 常驻自续看门狗定时器在「距上次循环回调 > 400ms 且当前活跃」时驱动一次渲染（渲染让合成器恢复派帧）；rAF 正常时看门狗空转，销毁时清除。
+- **画质分级**（`src/render/quality.ts`）：`QUALITY_PARAMS` 三档——`high`（dpr ≤ 2、特效开）、`medium`（dpr ≤ 1.75、特效开）、`low`（dpr ≤ 1.35、特效关）；`pickInitialQuality` 按 `deviceMemory ≤ 2` / `hardwareConcurrency ≤ 4` 取 low、`pointer: coarse` 取 medium、其余 high；`effectiveDpr` 把渲染缓冲像素比钳制到 `[1, maxDpr]`。low 档经 `renderer.effectsEnabled` 关闭 shadowBlur 类辉光（灯泡 / LED 光晕、倾倒目标外框与图标辉光、进度环辉光、电流光点辉光），造型与结构绘制不变。
+- **自动降级**：`PerformanceMonitor` 用 3s 滚动窗口统计真实渲染帧（以两次渲染间隔喂入，单帧 > 0.5s 的切后台样本丢弃），窗口覆盖 ≥ 2s 且平均帧率 < 45fps 时建议降一档一次，`reset()` 后进入下一轮；降级后切档、置脏重绘并轻提示「已降低画面特效以保持流畅」。
+- **测试观测**：`src/ui/lab.ts` 暴露 `window.__zplabPerf = { renderer, controller, extension, quality() }`（渲染计数、档位、活跃度），端到端测试据此断言零重绘与降级行为；单元测试见 `tests/render/quality.test.ts` 与 `tests/render/renderer-quality.test.ts`。
+
 ## 8. 存储与实验存档
 
 - 设置类小数据存 `localStorage`（如主题、色弱友好配色、音效开关与音量 `zplab:settings`，其中 `theme`、`palette`、`sound`、`volume` 字段并列，`schemaVersion: 1`）；实验存档统一由 `src/storage/` 管理，所有持久化结构都带 `schemaVersion`，读取时容错解析、损坏或旧版本数据忽略而非报错。
@@ -197,6 +206,7 @@ interface ContainerState {
 | 多页架构：主页与各板块独立页面 | 已完成（`index.html`、`inorganic.html`、`mechanics.html`、`electricity.html`、`src/entries/`、`src/ui/home.ts`、`src/ui/module-page.ts`、`src/data/modules.ts`） |
 | 核心内核（时间步、事件、撤销、场景） | 已完成（`src/core/`） |
 | 渲染与实验台交互（缩放、拖拽、命令、信息卡） | 已完成（`src/render/`、`src/interaction/`、`src/ui/lab.ts`） |
+| 按需渲染与性能降级（空闲零重绘、场景 / 交互 / 动效 / 扩展活跃度判定、rAF 停摆看门狗兜底；画质三档与低帧率自动降级，low 关闭辉光特效） | 已完成（`src/render/quality.ts`、`src/render/renderer.ts`、`src/interaction/lab-controller.ts` 的 `isActive`、`src/modules/types.ts` 与力学 / 电学扩展的 `isActive`、`src/ui/lab.ts`；T65） |
 | 器皿与图标 SVG 素材及预加载 | 已完成（`assets/`、`src/render/shape-assets.ts`、`src/ui/icons.ts`） |
 | 化学工具：胶头滴管（2 mL 容器，可先装液再滴入其他容器并触发反应，尖嘴在底部）、漏斗、药匙 | 已完成（`assets/shapes/chemistry/dropper.svg`、`funnel.svg`、`spatula.svg`、`src/data/items.ts`、`src/interaction/pour-geometry.ts`、`src/render/liquid-level.ts`；T61） |
 | 容器倾倒与液体转移（拖到容器上或松手靠近后平滑吸附到目标右侧紧贴、右侧倾倒图标与向上拖动、绕容器口倾斜、容量限制、撤销重做；试剂瓶无限取用且不可倒入，T60） | 已完成（`src/chem/pour.ts`、`src/interaction/pour-target.ts`、`pour-snap.ts`、`pour-geometry.ts`、`pour-badge.ts`、`snap-motion.ts`；吸附时机见 T58，缓动与上拖见 T59） |

@@ -20,6 +20,7 @@ import {
 } from '../interaction/pour-geometry';
 import { Camera, type ViewportSize } from './camera';
 import { getScenePalette, type ScenePalette } from './palette';
+import { effectiveDpr, type RenderQuality } from './quality';
 import { getShapeArt } from './shape-assets';
 import { drawItemShape, type ShapeEffect } from './shapes';
 
@@ -62,6 +63,8 @@ export class SceneRenderer {
   private readonly overlays: SceneOverlay[] = [];
   private pourPreview: { control: PourControl; source: ContainerState; target: ContainerState } | null = null;
   private theme: Theme = 'dark';
+  private quality: RenderQuality = 'high';
+  private frameCount = 0;
 
   constructor(
     private readonly canvas: HTMLCanvasElement,
@@ -79,6 +82,36 @@ export class SceneRenderer {
   /** 切换画布配色（深色 / 亮色）。 */
   setTheme(theme: Theme): void {
     this.theme = theme;
+  }
+
+  /** 设置画质档位：限制渲染缓冲像素比并决定是否绘制高开销辉光特效。 */
+  setQuality(quality: RenderQuality): void {
+    this.quality = quality;
+  }
+
+  get currentQuality(): RenderQuality {
+    return this.quality;
+  }
+
+  /** 是否绘制 shadowBlur / 光晕类高开销特效（低档位关闭）。 */
+  get effectsEnabled(): boolean {
+    return this.quality !== 'low';
+  }
+
+  /** 已执行的渲染帧数（性能观测与端到端测试用）。 */
+  get renderCount(): number {
+    return this.frameCount;
+  }
+
+  /**
+   * 是否存在需要逐帧重绘的动态内容（倾倒液流 / 反应气泡动效、吸附缓动偏移、
+   * 接线预览、正在拖动倾倒图标选量）。空闲场景返回 false，调用方可跳过重绘。
+   */
+  hasDynamicContent(_now: number): boolean {
+    if (this.pourEffects.length > 0 || this.reactionEffects.length > 0) return true;
+    if (this.snapOffset !== null || this.wireDraft !== null) return true;
+    if (this.pourControl !== null && this.pourControl.amountMl !== null) return true;
+    return false;
   }
 
   get palette(): ScenePalette {
@@ -141,7 +174,7 @@ export class SceneRenderer {
   private syncSize(): void {
     const width = this.canvas.clientWidth;
     const height = this.canvas.clientHeight;
-    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    const dpr = effectiveDpr(window.devicePixelRatio || 1, this.quality);
     if (width === 0 || height === 0) {
       this.cssWidth = 0;
       this.cssHeight = 0;
@@ -159,6 +192,7 @@ export class SceneRenderer {
   }
 
   render(): void {
+    this.frameCount += 1;
     this.syncSize();
     const ctx = this.ctx;
     const w = this.cssWidth;
@@ -294,11 +328,12 @@ export class SceneRenderer {
     ctx.fill();
     ctx.restore();
 
-    // 点亮灯泡与发光二极管的外发光（画在本体下方，避免遮住玻璃、灯丝与透镜）
+    // 点亮灯泡与发光二极管的外发光（画在本体下方，避免遮住玻璃、灯丝与透镜；低档位关闭）
     const circuitState = item.state.kind === 'circuit' ? item.state.circuit : null;
-    if (def.circuit?.kind === 'bulb' && circuitState && (circuitState.brightness ?? 0) > 0.002) {
+    const effects = this.effectsEnabled;
+    if (effects && def.circuit?.kind === 'bulb' && circuitState && (circuitState.brightness ?? 0) > 0.002) {
       this.drawBulbHalo(ctx, item, circuitState.brightness ?? 0);
-    } else if (def.circuit?.kind === 'led' && circuitState && (circuitState.brightness ?? 0) > 0.002) {
+    } else if (effects && def.circuit?.kind === 'led' && circuitState && (circuitState.brightness ?? 0) > 0.002) {
       this.drawLedHalo(ctx, item, circuitState.brightness ?? 0);
     }
 
@@ -316,8 +351,10 @@ export class SceneRenderer {
       ctx.strokeStyle = palette.pourFrame;
       ctx.lineWidth = 2.4 / camera.zoom;
       ctx.setLineDash([7 / camera.zoom, 5 / camera.zoom]);
-      ctx.shadowColor = palette.pourGlow;
-      ctx.shadowBlur = 16;
+      if (this.effectsEnabled) {
+        ctx.shadowColor = palette.pourGlow;
+        ctx.shadowBlur = 16;
+      }
       ctx.stroke();
       ctx.setLineDash([]);
       ctx.restore();
@@ -595,8 +632,10 @@ export class SceneRenderer {
       ctx.stroke();
       if (fraction > 0.002) {
         ctx.strokeStyle = palette.pourBadgeRingFill;
-        ctx.shadowColor = palette.pourBadgeHalo;
-        ctx.shadowBlur = 10;
+        if (this.effectsEnabled) {
+          ctx.shadowColor = palette.pourBadgeHalo;
+          ctx.shadowBlur = 10;
+        }
         ctx.beginPath();
         ctx.arc(0, 0, ringRadius, -Math.PI / 2, -Math.PI / 2 + fraction * Math.PI * 2);
         ctx.stroke();
@@ -608,9 +647,11 @@ export class SceneRenderer {
     ctx.save();
     ctx.translate(layout.x, layout.y);
     ctx.scale(active ? 1.07 : 1, active ? 1.07 : 1);
-    ctx.shadowColor = palette.pourBadgeHalo;
-    ctx.shadowBlur = active ? 20 : 12;
-    ctx.shadowOffsetY = 3;
+    if (this.effectsEnabled) {
+      ctx.shadowColor = palette.pourBadgeHalo;
+      ctx.shadowBlur = active ? 20 : 12;
+      ctx.shadowOffsetY = 3;
+    }
     const badgeGradient = ctx.createLinearGradient(0, -radius, 0, radius);
     badgeGradient.addColorStop(0, palette.pourBadgeFillLight);
     badgeGradient.addColorStop(1, palette.pourBadgeFill);

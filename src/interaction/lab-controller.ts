@@ -268,6 +268,14 @@ export class LabController {
     if (!next) this.renderer.hoveredPourBadge = false;
   }
 
+  /**
+   * 是否存在需要逐帧重绘的交互活动（拖拽 / 平移 / 捏合 / 倾倒选量等手势、
+   * 松手吸附缓动）。空闲时为 false，调用方可跳过重绘。
+   */
+  isActive(): boolean {
+    return this.gesture.kind !== 'none' || this.snapMove !== null;
+  }
+
   /** 固定步长推进吸附缓动；缓动结束后重新计算倾倒按钮，让按钮在容器落位后才出现。 */
   update(dt: number): void {
     const move = this.snapMove;

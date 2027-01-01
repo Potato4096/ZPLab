@@ -144,14 +144,17 @@ function drawCurrentDots(
     const speedCm = 2.6 + Math.min(6.5, Math.abs(current) * 14);
     const count = Math.max(1, Math.round(path.length / 3.2));
     const phase = (time * speedCm) % path.length;
+    const glow = renderer.effectsEnabled;
     for (let i = 0; i < count; i += 1) {
       let along = (phase + (i / count) * path.length) % path.length;
       if (current < 0) along = (path.length - along) % path.length;
       const world = pointAtWirePath(path, along);
       const p = renderer.camera.worldToScreen(world.x, world.y, renderer.viewport);
       g.save();
-      g.shadowColor = palette.currentDot;
-      g.shadowBlur = 7;
+      if (glow) {
+        g.shadowColor = palette.currentDot;
+        g.shadowBlur = 7;
+      }
       g.fillStyle = palette.currentDot;
       g.beginPath();
       g.arc(p.x, p.y, 2.5, 0, Math.PI * 2);
@@ -307,10 +310,20 @@ export function createElectricityExtension(ctx: LabExtensionContext): LabExtensi
 
   recompute();
 
+  /** 电路中任一导线有电流时，电流光点在移动，需要持续重绘。 */
+  const isCircuitEnergized = (): boolean => {
+    if (!latest?.ok) return false;
+    for (const current of Object.values(latest.wireCurrents)) {
+      if (Math.abs(current) >= CURRENT_DOT_EPS) return true;
+    }
+    return false;
+  };
+
   return {
     update(): void {
       // 求解由场景事件驱动；本扩展无需逐帧推进
     },
+    isActive: isCircuitEnergized,
     destroy(): void {
       paramPanel.destroy();
       removeOverlay();

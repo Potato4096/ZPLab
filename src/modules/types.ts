@@ -55,6 +55,11 @@ export interface LabExtensionContext {
 export interface LabExtension {
   /** 每个固定时间步调用一次（暂停时也调用），dt 为秒。 */
   update(dt: number): void;
+  /**
+   * 是否存在需要逐帧重绘的动态内容（力学播放中、电学电流光点移动等）。
+   * 实验台据此在空闲时跳过重绘；缺省视为不活跃。
+   */
+  isActive?(): boolean;
   destroy(): void;
 }
 

@@ -605,6 +605,8 @@ export function createMechanicsExtension(ctx: LabExtensionContext): LabExtension
 
   return {
     update,
+    /** 模拟播放中时物体在移动，需要持续重绘。 */
+    isActive: () => sim.playing,
     destroy(): void {
       removeOverlay();
       sim.destroy();

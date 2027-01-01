@@ -6,6 +6,11 @@
 
 ### 变更
 
+- 移动端性能目标与降级策略（T65）：
+  - 按需渲染（`src/ui/lab.ts`）：主循环仅在场景事件置脏、画布 250ms 交互保活窗口内、渲染器存在动态内容（倾倒液流 / 反应气泡 / 吸附缓动 / 接线预览 / 倾倒选量）、控制器手势进行中或模块扩展活跃时重绘，空闲画面零重绘（省电省 CPU）；`LabExtension` 新增可选 `isActive()`，力学播放中、电学电路通电（任一导线电流 ≥ 0.002 A）时保持逐帧渲染。
+  - rAF 停摆兜底：无头浏览器与部分省电节流环境在画面长时间无合成更新时会暂停 rAF，活跃度检查随之死锁；新增 300ms 常驻自续看门狗定时器，rAF 停滞超过 400ms 且当前活跃时由它驱动渲染，渲染让合成器恢复派帧。
+  - 画质分级与自动降级（新增 `src/render/quality.ts`）：high / medium / low 三档（渲染缓冲像素比上限 2 / 1.75 / 1.35，low 关闭 shadowBlur 类辉光特效——灯泡 / LED 光晕、倾倒目标外框与图标辉光、电流光点辉光）；按 `deviceMemory ≤ 2` 或 `hardwareConcurrency ≤ 4` 取 low、触屏取 medium、其余 high；3s 滚动窗口平均帧率持续低于 45fps 时自动降一档（单帧 > 0.5s 的切后台样本丢弃，会话内只降不升），降级轻提示「已降低画面特效以保持流畅」。
+  - 测试：新增 `tests/render/quality.test.ts` 与 `tests/render/renderer-quality.test.ts` 共 13 条（初始档位、画质阶梯、像素比钳制、降级判定 / 冷却 / 异常样本、渲染器动态内容判定）；`src/ui/lab.ts` 暴露 `window.__zplabPerf`（渲染计数、画质档位、活跃度）供端到端断言。全量 506 条 / 50 个文件通过，`npx tsc --noEmit`、`npm run build` 通过；无头 Edge 端到端 `zplab-e2e-t65.mjs` 7/7（空闲 1.4s 零重绘、指针 / 添加物品恢复重绘、通电电路持续渲染与档位一致、看门狗兜底、无脚本异常），回归 `zplab-e2e-t62.mjs` 6/6、`zplab-e2e-t63.mjs` 9/9 通过。
 - 物质库扩充与数据校对（T64）：
   - `src/data/substances.ts`：新增 89 种物质（共 200 种）——单质红磷、汞、钡、铅、锡、镍、铬；气体 N₂O、N₂O₄、O₃、ClO₂；固体氧化物 P₂O₅、ZnO、FeO、Cu₂O、Ag₂O、BaO、K₂O、Na₂O₂、PbO、PbO₂、Cr₂O₃、HgO；酸 HBr / HI / HF / H₃PO₄ 及其溶液；Ba(OH)₂ 及其溶液；盐 47 种（K₂CO₃、KBr、KI、KNO₃、KMnO₄、K₂Cr₂O₇、Na₂S、Na₂SO₃、NaHSO₄、Na₂SiO₃、Cu(NO₃)₂、Fe(NO₃)₃、Fe₂(SO₄)₃、ZnCl₂、CuS、ZnS、FeS、FeS₂、PbS、MnS、CdS、Ag₂S、AgBr、AgI、Ag₂CO₃、Ag₂SO₄、Cu₂(OH)₂CO₃、PbSO₄、PbCl₂、NH₄Cl、硫酸铵、碳酸氢铵、硝酸铵、MgSO₄、Mg(NO₃)₂、Ca(NO₃)₂、Ba(NO₃)₂ 等及其对应溶液）；有机物甲醇、甲醛、乙醛、乙烯、乙炔、苯、乙酸乙酯、蔗糖、尿素。溶液条目的 ΔfH° / ΔfG° 取对应离子的标准值之和。
   - `src/chem/reaction.ts`：`buildRepresentativePool` 的产物池新增两条过滤——同时含 C、H 的非水溶液纯物质（有机共价物）只作反应物、不凭空作为产物（消除醋酸分解成甲烷、醋酸与碳酸钠生成苯等路径，乙醇 / 甲烷燃烧仍可发现）；含 S 不含 O 的固体（难溶硫化物）不进入产物池，避免未建模氧化态时把 CuS、FeS、Ag₂S 等误判为复分解产物（硫化物保留 `ksp` 并仍可作反应物）。扩库后新增可发现 `2HCl + Zn → H2 + ZnCl2`、`AgNO3 + HBr → HNO3 + AgBr`、`AgNO3 + KI → KNO3 + AgI`、`Ba(OH)2 + H2SO4 → 2H2O + BaSO4`、`FeS + 2HCl → H2S + FeCl2` 等路径。
