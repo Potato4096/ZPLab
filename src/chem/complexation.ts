@@ -7,9 +7,10 @@
  *   - 配离子： [ML_n] = β_n · [M] · [L]^n
  * 其中 D = 1 + f₀ · Σ β_n [L]^n，f₀ 为未配位金属在起始形态的分布分数（强电解质中心 f₀ = 1）。
  *
- * 配体为中性分子（如 NH₃），配位不改变金属中心的电荷总量，但会把金属从水解形态拉回
- * 游离离子再配上配体，因而影响电荷守恒与 Ksp 平衡；配体的消耗由 `solubility.ts`
- * 中的配体物料衡算（与固相溶解联立）完成。
+ * 配体可以是中性分子（如 NH₃），也可以是阴离子（如 Cl⁻、Br⁻、I⁻，T72）：中性配体配位
+ * 不改变金属中心的电荷总量，阴离子配体配位则使中心电荷按配离子电荷减少（已计入配离子的
+ * `charge`）；两者都会把金属从水解形态拉回游离离子再配上配体，因而影响电荷守恒与 Ksp 平衡。
+ * 配体的消耗由 `solubility.ts` 中的配体物料衡算（与固相溶解联立）完成。
  */
 
 import type { ComplexCenterRef, ComplexDef, LigandDef } from '../data/complexes';
@@ -62,11 +63,12 @@ export function complexesForCenter(center: ComplexCenterRef): readonly ComplexDe
   return CENTER_MAP.get(centerKey(center))?.complexes ?? NO_COMPLEXES;
 }
 
-/** 游离配体分子（如 NH₃）在配体体系总浓度中的分布分数。 */
+/** 游离配体分子（如 NH₃）在配体体系总浓度中的分布分数；强电解质配体（如 Cl⁻）全部以游离离子存在，返回 1。 */
 export function ligandFreeFraction(ligand: LigandDef, hydrogenIon: number): number {
-  const definition = ION_SYSTEMS[ligand.systemId];
+  if (ligand.source.kind === 'spectator') return 1;
+  const definition = ION_SYSTEMS[ligand.source.systemId];
   if (!definition) return 0;
-  return formFractions(definition, hydrogenIon)[ligand.formIndex] ?? 0;
+  return formFractions(definition, hydrogenIon)[ligand.source.formIndex] ?? 0;
 }
 
 export interface ComplexAmount {

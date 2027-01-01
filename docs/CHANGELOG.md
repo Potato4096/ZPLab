@@ -6,6 +6,14 @@
 
 ### 变更
 
+- 卤配离子（Cl⁻ / Br⁻ / I⁻）的配位溶解（T72）：
+  - `src/data/complexes.ts`：`LigandDef` 的配体来源改为 `LigandSource` 可辨识联合——`system`（质子化体系中的中性形态，如 NH₃）或 `spectator`（强电解质离子，如 Cl⁻、Br⁻、I⁻）；新增 3 种卤配体与 4 种二配位卤配离子：AgCl₂⁻（β₂ = 1.1×10⁵）、AgBr₂⁻（2.1×10⁷）、AgI₂⁻（5.5×10¹¹）、CuCl₂⁻（3.0×10⁵），电荷 = 中心起始形态电荷 + 2 × 配体电荷（均为 −1）。
+  - `src/chem/complexation.ts`：`ligandFreeFraction` 对强电解质配体返回 1（全部以游离离子存在）；`metalDistribution` 的 `D = 1 + f₀·Σβ_n[L]^n` 与电荷贡献对阴离子配体直接适用，无需改动。
+  - `src/chem/solubility.ts`：配体物料衡算推广到两种来源——游离总量映射与结果覆写兼容 `system` / `spectator`，`relaxLigand` 残差统一为「游离量 + Σn·[ML_n] − 平衡组成中的配体分析总量」；卤离子配体的分析总量还包括难溶盐（AgCl、AgBr、AgI、CuCl 等）溶解带入的量（上界由 `solidLigandCapacity` 给出），仍用对数对分求解。**修正**：卤离子兼作 Ksp 离子时，Ksp 方程中的游离离子浓度改用未配位的游离卤离子（`SolveContext.ligandFreeSpectator`），不再使用包含配位消耗的分析总量（否则 CuCl 在 1 M NaCl 中 Q 会偏离 Ksp 约 9%）。参与配位与报告的配体：中性体系有投料就列出（普通氨水仍显示游离 NH₃），强电解质配体只在确有可配位金属中心时启用并列出，普通 NaCl / 盐酸 / KBr / KI 溶液不出现「配位平衡」区块；多配体（NH₃ 与 Cl⁻ 并存）仍坐标迭代。
+  - 教学面板（`src/modules/inorganic/extension.ts`）：「配位平衡（25 ℃）」说明补充阴离子配体与卤配离子（AgCl₂⁻ / AgBr₂⁻ / AgI₂⁻、CuCl₂⁻，配体与 Ag⁺ 结合 I⁻ > Br⁻ > Cl⁻，增溶依次增强），区块、类名与 `data-teaching` 不变。
+  - 结果：AgCl 纯水 1.34×10⁻⁵ mol/L 不变，0.1 mol/L NaCl 中游离 Ag⁺ 降至 1.8×10⁻⁹、总溶解 1.98×10⁻⁶（AgCl₂⁻ 为主，仍低于纯水），1 / 5 / 10 mol/L NaCl 中总溶解 1.98×10⁻⁵ / 9.90×10⁻⁵ / 1.98×10⁻⁴ mol/L（近似随 [Cl⁻] 线性增大），0.1 mol/L 盐酸中与同浓度 NaCl 相同；AgBr 纯水 7.07×10⁻⁷、1 mol/L NaBr 中 AgBr₂⁻ 1.05×10⁻⁵；AgI 纯水 9.11×10⁻⁹、1 mol/L KI 中 AgI₂⁻ 4.56×10⁻⁵（约 5000 倍）、3 mol/L KI 中 1.37×10⁻⁴；CuCl 纯水 4.15×10⁻⁴、0.1 mol/L NaCl 中 4.91×10⁻³、1 mol/L NaCl 或盐酸中 4.91×10⁻²（CuCl₂⁻ 为主，约 118 倍）、5 mol/L NaCl 中 0.245 mol/L；AgCl + 0.1 mol/L NH₃ + 1 mol/L NaCl 中 AgCl₂⁻ 1.98×10⁻⁵ 与 Ag(NH₃)₂⁺ 1.93×10⁻⁵ 并存且两种配体物料衡算成立；AgI 2×10⁻⁶ mol 在 1 mol/L KI 中全部溶解为 AgI₂⁻（不饱和）。不含银 / 亚铜的体系与既有氨配位结果不变。
+  - 测试：`tests/chem/solubility.test.ts` 新增 8 条（共 64 条：数据自洽通用化、纯水与普通卤化物溶液对照、AgCl₂⁻ 质量作用与物料 / 电荷守恒、同离子与配位溶解对比、AgBr₂⁻ / AgI₂⁻ 选择性、CuCl₂⁻ 配位溶解与盐酸对照、固相限量全溶、NH₃ + Cl⁻ 混合配体、教学面板），并更新「AgCl 在 0.1 mol/L NaCl 中」旧断言（总溶解量改为 [Ag⁺] + [AgCl₂⁻]）；全量 623 条 / 53 个文件通过，`npx tsc --noEmit`、`npm run build` 通过；无头 Edge 端到端 `zplab-e2e-t72.mjs` 5/5 通过。
+  - 边界：只计二配位整比卤配离子（不含 AgCl₃²⁻ / AgCl₄³⁻ 等高配位、CuBr₂⁻ / CuI₂⁻、氰配离子与混合配体）；配体须由投料带入（固相自身溶出的微量卤离子不再配位）；只处理容器中已有固相，配位平衡不自动析出新固相；β / Ksp 固定 25 ℃、未做活度修正。
 - 稀溶液的依数性（T71）：
   - 新增 `src/chem/colligative.ts`：`computeColligativeProperties(c_particles, waterMoles, volumeL, T = 298.15)` 按理想稀溶液近似计算粒子质量摩尔浓度 `b = c·V/(n_水·0.018015)`、渗透压 `π = cRT`（R = 0.08314462618 L·bar/(mol·K)）、沸点升高 `ΔTb = Kb·b` 与凝固点降低 `ΔTf = Kf·b`（水 Kb = 0.512、Kf = 1.86 K·kg/mol，正常沸点 373.15 K、凝固点 273.15 K）；负粒子按 0 处理、无水时 b = 0。
   - `src/chem/acid-base.ts`：新增 `soluteParticlesMolPerL`（平衡时溶质粒子总浓度）与 `molecularSoluteMolPerL`——H⁺、OH⁻、各质子化体系 / 强电解质离子（有配位分布的金属中心按未配位部分 + 配离子计，避免重复计数）、未列入电离组成的非电解质溶解分子（蔗糖、乙醇等）；气相与未溶解固相不计，固相溶出的离子计入；`SolutionAcidBase` 新增 `soluteParticlesMolPerL` 与 `colligative`。

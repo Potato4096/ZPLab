@@ -230,7 +230,7 @@ export function createInorganicExtension(ctx: LabExtensionContext): LabExtension
             )
             .join('')}
         </ul>
-        <p class="teaching-note">游离配体（如 NH₃）与金属离子按累积稳定常数 β 配位：[ML_n] = β_n·[M]·[L]^n，配位消耗的配体计入物料衡算。配位降低游离金属离子浓度，使难溶电解质的溶解平衡向溶解方向移动——如 AgCl 在氨水中因生成 Ag(NH₃)₂⁺ 而溶解，AgBr、AgI 溶解度依次减小。</p>
+        <p class="teaching-note">游离配体（如 NH₃、Cl⁻、Br⁻、I⁻）与金属离子按累积稳定常数 β 配位：[ML_n] = β_n·[M]·[L]^n，配位消耗的配体计入物料衡算。配位降低游离金属离子浓度，使难溶电解质的溶解平衡向溶解方向移动——如 AgCl 在氨水中因生成 Ag(NH₃)₂⁺ 而溶解，AgBr、AgI 溶解度依次减小；在浓卤离子中 AgCl、AgBr、AgI 生成 AgCl₂⁻、AgBr₂⁻、AgI₂⁻，CuCl 在浓氯离子中生成 CuCl₂⁻ 而配位溶解，且配体与 Ag⁺ 结合越强（I⁻ > Br⁻ > Cl⁻）增溶越明显。</p>
       </section>
     `
         : '';

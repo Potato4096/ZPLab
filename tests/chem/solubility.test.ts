@@ -224,12 +224,17 @@ describe('纯水中的饱和溶液', () => {
 });
 
 describe('同离子效应', () => {
-  it('AgCl 在 0.1 mol/L NaCl 中：[Ag⁺] ≈ Ksp / 0.1 = 1.8×10⁻⁹ mol/L', () => {
+  it('AgCl 在 0.1 mol/L NaCl 中：游离 Ag⁺ ≈ Ksp / 0.1 = 1.8×10⁻⁹ mol/L，但生成 AgCl₂⁻ 使总溶解量增大', () => {
     const solution = solutionOf({ ...water(100), 'nacl-aq': 0.01 }, 0.1, [{ substanceId: 'agcl', moles: 0.01 }]);
     // 1.8×10⁻⁹ mol/L 低于离子报告阈值（10⁻⁶），从固相状态读取游离离子浓度
     expect(solution.solids[0]?.freeCationMolPerL).toBeCloseTo(1.8e-9, 11);
-    expect(concentrationOf(solution, 'Cl⁻')).toBeCloseTo(0.1, 6);
-    expect(solution.solids[0]?.netDissolvedMoles).toBeCloseTo(0.1 * 1.8e-9, 15);
+    // 游离 Cl⁻ = 0.1 + 溶入的 AgCl − 2×AgCl₂⁻ ≈ 0.099998：氯配离子结合了约 2×10⁻⁶ mol/L 的 Cl⁻
+    expect(concentrationOf(solution, 'Cl⁻')).toBeCloseTo(0.099998, 5);
+    // T72：生成 AgCl₂⁻ [ML₂] = β₂·[Ag⁺]·[Cl⁻]² = 1.1×10⁵ × 1.8×10⁻¹⁰ × 0.1 ≈ 2.0×10⁻⁶ mol/L
+    const complex = complexConcentration(solution, 'AgCl₂⁻');
+    expect(complex).toBeCloseTo(1.1e5 * 1.8e-10 * 0.1, 9);
+    expect(solution.solids[0]?.netDissolvedMoles).toBeCloseTo(0.1 * (1.8e-9 + complex), 12);
+    expect(solution.solids[0]?.freeAnionMolPerL ?? 0).toBeLessThan(0.1);
   });
 
   it('AgCl 在 0.05 mol/L AgNO₃ 中：[Cl⁻] ≈ Ksp / 0.05 = 3.6×10⁻⁹ mol/L', () => {
@@ -658,32 +663,47 @@ function complexConcentration(solution: SolutionAcidBase, label: string): number
 }
 
 describe('配位平衡数据（complexes.ts）', () => {
-  it('配离子与配体数据自洽：中心离子、配体形态、电荷与 β 均已定义', () => {
-    expect(Object.keys(COMPLEXES).length).toBeGreaterThanOrEqual(3);
+  it('配离子与配体数据自洽：中心离子、配体来源、电荷与 β 均已定义', () => {
+    expect(Object.keys(COMPLEXES).length).toBeGreaterThanOrEqual(7);
     for (const [id, complex] of Object.entries(COMPLEXES)) {
       expect(complex.id, id).toBe(id);
       expect(complex.beta, id).toBeGreaterThan(0);
       expect(Number.isInteger(complex.ligandCount) && complex.ligandCount > 0, id).toBe(true);
       const ligand = LIGANDS[complex.ligandId];
       expect(ligand, id).toBeDefined();
-      const ligandSystem = ligand ? ION_SYSTEMS[ligand.systemId] : undefined;
-      expect(ligandSystem, id).toBeDefined();
-      // 游离配体是中性分子（如 NH₃）
-      expect(ligandSystem?.forms[ligand?.formIndex ?? -1]?.charge, id).toBe(0);
-      // 配体为中性分子，配离子电荷与金属中心起始形态的电荷相同
+      // 配体来源：质子化体系中的中性形态（如 NH₃）或强电解质阴离子（如 Cl⁻）
+      let ligandCharge = Number.NaN;
+      if (ligand?.source.kind === 'system') {
+        const ligandSystem = ION_SYSTEMS[ligand.source.systemId];
+        expect(ligandSystem, id).toBeDefined();
+        ligandCharge = ligandSystem?.forms[ligand.source.formIndex]?.charge ?? Number.NaN;
+        expect(ligandCharge, id).toBe(0);
+      } else if (ligand?.source.kind === 'spectator') {
+        const ion = SPECTATOR_IONS[ligand.source.ionId];
+        expect(ion, id).toBeDefined();
+        ligandCharge = ion?.charge ?? Number.NaN;
+        expect(ligandCharge, id).toBeLessThan(0);
+      }
+      // 配离子电荷 = 金属中心起始形态电荷 + 配体个数 × 配体电荷
+      let centerCharge = Number.NaN;
       if (complex.center.kind === 'spectator') {
         const ion = SPECTATOR_IONS[complex.center.ionId];
         expect(ion, id).toBeDefined();
-        expect(complex.charge, id).toBe(ion?.charge);
+        centerCharge = ion?.charge ?? Number.NaN;
       } else {
         const form = ION_SYSTEMS[complex.center.systemId]?.forms[0];
         expect(form, id).toBeDefined();
-        expect(complex.charge, id).toBe(form?.charge);
+        centerCharge = form?.charge ?? Number.NaN;
       }
+      expect(complex.charge, id).toBe(centerCharge + complex.ligandCount * ligandCharge);
     }
     expect(COMPLEXES['ag(nh3)2+']?.beta).toBe(1.1e7);
     expect(COMPLEXES['cu(nh3)42+']?.beta).toBe(2.1e13);
     expect(COMPLEXES['zn(nh3)42+']?.beta).toBe(2.9e9);
+    expect(COMPLEXES['agcl2-']?.beta).toBe(1.1e5);
+    expect(COMPLEXES['agbr2-']?.beta).toBe(2.1e7);
+    expect(COMPLEXES['agi2-']?.beta).toBe(5.5e11);
+    expect(COMPLEXES['cucl2-']?.beta).toBe(3.0e5);
   });
 
   it('配位分布：Ag⁺ 在 1 mol/L NH₃ 中几乎全部转为 Ag(NH₃)₂⁺，质量与电荷守恒', () => {
@@ -1035,5 +1055,216 @@ describe('氨配位溶解平衡（T70）', () => {
     // 配离子同时列入主要离子列表
     expect(solution?.ions.some((ion) => ion.label === 'Ag(NH₃)₂⁺')).toBe(true);
     expect(solution?.acidity).toBe('basic');
+  });
+});
+
+describe('卤配离子（Cl⁻ / Br⁻ / I⁻，T72）', () => {
+  it('纯水与普通卤化物溶液：无配位溶解时不生成卤配离子，也不出现配位平衡', () => {
+    // 纯水中 AgCl / AgBr / AgI / CuCl 溶解度仍为 √Ksp
+    const cases: [string, number][] = [
+      ['agcl', Math.sqrt(1.8e-10)],
+      ['agbr', Math.sqrt(5e-13)],
+      ['agi', Math.sqrt(8.3e-17)],
+      ['cucl', Math.sqrt(1.72e-7)],
+    ];
+    for (const [substanceId, expected] of cases) {
+      const solution = solutionOf(water(100), 0.1, [{ substanceId, moles: 0.01 }]);
+      expect(solution.solids[0]?.netDissolvedMoles, substanceId).toBeCloseTo(0.1 * expected, 10);
+      expect(solution.solids[0]?.saturated, substanceId).toBe(true);
+      expect(solution.ligands, substanceId).toEqual([]);
+      expect(solution.complexIons, substanceId).toEqual([]);
+    }
+    // NaCl / 盐酸 / KBr / KI 溶液：卤离子只是旁观离子，不显示配位平衡
+    for (const amounts of [
+      { ...water(100), 'nacl-aq': 0.01 },
+      { ...water(100), 'hcl-aq': 0.01 },
+      { ...water(100), 'kbr-aq': 0.01 },
+      { ...water(100), 'ki-aq': 0.01 },
+    ]) {
+      const solution = stateOfSolution(amounts, 0.1);
+      expect(solution.ligands).toEqual([]);
+      expect(solution.complexIons).toEqual([]);
+    }
+    expect(stateOfSolution({ ...water(100), 'hcl-aq': 0.01 }, 0.1).pH).toBeCloseTo(1, 2);
+  });
+
+  it('AgCl 在 1 mol/L NaCl 中生成 AgCl₂⁻：[Ag⁺] = Ksp/[Cl⁻]、[AgCl₂⁻] = β₂[Ag⁺][Cl⁻]²，物料与电荷守恒', () => {
+    const solution = solutionOf(
+      { ...water(100), 'nacl-aq': 0.1 },
+      0.1,
+      [{ substanceId: 'agcl', moles: 0.02 }],
+    );
+    const solid = solution.solids[0];
+    expect(solid?.saturated).toBe(true);
+    const freeSilver = solid?.freeCationMolPerL ?? 0;
+    const freeChloride = solid?.freeAnionMolPerL ?? 0;
+    expect((freeSilver * freeChloride) / 1.8e-10).toBeCloseTo(1, 6);
+    expect(freeSilver).toBeCloseTo(1.8e-10, 11);
+    const complex = complexConcentration(solution, 'AgCl₂⁻');
+    expect(complex).toBeGreaterThan(1.95e-5);
+    expect(complex).toBeLessThan(2.02e-5);
+    // 质量作用定律：[AgCl₂⁻] = β₂·[Ag⁺]·[Cl⁻]²
+    expect(complex / (1.1e5 * freeSilver * freeChloride * freeChloride)).toBeCloseTo(1, 4);
+    // 总溶解量 = 游离 Ag⁺ + AgCl₂⁻
+    expect(solid?.netDissolvedMoles).toBeCloseTo(0.1 * (freeSilver + complex), 10);
+    // 游离 Cl⁻ = 投料 1 mol/L + 溶入 AgCl − 2×AgCl₂⁻，与配体列表中的游离 Cl⁻ 一致
+    expect(freeChloride).toBeCloseTo(1 + (solid?.netDissolvedMoles ?? 0) / 0.1 - 2 * complex, 5);
+    expect(ligandConcentration(solution, 'Cl⁻')).toBeCloseTo(freeChloride, 12);
+    expect(Math.abs(chargeResidual(solution))).toBeLessThan(1e-6);
+    expect(solution.pH).toBeCloseTo(7, 3);
+  });
+
+  it('同离子效应与配位溶解的对比：AgCl 在 0.1 M NaCl 中比纯水难溶，在 1 M / 5 M NaCl 中比纯水易溶且近似随 [Cl⁻] 线性增大', () => {
+    const pure = solutionOf(water(100), 0.1, [{ substanceId: 'agcl', moles: 0.01 }]);
+    const pureConc = (pure.solids[0]?.netDissolvedMoles ?? 0) / 0.1;
+    const dissolved = (naclMol: number): number => {
+      const solution = solutionOf({ ...water(100), 'nacl-aq': naclMol }, 0.1, [{ substanceId: 'agcl', moles: 0.02 }]);
+      return (solution.solids[0]?.netDissolvedMoles ?? 0) / 0.1;
+    };
+    const at01 = dissolved(0.01); // 0.1 mol/L NaCl
+    const at1 = dissolved(0.1); // 1 mol/L NaCl
+    const at5 = dissolved(0.5); // 5 mol/L NaCl
+    expect(at01).toBeLessThan(pureConc);
+    expect(at01).toBeGreaterThan(pureConc / 8);
+    expect(at1).toBeGreaterThan(pureConc);
+    expect(at1 / at01).toBeCloseTo(10, 1);
+    expect(at5 / at1).toBeCloseTo(5, 1);
+  });
+
+  it('AgBr 在 1 M NaBr 中生成 AgBr₂⁻、AgI 在 1 M KI 中生成 AgI₂⁻：配体与 Ag⁺ 结合越强，配位溶解越显著', () => {
+    const agbrPure = solutionOf(water(100), 0.1, [{ substanceId: 'agbr', moles: 0.01 }]);
+    const agbrPureConc = (agbrPure.solids[0]?.netDissolvedMoles ?? 0) / 0.1;
+    const agbr = solutionOf({ ...water(100), 'nabr-aq': 0.1 }, 0.1, [{ substanceId: 'agbr', moles: 0.02 }]);
+    const agbrConc = (agbr.solids[0]?.netDissolvedMoles ?? 0) / 0.1;
+    expect(agbr.solids[0]?.saturated).toBe(true);
+    const bromo = complexConcentration(agbr, 'AgBr₂⁻');
+    expect(bromo).toBeGreaterThan(5e-6);
+    expect(bromo).toBeLessThan(2e-5);
+    expect(agbrConc).toBeCloseTo(bromo, 4);
+    expect((agbr.solids[0]?.freeCationMolPerL ?? 0) * (agbr.solids[0]?.freeAnionMolPerL ?? 0) / 5e-13).toBeCloseTo(1, 4);
+    expect(agbrConc / agbrPureConc).toBeGreaterThan(10);
+
+    const agiPure = solutionOf(water(100), 0.1, [{ substanceId: 'agi', moles: 0.01 }]);
+    const agiPureConc = (agiPure.solids[0]?.netDissolvedMoles ?? 0) / 0.1;
+    const agi = solutionOf({ ...water(100), 'ki-aq': 0.1 }, 0.1, [{ substanceId: 'agi', moles: 0.02 }]);
+    const agiConc = (agi.solids[0]?.netDissolvedMoles ?? 0) / 0.1;
+    const iodo = complexConcentration(agi, 'AgI₂⁻');
+    expect(iodo).toBeGreaterThan(3.5e-5);
+    expect(iodo).toBeLessThan(5.5e-5);
+    expect(agiConc).toBeCloseTo(iodo, 4);
+    expect((agi.solids[0]?.freeCationMolPerL ?? 0) * (agi.solids[0]?.freeAnionMolPerL ?? 0) / 8.3e-17).toBeCloseTo(1, 4);
+    expect(agiConc / agiPureConc).toBeGreaterThan(1000);
+    // 配体浓度增大 3 倍，AgI 的配位溶解量近似增大 3 倍
+    const agi3 = solutionOf({ ...water(100), 'ki-aq': 0.3 }, 0.1, [{ substanceId: 'agi', moles: 0.02 }]);
+    const agi3Conc = (agi3.solids[0]?.netDissolvedMoles ?? 0) / 0.1;
+    expect(agi3Conc / agiConc).toBeCloseTo(3, 1);
+    expect(Math.abs(chargeResidual(agi))).toBeLessThan(1e-6);
+    expect(Math.abs(chargeResidual(agi3))).toBeLessThan(1e-6);
+  });
+
+  it('CuCl 在 NaCl 与盐酸中配位溶解为 CuCl₂⁻：纯水 ≈ 4.1×10⁻⁴ mol/L，1 mol/L NaCl 中 ≈ 0.049 mol/L', () => {
+    const pure = solutionOf(water(100), 0.1, [{ substanceId: 'cucl', moles: 0.01 }]);
+    const pureConc = (pure.solids[0]?.netDissolvedMoles ?? 0) / 0.1;
+    expect(pureConc).toBeCloseTo(Math.sqrt(1.72e-7), 9);
+    const at = (amounts: Record<string, number>): SolutionAcidBase =>
+      solutionOf(amounts, 0.1, [{ substanceId: 'cucl', moles: 0.02 }]);
+    const at01 = at({ ...water(100), 'nacl-aq': 0.01 });
+    const at1 = at({ ...water(100), 'nacl-aq': 0.1 });
+    const inHcl = at({ ...water(100), 'hcl-aq': 0.1 });
+    const conc = (solution: SolutionAcidBase): number => (solution.solids[0]?.netDissolvedMoles ?? 0) / 0.1;
+    expect(conc(at01)).toBeGreaterThan(pureConc * 10);
+    expect(conc(at01)).toBeLessThan(pureConc * 13);
+    expect(conc(at1)).toBeGreaterThan(0.045);
+    expect(conc(at1)).toBeLessThan(0.055);
+    expect(conc(at1) / conc(at01)).toBeCloseTo(10, 1);
+    // 盐酸中酸度不影响配位溶解（Cl⁻ 浓度相同），CuCl 仍按 Ksp 与 β 溶解
+    expect(conc(inHcl)).toBeCloseTo(conc(at1), 3);
+    expect(inHcl.pH).toBeCloseTo(0, 2);
+    expect(inHcl.hydrogenIonMolPerL).toBeCloseTo(1, 2);
+    for (const solution of [at01, at1, inHcl]) {
+      const solid = solution.solids[0];
+      const complex = complexConcentration(solution, 'CuCl₂⁻');
+      expect(solid?.saturated).toBe(true);
+      expect(conc(solution)).toBeCloseTo(complex + (solid?.freeCationMolPerL ?? 0), 4);
+      expect(complex / (3e5 * (solid?.freeCationMolPerL ?? 0) * (solid?.freeAnionMolPerL ?? 0) ** 2)).toBeCloseTo(1, 3);
+      expect(((solid?.freeCationMolPerL ?? 0) * (solid?.freeAnionMolPerL ?? 0)) / 1.72e-7).toBeCloseTo(1, 4);
+      expect(Math.abs(chargeResidual(solution))).toBeLessThan(1e-6);
+    }
+    // 氯物料衡算：游离 Cl⁻ = 投料量 + 溶入的 CuCl − 2×CuCl₂⁻
+    const complex1 = complexConcentration(at1, 'CuCl₂⁻');
+    expect(at1.solids[0]?.freeAnionMolPerL).toBeCloseTo(1 + conc(at1) - 2 * complex1, 6);
+    expect(ligandConcentration(at1, 'Cl⁻')).toBeCloseTo(at1.solids[0]?.freeAnionMolPerL ?? 0, 12);
+  });
+
+  it('固相限量：AgI 在 1 mol/L KI 中按投料量全部溶解为 AgI₂⁻（不饱和），游离 I⁻ 相应减少', () => {
+    const solution = solutionOf({ ...water(100), 'ki-aq': 0.1 }, 0.1, [{ substanceId: 'agi', moles: 2e-6 }]);
+    const state = solution.solids[0];
+    expect(state?.saturated).toBe(false);
+    expect(state?.netDissolvedMoles).toBeCloseTo(2e-6, 12);
+    expect(complexConcentration(solution, 'AgI₂⁻')).toBeCloseTo(2e-5, 9);
+    // 投料 1 mol/L I⁻ 加溶入的 2×10⁻⁵，结合进 AgI₂⁻ 的 2×2×10⁻⁵，游离约 1 − 2×10⁻⁵
+    expect(concentrationOf(solution, 'I⁻')).toBeCloseTo(1 - 2e-5, 5);
+    expect(ligandConcentration(solution, 'I⁻')).toBeCloseTo(1 - 2e-5, 5);
+    expect(solution.ions.some((ion) => ion.label === 'AgI₂⁻' && ion.charge === -1)).toBe(true);
+    expect(Math.abs(chargeResidual(solution))).toBeLessThan(1e-6);
+  });
+
+  it('AgCl 同时遇 NH₃ 与 Cl⁻：两种配离子并存，NH₃ 与 Cl⁻ 的物料衡算各自成立', () => {
+    const solution = solutionOf(
+      { ...water(100), 'nh3-aq': 0.01, 'nacl-aq': 0.1 },
+      0.1,
+      [{ substanceId: 'agcl', moles: 0.01 }],
+    );
+    const chloro = complexConcentration(solution, 'AgCl₂⁻');
+    const ammine = complexConcentration(solution, 'Ag(NH₃)₂⁺');
+    expect(chloro).toBeGreaterThan(1.85e-5);
+    expect(chloro).toBeLessThan(2.1e-5);
+    expect(ammine).toBeGreaterThan(1.8e-5);
+    expect(ammine).toBeLessThan(2.05e-5);
+    expect(solution.solids[0]?.saturated).toBe(true);
+    expect(solution.solids[0]?.netDissolvedMoles).toBeCloseTo(0.1 * (chloro + ammine), 10);
+    const freeNh3 = ligandConcentration(solution, 'NH₃');
+    const ammonium = concentrationOf(solution, 'NH₄⁺');
+    expect(freeNh3 + ammonium + 2 * ammine).toBeCloseTo(0.1, 4);
+    const freeCl = ligandConcentration(solution, 'Cl⁻');
+    expect(freeCl + 2 * chloro).toBeCloseTo(1 + (solution.solids[0]?.netDissolvedMoles ?? 0) / 0.1, 4);
+    expect(solution.pH).toBeCloseTo(11.12, 1);
+    expect(Math.abs(chargeResidual(solution))).toBeLessThan(1e-5);
+  });
+
+  it('教学面板：AgCl 固体与 NaCl 溶液共存时显示配位平衡（游离 Cl⁻ 与 AgCl₂⁻）和已溶解的固相状态', () => {
+    const container = createContainerState({
+      capacityMl: 500,
+      volumeMl: 500,
+      contents: [
+        { substanceId: 'water', moles: 100 * WATER_MOLES_PER_ML, phase: 'liquid' },
+        { substanceId: 'nacl-aq', moles: 0.01, phase: 'liquid' },
+        { substanceId: 'agcl', moles: 0.001, phase: 'solid' },
+      ],
+      tempK: 298.15,
+      sealed: false,
+    });
+    const report = buildTeachingReport(container);
+    const solution = report.solution;
+    expect(solution).not.toBeNull();
+    expect(solution?.ligands.some((ligand) => ligand.label === 'Cl⁻')).toBe(true);
+    const chloro = solution?.complexIons.find((ion) => ion.label === 'AgCl₂⁻');
+    expect(chloro?.charge).toBe(-1);
+    const solid = solution?.solids.find((state) => state.substanceId === 'agcl');
+    expect(chloro?.concentrationMolPerL ?? 0).toBeGreaterThan(1.9e-6);
+    expect(chloro?.concentrationMolPerL ?? 0).toBeLessThan(2.05e-6);
+    // 质量作用定律：[AgCl₂⁻] = β₂·[Ag⁺]·[Cl⁻]²
+    expect(
+      (chloro?.concentrationMolPerL ?? 0) /
+        (1.1e5 * (solid?.freeCationMolPerL ?? 0) * (solid?.freeAnionMolPerL ?? 0) ** 2),
+    ).toBeCloseTo(1, 4);
+    // 配离子同时列入主要离子列表
+    expect(solution?.ions.some((ion) => ion.label === 'AgCl₂⁻')).toBe(true);
+    expect(solid?.saturated).toBe(true);
+    // 溶解量（mol）= AgCl₂⁻ 浓度 × 液相体积；固相共 0.001 mol，只有痕量溶解
+    expect(solid?.netDissolvedMoles ?? 0).toBeCloseTo((chloro?.concentrationMolPerL ?? 0) * (report.liquidVolumeMl / 1000), 8);
+    expect(solid?.netDissolvedMoles ?? 0).toBeGreaterThan(1.85e-7);
+    expect(solid?.netDissolvedMoles ?? 0).toBeLessThan(2.1e-7);
+    expect(solution?.acidity).toBe('neutral');
   });
 });
