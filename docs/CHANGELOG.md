@@ -6,6 +6,12 @@
 
 ### 变更
 
+- 溶液酸碱度（pH）与离子组成求解（T67）：
+  - 新增 `src/data/ions.ts`：17 个质子化体系（醋酸、碳酸、亚硫酸、硫酸第二级、磷酸、氨、氟化氢、次氯酸、硼酸、亚硝酸与 Al³⁺ / Fe³⁺ / Cu²⁺ / Pb²⁺ / Zn²⁺ / Fe²⁺ / Mn²⁺ / Mg²⁺ 水解体系，含逐级 pKa 与形态电荷）、旁观强电解质离子表（Li⁺ / Na⁺ / K⁺ / NH₄⁺ / Ca²⁺ / Ba²⁺ 等阳离子与 Cl⁻ / Br⁻ / I⁻ / NO₃⁻ / SO₄²⁻ / CO₃²⁻ / PO₄³⁻ / CH₃COO⁻ / CrO₄²⁻ / Cr₂O₇²⁻ / MnO₄⁻ 等阴离子）、物质库全部水溶液物质的电离组成映射（不引入任何显色 / 显性规则）。
+  - 新增 `src/chem/acid-base.ts`：`computeSolutionAcidBase(amounts, volumeL)` 由水的离子积 `Kw = 1e-14`、逐级电离平衡常数与电荷守恒方程对 log₁₀[H⁺] 二分求解（1e-10 精度），输出 pH、[H⁺]、[OH⁻]、酸碱性（中性容差 ±0.05）、主要离子及其浓度（≥ 1e-6 mol/L、按浓度降序、最多 12 项；H⁺ / OH⁻ 仅在浓度可观或纯水中列出）；`describeAcidity` 给出中文文案。
+  - 教学面板（`src/chem/teaching.ts`、`src/modules/inorganic/extension.ts`、`src/styles.css`）：`TeachingReport` 新增 `solution` 字段；统计卡新增「pH（25 ℃）」「溶液酸碱性」，新增「溶液离子（25 ℃）」区块及说明；新增 `formatPH` 与离子列表样式；面板缓存键纳入 `solution`。
+  - 测试：新增 `tests/chem/acid-base.test.ts` 28 条（强酸强碱、弱酸弱碱、多元弱酸分级电离、盐类水解、缓冲与混合中和、电荷守恒与 Kw、稀释、数据完整性）；`tests/chem/teaching.test.ts` 新增 6 条（纯水、醋酸、氨水、盐酸 + 氢氧化钠中和、硫酸铜 + 氢氧化钠反应后溶液、无水体系无酸碱状态、`formatPH`）；全量 549 条 / 51 个文件通过，`npx tsc --noEmit`、`npm run build` 通过；无头 Edge 端到端 `zplab-e2e-t67.mjs` 4/4 通过。
+  - 边界：均相模型——以浓度近似活度、不含 Ksp 沉淀溶解平衡与气体逸出耦合、pKa / Kw 固定 25 ℃。
 - 物质库扩充与数据校对（T66）：
   - `src/data/substances.ts`：物质库 200 → 300 种，新增 100 条——单质与气体 16 种（氟气、氦 / 氖 / 氩 / 氪气、锂、铷、铯、锶、钛、硼、铂、金、钨、白磷、金刚石）；氧化物与氢氧化物 15 种（SnO₂、NiO、CoO、TiO₂、Mn₃O₄、V₂O₅、B₂O₃、Li₂O、CdO、WO₃、Pb₃O₄、SrO、Zn(OH)₂、Mn(OH)₂、LiOH）；酸 2 种（次氯酸、硼酸）；盐类固体 24 种（KHCO₃、KHSO₄、KH₂PO₄、Na₃PO₄、NaClO₃、KClO₄、K₂CrO₄、CH₃COONa、CaF₂、Ca₃(PO₄)₂、ZnCO₃、MnCO₃、NaF、NaBr、NaI、MnSO₄、PbI₂、NaNO₂、LiCl、NH₄Br、石膏、芒硝、碳酸钠晶体、CuCl）；盐溶液 35 种（磷酸钠 / 氢盐 / 二氢盐与磷酸铵盐、亚硫酸钠 / 钾、次氯酸钠、铬酸钾 / 重铬酸钾、碳酸氢钙 / 镁 / 钡、碳酸铵、醋酸铵 / 钠 / 钾 / 铅、硫酸氢钾 / 铵、氟化钠、溴化钠、碘化钠、氯化锰、硫酸锰、硝酸锌 / 锰 / 亚铁 / 铝 / 铅、硫酸铝、磷酸二氢钙 / 铵 / 氢二铵）；有机物 8 种（苯酚、苯甲酸、丙酮、乙烷、丙烷、丙烯、甲苯、正丙醇）。溶液条目的 ΔfH° / ΔfG° 取对应离子标准值之和；新增难溶物补齐 Ksp 并与 ΔG 自洽（Zn(OH)₂、Mn(OH)₂、CaF₂、Ca₃(PO₄)₂、ZnCO₃、MnCO₃、PbI₂、CuCl）；水合物以水合放热校对。
   - 反应发现（沿用既有三条产物池过滤，不新增规则）：新增 `2NaOH + ZnSO4 → Na2SO4 + Zn(OH)2`、`MnCl2 + 2NaOH → 2NaCl + Mn(OH)2`、`Na2CO3 + ZnSO4 → Na2SO4 + ZnCO3`、`CaCl2 + 2NaF → 2NaCl + CaF2`、`3CaCl2 + 2Na3PO4 → 6NaCl + Ca3(PO4)2`、`2KI + Pb(NO3)2 → 2KNO3 + PbI2`、`Cu + CuCl2 → 2CuCl`、`H2SO4 + 2K2CrO4 → H2O + K2SO4 + K2Cr2O7`、`Al2(SO4)3 + 6NaOH → 2Al(OH)3 + 3Na2SO4` 等路径；`CH3COOH + NaOH → H2O + CH3COONa`、`2CH3COOH + Na2CO3 → H2O + CO2 + 2CH3COONa`、`NaOH + CH3COONH4 → H2O + NH3 + CH3COONa` 修正了此前醋酸与强碱生成 H₂ 与碳酸钠的假路径；苯酚、正丙醇、丙酮、甲苯只发现完全燃烧。

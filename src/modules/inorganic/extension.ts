@@ -5,6 +5,7 @@
  */
 
 import type { Item } from '../../core/scene';
+import { describeAcidity, type SolutionIon } from '../../chem/acid-base';
 import {
   buildTeachingReport,
   formatConcentration,
@@ -12,6 +13,7 @@ import {
   formatGibbsKJ,
   formatMoles,
   formatNumber,
+  formatPH,
   formatPressureBar,
   formatReactionQuotient,
   formatEquilibriumK,
@@ -63,6 +65,15 @@ function speciesHtml(species: TeachingSpecies): string {
   `;
 }
 
+function ionHtml(ion: SolutionIon): string {
+  return `
+    <li class="teaching-ion" data-teaching="ion" data-charge="${ion.charge}">
+      <span class="teaching-ion__label">${escapeHtml(ion.label)}</span>
+      <span class="teaching-ion__value">${escapeHtml(formatConcentration(ion.concentrationMolPerL))}</span>
+    </li>
+  `;
+}
+
 function reactionHtml(reaction: TeachingReaction): string {
   return `
     <article class="teaching-reaction" data-teaching="reaction" data-direction="${reaction.direction}">
@@ -110,7 +121,15 @@ export function createInorganicExtension(ctx: LabExtensionContext): LabExtension
       return;
     }
     const { item, report } = current;
-    const key = JSON.stringify([item.id, report.temperatureK, report.liquidVolumeMl, report.sealed, report.species, report.reactions]);
+    const key = JSON.stringify([
+      item.id,
+      report.temperatureK,
+      report.liquidVolumeMl,
+      report.sealed,
+      report.species,
+      report.reactions,
+      report.solution,
+    ]);
     if (key === lastKey) {
       ctx.propsExtra.hidden = false;
       return;
@@ -127,6 +146,12 @@ export function createInorganicExtension(ctx: LabExtensionContext): LabExtension
         <div class="teaching-stat"><span>压强</span><strong data-teaching="pressure">${escapeHtml(pressureText)}</strong></div>
         <div class="teaching-stat"><span>液相体积</span><strong data-teaching="volume">${escapeHtml(formatNumber(report.liquidVolumeMl))} mL</strong></div>
         <div class="teaching-stat"><span>容器状态</span><strong>${report.sealed ? '密闭' : '敞口'}</strong></div>
+        ${
+          report.solution
+            ? `<div class="teaching-stat"><span>pH（25 ℃）</span><strong data-teaching="ph">${escapeHtml(formatPH(report.solution.pH))}</strong></div>
+        <div class="teaching-stat"><span>溶液酸碱性</span><strong data-teaching="acidity" data-acidity="${report.solution.acidity}">${escapeHtml(describeAcidity(report.solution.acidity))}</strong></div>`
+            : ''
+        }
       </div>
     `;
     const speciesSection = `
@@ -139,6 +164,16 @@ export function createInorganicExtension(ctx: LabExtensionContext): LabExtension
         }
       </section>
     `;
+    const ionSection =
+      report.solution && report.solution.ions.length > 0
+        ? `
+      <section class="teaching-section" data-teaching="ions">
+        <h3 class="teaching-section__title">溶液离子（25 ℃）</h3>
+        <ul class="teaching-ion-list">${report.solution.ions.map(ionHtml).join('')}</ul>
+        <p class="teaching-note">pH 与离子浓度按水的离子积（Kw = 1.0×10⁻¹⁴）与各级电离平衡、电荷守恒联立求得；强电解质完全电离，弱酸弱碱按平衡分布。</p>
+      </section>
+    `
+        : '';
     const reactionSection = `
       <section class="teaching-section">
         <h3 class="teaching-section__title">反应与 Q / K</h3>
@@ -150,7 +185,7 @@ export function createInorganicExtension(ctx: LabExtensionContext): LabExtension
         <p class="teaching-note">Q、K 按容器当前温度与浓度计算；纯液体与固体的活度取 1，水作溶剂不列入浓度项。</p>
       </section>
     `;
-    body.innerHTML = `${stats}${speciesSection}${reactionSection}`;
+    body.innerHTML = `${stats}${speciesSection}${ionSection}${reactionSection}`;
     ctx.propsExtra.hidden = false;
   };
 

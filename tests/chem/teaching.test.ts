@@ -8,10 +8,12 @@ import {
   formatGibbsKJ,
   formatMoles,
   formatNumber,
+  formatPH,
   formatPressureBar,
   formatReactionQuotient,
   prettyFormula,
   prettyReactionEquation,
+  type TeachingReport,
 } from '../../src/chem/teaching';
 import { createContainerState, type ContainerState, type ContentEntry } from '../../src/core/scene';
 import { liquidMolesForVolume } from '../../src/data/substances';
@@ -222,5 +224,91 @@ describe('教学面板文本格式', () => {
     expect(formatPressureBar(0.834)).toBe('0.83 bar');
     expect(formatMoles(0.01)).toBe('0.01 mol');
     expect(formatMoles(2.5e-6)).toBe('2.5×10⁻⁶ mol');
+  });
+});
+
+function ionConcentrationOf(state: TeachingReport['solution'], label: string): number {
+  return state?.ions.find((ion) => ion.label === label)?.concentrationMolPerL ?? 0;
+}
+
+describe('溶液酸碱度与离子组成', () => {
+  it('纯水：pH 7.00、中性，离子只有 H⁺ 与 OH⁻', () => {
+    const report = buildTeachingReport(containerWith(500, pureWater(100)));
+    expect(report.solution).not.toBeNull();
+    const solutionState = report.solution;
+    expect(solutionState?.pH).toBeCloseTo(7, 6);
+    expect(solutionState?.acidity).toBe('neutral');
+    expect(solutionState?.ions.map((ion) => ion.label)).toEqual(['H⁺', 'OH⁻']);
+    expect(solutionState?.hydrogenIonMolPerL).toBeCloseTo(1e-7, 12);
+  });
+
+  it('0.1 mol/L 醋酸溶液：pH ≈ 2.88、酸性，主要离子含 CH₃COO⁻', () => {
+    const report = buildTeachingReport(containerWith(500, solution('ch3cooh-aq', 0.1, 100)));
+    const solutionState = report.solution;
+    expect(solutionState).not.toBeNull();
+    expect(solutionState?.pH).toBeCloseTo(2.88, 1);
+    expect(solutionState?.acidity).toBe('acidic');
+    const acetate = solutionState?.ions.find((ion) => ion.label === 'CH₃COO⁻');
+    expect(acetate?.concentrationMolPerL ?? 0).toBeGreaterThan(1e-3);
+    expect(acetate?.concentrationMolPerL ?? 0).toBeLessThan(0.01);
+  });
+
+  it('0.1 mol/L 氨水：pH ≈ 11.12、碱性，主要离子含 NH₄⁺ 与 OH⁻', () => {
+    const report = buildTeachingReport(containerWith(500, solution('nh3-aq', 0.1, 100)));
+    expect(report.solution?.pH).toBeCloseTo(11.12, 1);
+    expect(report.solution?.acidity).toBe('basic');
+    expect(report.solution?.ions.some((ion) => ion.label === 'NH₄⁺')).toBe(true);
+    expect(report.solution?.ions.some((ion) => ion.label === 'OH⁻')).toBe(true);
+  });
+
+  it('盐酸与氢氧化钠恰好中和：pH ≈ 7，溶液离子为 Na⁺ 与 Cl⁻', () => {
+    const container = containerWith(500, [
+      ...pureWater(30),
+      ...solution('hcl-aq', 1, 20),
+      ...solution('naoh-aq', 1, 20),
+    ]);
+    const outcome = settleContainerReaction(container);
+    expect(outcome.changed).toBe(true);
+    const report = buildTeachingReport(container);
+    expect(report.solution?.pH).toBeCloseTo(7, 1);
+    expect(report.solution?.acidity).toBe('neutral');
+    const labels = report.solution?.ions.map((ion) => ion.label) ?? [];
+    expect(labels).toHaveLength(2);
+    expect(new Set(labels)).toEqual(new Set(['Na⁺', 'Cl⁻']));
+  });
+
+  it('硫酸铜与氢氧化钠反应后：Cu²⁺ 进入沉淀，溶液离子以 Na⁺ 与 SO₄²⁻ 为主且显碱性', () => {
+    const container = containerWith(500, [
+      ...pureWater(30),
+      ...solution('cuso4-aq', 0.5, 20),
+      ...solution('naoh-aq', 1, 20),
+    ]);
+    settleContainerReaction(container);
+    const report = buildTeachingReport(container);
+    const solutionState = report.solution;
+    expect(solutionState).not.toBeNull();
+    const labels = solutionState?.ions.map((ion) => ion.label) ?? [];
+    expect(labels).toContain('Na⁺');
+    expect(labels).toContain('SO₄²⁻');
+    expect(labels).not.toContain('Cu²⁺');
+    expect(solutionState?.pH ?? 0).toBeGreaterThan(10);
+    expect(solutionState?.pH ?? 0).toBeLessThan(12.5);
+    expect(solutionState?.acidity).toBe('basic');
+    expect(ionConcentrationOf(solutionState, 'Na⁺')).toBeGreaterThan(0.2);
+  });
+
+  it('没有水的容器（纯乙醇）没有酸碱状态', () => {
+    const container = containerWith(500, [
+      { substanceId: 'c2h5oh', moles: liquidMolesForVolume('c2h5oh', 50), phase: 'liquid' },
+    ]);
+    const report = buildTeachingReport(container);
+    expect(report.empty).toBe(false);
+    expect(report.solution).toBeNull();
+  });
+
+  it('pH 文本保留两位小数', () => {
+    expect(formatPH(7)).toBe('7.00');
+    expect(formatPH(2.883)).toBe('2.88');
+    expect(formatPH(Number.NaN)).toBe('—');
   });
 });

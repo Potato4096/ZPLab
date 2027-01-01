@@ -7,6 +7,7 @@
 
 import type { ContainerReactionRecord, ContainerState } from '../core/scene';
 import { getSubstance, getSubstanceVisual } from '../data/substances';
+import { computeSolutionAcidBase, type SolutionAcidBase } from './acid-base';
 import { formatBalancedReaction, type BalancedReaction } from './balance';
 import { gasEntries, liquidVolumeMl } from './container';
 import {
@@ -71,6 +72,8 @@ export interface TeachingReport {
   pressureBar: number;
   species: TeachingSpecies[];
   reactions: TeachingReaction[];
+  /** 水溶液的酸碱平衡结果（pH、[H⁺]、[OH⁻]、酸碱性、主要离子）；没有水时为空。 */
+  solution: SolutionAcidBase | null;
   /** 容器内既无物质也无反应历史。 */
   empty: boolean;
 }
@@ -135,6 +138,8 @@ export function buildTeachingReport(container: ContainerState): TeachingReport {
     temperatureK: container.tempK,
   });
 
+  const solution = computeSolutionAcidBase(amounts, volumeL);
+
   const reactions: TeachingReaction[] = [];
   for (const record of container.reactionHistory ?? []) {
     const reaction = balancedReactionFromRecord(record);
@@ -161,6 +166,7 @@ export function buildTeachingReport(container: ContainerState): TeachingReport {
     pressureBar,
     species,
     reactions,
+    solution: solution ?? null,
     empty: species.length === 0 && reactions.length === 0,
   };
 }
@@ -284,6 +290,12 @@ export function formatGibbsKJ(value: number): string {
   if (abs >= 1e5) return `${value < 0 ? '−' : '+'}${formatNumber(abs)} kJ/mol`;
   const text = abs >= 100 ? abs.toFixed(1) : abs >= 1 ? abs.toFixed(2) : abs.toFixed(3);
   return `${value < 0 ? '−' : '+'}${text} kJ/mol`;
+}
+
+/** pH 文本，保留两位小数。 */
+export function formatPH(pH: number): string {
+  if (!Number.isFinite(pH)) return '—';
+  return pH.toFixed(2);
 }
 
 /** 物质的量浓度文本，如 “0.0500 mol/L”。 */

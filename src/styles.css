@@ -3405,6 +3405,36 @@ dt {
   font-variant-numeric: tabular-nums;
 }
 
+.teaching-ion-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.teaching-ion {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 5px;
+  padding: 3px 7px;
+  border: 1px solid var(--line-faint);
+  border-radius: 7px;
+  background: var(--surface-1);
+  font-variant-numeric: tabular-nums;
+}
+
+.teaching-ion__label {
+  color: var(--info-value);
+  font-size: 12px;
+}
+
+.teaching-ion__value {
+  color: var(--text-soft);
+  font-size: 11px;
+}
+
 .teaching-reaction {
   display: flex;
   flex-direction: column;
