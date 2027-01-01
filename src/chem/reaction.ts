@@ -111,6 +111,12 @@ function buildRepresentativePool(elements: ReadonlySet<string>): string[] {
     if (!compositionElements.every((element) => elements.has(element))) continue;
     // 水溶液中的固体产物只允许难溶物（带溶度积数据），避免生成金属氧化物、单质或结晶水合物
     if (substance.phase === 'solid' && substance.ksp === undefined) continue;
+    // 有机共价物（同时含 C、H 的纯液体或气体，如甲烷、乙醇、苯）只作反应物，
+    // 不进入产物池：否则含碳体系会把它们“凭空生成”或分解成甲烷、苯等不合理的产物
+    if (substance.phase !== 'aqueous' && compositionElements.includes('C') && compositionElements.includes('H')) continue;
+    // 难溶硫化物（含 S 不含 O 的固体）不进入产物池：硫在硫化物与硫酸盐、亚硫酸盐中
+    // 氧化态不同，反应发现只按元素守恒配平、未建模电子转移，会把它们误判为复分解产物
+    if (substance.phase === 'solid' && substance.composition.S !== undefined && substance.composition.O === undefined) continue;
     const preference = PHASE_PREFERENCE[substance.phase];
     const current = byFormula.get(substance.formula);
     if (!current || preference > current.preference) {

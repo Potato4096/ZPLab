@@ -6,6 +6,10 @@
 
 ### 变更
 
+- 物质库扩充与数据校对（T64）：
+  - `src/data/substances.ts`：新增 89 种物质（共 200 种）——单质红磷、汞、钡、铅、锡、镍、铬；气体 N₂O、N₂O₄、O₃、ClO₂；固体氧化物 P₂O₅、ZnO、FeO、Cu₂O、Ag₂O、BaO、K₂O、Na₂O₂、PbO、PbO₂、Cr₂O₃、HgO；酸 HBr / HI / HF / H₃PO₄ 及其溶液；Ba(OH)₂ 及其溶液；盐 47 种（K₂CO₃、KBr、KI、KNO₃、KMnO₄、K₂Cr₂O₇、Na₂S、Na₂SO₃、NaHSO₄、Na₂SiO₃、Cu(NO₃)₂、Fe(NO₃)₃、Fe₂(SO₄)₃、ZnCl₂、CuS、ZnS、FeS、FeS₂、PbS、MnS、CdS、Ag₂S、AgBr、AgI、Ag₂CO₃、Ag₂SO₄、Cu₂(OH)₂CO₃、PbSO₄、PbCl₂、NH₄Cl、硫酸铵、碳酸氢铵、硝酸铵、MgSO₄、Mg(NO₃)₂、Ca(NO₃)₂、Ba(NO₃)₂ 等及其对应溶液）；有机物甲醇、甲醛、乙醛、乙烯、乙炔、苯、乙酸乙酯、蔗糖、尿素。溶液条目的 ΔfH° / ΔfG° 取对应离子的标准值之和。
+  - `src/chem/reaction.ts`：`buildRepresentativePool` 的产物池新增两条过滤——同时含 C、H 的非水溶液纯物质（有机共价物）只作反应物、不凭空作为产物（消除醋酸分解成甲烷、醋酸与碳酸钠生成苯等路径，乙醇 / 甲烷燃烧仍可发现）；含 S 不含 O 的固体（难溶硫化物）不进入产物池，避免未建模氧化态时把 CuS、FeS、Ag₂S 等误判为复分解产物（硫化物保留 `ksp` 并仍可作反应物）。扩库后新增可发现 `2HCl + Zn → H2 + ZnCl2`、`AgNO3 + HBr → HNO3 + AgBr`、`AgNO3 + KI → KNO3 + AgI`、`Ba(OH)2 + H2SO4 → 2H2O + BaSO4`、`FeS + 2HCl → H2S + FeCl2` 等路径。
+  - 测试：`tests/chem/substances.test.ts` 新增 2 条（扩充物质的摩尔质量 / 相态 / 溶度积抽查；溶液与纯物质 ΔfH / ΔfG 差值及气液熵项校对），`tests/chem/reaction.test.ts` 新增 3 条（新增酸碱盐与金属的发现、有机物只作反应物、难溶硫化物不作复分解产物）；全量 488 条 / 48 个文件通过，`npx tsc --noEmit`、`npm run build` 通过；无头 Edge 回归 `zplab-e2e-t62.mjs` 6/6 通过。
 - 自定义实验模板保存与再编辑（T63）：
   - `src/storage/save-store.ts`：`StoredSave` 新增可选 `note?: string`，新增 `SAVE_NOTE_MAX_LENGTH = 60` 与 `normalizeSaveNote`；`createLocalSave` 增加可选说明参数，`parseStoredSave` / `cloneStored` 容错保留说明且空说明不写字段（`schemaVersion` 仍为 1，旧记录照常读取）；新增 `renameLocalSave(store, id, name, note?)`（只接受 `local:` 记录，不改场景、id 与 `savedAt`）与 `overwriteLocalSave(store, id, scene, savedAt?)`（保留名称与说明，替换为深拷贝场景并刷新时间），二者拒绝通用存档与不存在的记录。
   - `src/ui/save-panel.ts`：保存表单新增可选说明输入（`data-save="note-input"`，`maxlength=60`）；本地存档行显示说明并提供「读取 / 更新 / 重命名 / 删除」按钮，更新与删除需 3.5 秒内二次确认（`确认更新` / `确认删除`），空实验台更新提示「实验台是空的，无法更新本地存档」；重命名改为行内表单（名称 + 说明，Escape / 取消退出编辑），保存后同步当前来源名称；来源条文案补充可用「更新」覆盖保存。

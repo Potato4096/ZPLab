@@ -377,3 +377,30 @@ describe('配平与发现结果的一致性', () => {
     expect(formatBalancedReaction(rebuilt!)).toBe(discovered.equation);
   });
 });
+
+describe('扩充物质库后的反应发现', () => {
+  it('新增的常见酸、碱、盐与金属能被发现并给出预期产物', () => {
+    expect(equationsOf(['agno3-aq', 'hbr-aq'])[0]).toBe('AgNO3 + HBr → HNO3 + AgBr');
+    expect(equationsOf(['agno3-aq', 'ki-aq'])[0]).toBe('AgNO3 + KI → KNO3 + AgI');
+    expect(equationsOf(['baoh2-aq', 'h2so4-aq'])[0]).toBe('Ba(OH)2 + H2SO4 → 2H2O + BaSO4');
+    expect(equationsOf(['baoh2-aq', 'na2so4-aq'])[0]).toBe('Ba(OH)2 + Na2SO4 → 2NaOH + BaSO4');
+    expect(equationsOf(['fes', 'hcl-aq'])[0]).toBe('FeS + 2HCl → H2S + FeCl2');
+    expect(equationsOf(['zn', 'hcl-aq'])[0]).toBe('2HCl + Zn → H2 + ZnCl2');
+    expect(equationsOf(['nahco3', 'hcl-aq'])[0]).toBe('HCl + NaHCO3 → H2O + CO2 + NaCl');
+  });
+
+  it('有机物只作反应物参与发现（如燃烧），不会凭空成为产物', () => {
+    expect(equationsOf(['c2h5oh', 'o2'])[0]).toBe('C2H5OH + 3O2 → 3H2O + 2CO2');
+    expect(equationsOf(['ch4', 'o2'])[0]).toBe('CH4 + 2O2 → 2H2O + CO2');
+    const acidic = equationsOf(['ch3cooh-aq', 'na2co3-aq']);
+    expect(acidic.some((eq) => eq.includes('CH4') || eq.includes('C6H6'))).toBe(false);
+  });
+
+  it('难溶硫化物不会被误判为复分解产物（未建模氧化态）', () => {
+    expect(equationsOf(['cuso4-aq', 'naoh-aq'])).toEqual(['CuSO4 + 2NaOH → Cu(OH)2 + Na2SO4']);
+    expect(equationsOf(['agno3-aq', 'na2so3'])).toEqual([]);
+    expect(equationsOf(['fe', 'h2so4-aq']).some((eq) => /(^|\s)FeS(\s|$)/.test(eq))).toBe(false);
+    // 硫化物仍可作为反应物被酸溶解
+    expect(equationsOf(['fes', 'h2so4-aq']).some((eq) => eq.includes('H2S'))).toBe(true);
+  });
+});

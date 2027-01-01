@@ -1,9 +1,9 @@
-import { ALL_SUBSTANCES, SUBSTANCES, getSubstance, getSubstanceVisual } from '../../src/data/substances';
+import { ALL_SUBSTANCES, SUBSTANCES, getSubstance, getSubstanceVisual, type Substance } from '../../src/data/substances';
 import { parseFormula } from '../../src/chem/formula';
 
 describe('化学物质库', () => {
   it('包含初高中常见物质，id 唯一且数量充足', () => {
-    expect(ALL_SUBSTANCES.length).toBeGreaterThanOrEqual(80);
+    expect(ALL_SUBSTANCES.length).toBeGreaterThanOrEqual(200);
     expect(Object.keys(SUBSTANCES)).toHaveLength(ALL_SUBSTANCES.length);
     const ids = new Set(ALL_SUBSTANCES.map((item) => item.id));
     expect(ids.size).toBe(ALL_SUBSTANCES.length);
@@ -63,6 +63,108 @@ describe('化学物质库', () => {
     expect(getSubstance('hcl-aq')?.phase).toBe('aqueous');
     expect(getSubstance('agcl')?.ksp).toBeCloseTo(1.8e-10, 12);
     expect(getSubstance('ch3cooh')?.pKa).toBeCloseTo(4.76, 2);
+  });
+
+  it('扩充后的常见单质、氧化物、酸碱盐与有机物齐全，摩尔质量、相态与溶度积正确', () => {
+    const expectedMolarMass: Record<string, number> = {
+      p: 30.97,
+      hg: 200.59,
+      ba: 137.33,
+      pb: 207.2,
+      sn: 118.71,
+      ni: 58.69,
+      cr: 52.0,
+      p2o5: 141.94,
+      na2o2: 77.98,
+      cu2o: 143.09,
+      feo: 71.84,
+      zno: 81.38,
+      ag2o: 231.74,
+      hgo: 216.59,
+      k2cr2o7: 294.18,
+      kmno4: 158.03,
+      na2s: 78.04,
+      fes2: 119.97,
+      baoh2: 171.34,
+      h3po4: 97.99,
+      'cuno32-aq': 187.55,
+      'fe2so43-aq': 399.88,
+      cu2oh2co3: 221.11,
+      na2sio3: 122.06,
+      ch3oh: 32.04,
+      c6h6: 78.11,
+      c12h22o11: 342.3,
+      urea: 60.06,
+    };
+    for (const [id, molarMass] of Object.entries(expectedMolarMass)) {
+      const substance = getSubstance(id === 'urea' ? 'co(nh2)2' : id);
+      expect(substance, id).toBeDefined();
+      expect(substance?.molarMass, id).toBeCloseTo(molarMass, 1);
+    }
+    for (const id of [
+      'p', 'hg', 'ba', 'pb', 'sn', 'ni', 'cr', 'p2o5', 'n2o', 'n2o4', 'o3', 'clo2', 'zno', 'feo', 'cu2o',
+      'ag2o', 'bao', 'k2o', 'na2o2', 'pbo', 'pbo2', 'cr2o3', 'hgo', 'hbr', 'hbr-aq', 'hi', 'hi-aq', 'hf',
+      'hf-aq', 'h3po4', 'h3po4-aq', 'baoh2', 'baoh2-aq', 'k2co3', 'k2co3-aq', 'kbr', 'kbr-aq', 'ki', 'ki-aq',
+      'kno3-aq', 'kmno4-aq', 'k2cr2o7', 'k2so4-aq', 'na2s', 'na2so3', 'nahso4', 'nahso4-aq', 'na2sio3',
+      'cuno32-aq', 'feno33-aq', 'fe2so43-aq', 'zncl2', 'zncl2-aq', 'cus', 'zns', 'fes', 'fes2', 'pbs', 'mns',
+      'cds', 'ag2s', 'agbr', 'agi', 'ag2co3', 'ag2so4', 'cu2oh2co3', 'pbso4', 'pbcl2', 'nh4cl-aq', 'nh42so4',
+      'nh42so4-aq', 'nh4hco3', 'nh4no3-aq', 'mgso4', 'mgso4-aq', 'mgno32', 'mgno32-aq', 'cano32', 'cano32-aq',
+      'bano32-aq', 'ch3oh', 'hcho', 'ch3cho', 'c2h4', 'c2h2', 'c6h6', 'ch3cooc2h5', 'c12h22o11', 'co(nh2)2',
+    ]) {
+      expect(getSubstance(id), id).toBeDefined();
+    }
+    expect(getSubstance('hg')?.phase).toBe('liquid');
+    expect(getSubstance('hbr')?.phase).toBe('gas');
+    expect(getSubstance('hbr-aq')?.phase).toBe('aqueous');
+    expect(getSubstance('cus')?.phase).toBe('solid');
+    expect(getSubstance('c12h22o11')?.phase).toBe('solid');
+    // 常见难溶物溶度积
+    for (const [id, ksp] of [
+      ['cus', 6e-36],
+      ['agbr', 5e-13],
+      ['agi', 8.3e-17],
+      ['ag2s', 6e-51],
+      ['pbs', 3e-28],
+      ['pbso4', 1.6e-8],
+      ['ag2co3', 8.1e-12],
+      ['fes', 6e-19],
+      ['mns', 2.5e-13],
+      ['cds', 8e-27],
+      ['zns', 2e-25],
+    ] as const) {
+      expect(getSubstance(id)?.ksp, id).toBeCloseTo(ksp, ksp * 1e-10);
+    }
+  });
+
+  it('数据校对：同化学式的溶液与纯物质生成焓 / 生成自由能差值在合理范围，气液物质熵项不越界', () => {
+    const byFormula = new Map<string, Substance[]>();
+    for (const substance of ALL_SUBSTANCES) {
+      const list = byFormula.get(substance.formula) ?? [];
+      list.push(substance);
+      byFormula.set(substance.formula, list);
+    }
+    for (const [formula, list] of byFormula) {
+      const pure = list.filter((item) => item.phase !== 'aqueous');
+      for (const solution of list.filter((item) => item.phase === 'aqueous')) {
+        for (const base of pure) {
+          const enthalpyDiff = solution.deltaHfKJPerMol - base.deltaHfKJPerMol;
+          const gibbsDiff = solution.deltaGfKJPerMol - base.deltaGfKJPerMol;
+          expect(enthalpyDiff, `${solution.id} vs ${base.id} ΔH`).toBeGreaterThanOrEqual(-170);
+          expect(enthalpyDiff, `${solution.id} vs ${base.id} ΔH`).toBeLessThanOrEqual(80);
+          expect(gibbsDiff, `${solution.id} vs ${base.id} ΔG`).toBeGreaterThanOrEqual(-140);
+          expect(gibbsDiff, `${solution.id} vs ${base.id} ΔG`).toBeLessThanOrEqual(50);
+        }
+      }
+      for (const item of list) {
+        if (item.phase === 'gas') {
+          expect(Math.abs(item.deltaGfKJPerMol - item.deltaHfKJPerMol), `${item.id} 气相熵项`).toBeLessThanOrEqual(100);
+        }
+        if (item.phase === 'liquid') {
+          expect(Math.abs(item.deltaGfKJPerMol - item.deltaHfKJPerMol), `${item.id} 液相熵项`).toBeLessThanOrEqual(180);
+        }
+      }
+      expect(formula.length, formula).toBeGreaterThan(0);
+    }
   });
 
   it('未知物质安全回落，getSubstance 返回 undefined', () => {
