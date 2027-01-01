@@ -6,6 +6,9 @@
 
 ### 变更
 
+- 化学教材同步实验补充（T62）：
+  - `src/storage/course-presets.ts`：无机化学教材同步实验由 1 个增至 5 个（全部教材同步实验共 20 个），新增九年级下册第十单元课题2「氢氧化钠溶液与稀盐酸的中和反应」、第十一单元课题1「碳酸钠溶液与稀盐酸反应」「硫酸铜溶液与氢氧化钠溶液反应」「稀硫酸与氯化钡溶液反应」；新增 `solutionItem` 与 `reagentItem` 辅助函数，分别按 `reagentContents` 与试剂瓶定义生成预装溶液的容器与标准装量试剂瓶。各预设只含初始摆放与溶液，不含反应结果，按九年级上册（1 个）/ 九年级下册（4 个）两组展示。
+  - 测试：`tests/storage/course-presets.test.ts` 新增 5 条化学预设用例（预置组成与标准装量、4 个反应倒入后的方程式、NaCl 生成与升温、CO₂ 逸出、Cu(OH)₂ / BaSO₄ 沉淀量），`tests/storage/cloud-saves.test.ts` 更新分组断言；全量 470 条 / 46 个文件通过，`npx tsc --noEmit`、`npm run build` 通过；无头 Edge 端到端 6/6 通过（无机化学面板显示 5 个实验两组，载入硫酸铜预设保存 2 件物品且烧杯 0.01 mol CuSO₄、试剂瓶 0.08 mol NaOH，教学面板显示组成与「尚未发生反应」，切换到中和预设与刷新恢复均正常；无脚本异常）。
 - 滴管与实验工具（T61）：
   - `src/data/items.ts`：新增 `dropper`（胶头滴管，2 mL 容器，2.4 × 12 cm）、`funnel`（漏斗，5.2 × 11 cm）与 `spatula`（药匙，2 × 13 cm）三个工具定义，`PALETTE_ORDER` 追加（道具栏共 22 项）。
   - 新增自绘素材 `assets/shapes/chemistry/dropper.svg`（橡胶帽、玻璃细管与尖嘴，含 `#cavity` 内腔）、`funnel.svg`、`spatula.svg`；`src/render/liquid-level.ts` 登记 `dropper` 直管剖面。

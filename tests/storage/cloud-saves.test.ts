@@ -12,7 +12,7 @@ describe('教材同步实验按册别分组', () => {
     expect(groups[0]?.presets.map((preset) => preset.id)).toEqual(listCloudSaves('electricity').slice(0, 11).map((preset) => preset.id));
   });
 
-  it('力学按三册各分一组，无机化学只有一个分组', () => {
+  it('力学按三册各分一组，无机化学按九年级上册与下册分为两组', () => {
     const mechanics = groupPresetsByVolume(listCloudSaves('mechanics'));
     expect(mechanics.map((group) => group.title)).toEqual([
       '初中 · 人教版 · 八年级上册',
@@ -22,8 +22,17 @@ describe('教材同步实验按册别分组', () => {
     expect(mechanics.every((group) => group.presets.length === 1)).toBe(true);
 
     const inorganic = groupPresetsByVolume(listCloudSaves('inorganic'));
-    expect(inorganic.map((group) => group.title)).toEqual(['初中 · 人教版 · 九年级上册']);
+    expect(inorganic.map((group) => group.title)).toEqual([
+      '初中 · 人教版 · 九年级上册',
+      '初中 · 人教版 · 九年级下册',
+    ]);
     expect(inorganic[0]?.presets.map((preset) => preset.id)).toEqual(['inorganic-measure-transfer']);
+    expect(inorganic[1]?.presets.map((preset) => preset.id)).toEqual([
+      'inorganic-neutralization',
+      'inorganic-carbonate-acid',
+      'inorganic-copper-hydroxide',
+      'inorganic-barium-sulfate',
+    ]);
   });
 
   it('空列表返回空分组，未知板块没有实验', () => {

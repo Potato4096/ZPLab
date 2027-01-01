@@ -5,11 +5,13 @@
  * 场景与本地存档共用 SavedScene 格式，只保存物品摆放与静态状态（不保存求解器读数），
  * 读取后由各板块引擎重新求解；电学导线的位置与长度由接线柱世界坐标自动计算，避免手工维护端点。
  * 教材章节以人教版现行教材为准：初中物理八上、八下、九年级全一册，高中物理必修第一册、
- * 选择性必修第一册、必修第三册，初中化学九年级上册。
+ * 选择性必修第一册、必修第三册，初中化学九年级上册与九年级下册。
  */
 
+import { reagentContents, type ReagentContentsSpec } from '../chem/container';
 import { createContainerState, type CircuitState, type ContainerState, type ItemState } from '../core/scene';
 import type { ItemDef } from '../data/items';
+import { ITEM_DEFS } from '../data/items';
 import { liquidMolesForVolume } from '../data/substances';
 import { getTerminals, terminalWorldPosition } from '../electricity/spec';
 import type { CircuitParams, TerminalId } from '../electricity/types';
@@ -689,10 +691,39 @@ function createMechanicsPresets(): readonly CloudSave[] {
   ];
 }
 
-/** 人教版初中化学（九年级上册）同步实验：目前接入实验台的是液体量取与转移操作。 */
+/** 预装指定体积与浓度溶液的容器（容量取物品定义，容积与容量一致）。 */
+function solutionItem(
+  id: string,
+  defId: string,
+  x: number,
+  y: number,
+  spec: ReagentContentsSpec,
+  z: number,
+): SavedItem {
+  const def = ITEM_DEFS[defId];
+  if (!def?.capacityMl) throw new Error(`教材同步实验引用了不能盛装液体的容器：${defId}`);
+  return containerItem(id, defId, x, y, {
+    capacityMl: def.capacityMl,
+    volumeMl: def.capacityMl,
+    contents: reagentContents(spec),
+  }, z);
+}
+
+/** 预置的试剂瓶：内容物规格由试剂瓶定义固定（读档时也会恢复标准装量）。 */
+function reagentItem(id: string, defId: string, x: number, y: number, z: number): SavedItem {
+  const def = ITEM_DEFS[defId];
+  if (!def?.reagent || !def.capacityMl) throw new Error(`教材同步实验引用了不存在的试剂瓶：${defId}`);
+  return containerItem(id, defId, x, y, {
+    capacityMl: def.capacityMl,
+    volumeMl: def.capacityMl,
+    contents: reagentContents(def.reagent),
+  }, z);
+}
+
+/** 人教版初中化学（九年级上册、九年级下册）同步实验：量取转移、中和反应、生成气体与沉淀的复分解反应。 */
 function createInorganicPresets(): readonly CloudSave[] {
   const water40MlMoles = liquidMolesForVolume('water', 40);
-  const scene: SavedScene = {
+  const measureTransfer: SavedScene = {
     items: [
       containerItem(
         'transfer-cylinder',
@@ -710,6 +741,66 @@ function createInorganicPresets(): readonly CloudSave[] {
     ],
   };
 
+  // 中和反应：烧杯盛 40 mL 1.0 mol/L 稀盐酸，另备 1.0 mol/L 氢氧化钠溶液
+  const neutralization: SavedScene = {
+    items: [
+      reagentItem('neutral-naoh', 'reagent-naoh', -13, 2, 0),
+      solutionItem(
+        'neutral-beaker',
+        'beaker',
+        -2,
+        2,
+        { substanceId: 'hcl-aq', amountMl: 40, concentrationMolPerL: 1 },
+        1,
+      ),
+    ],
+  };
+
+  // 碳酸钠与稀盐酸：锥形瓶盛 30 mL 0.5 mol/L 碳酸钠溶液，另备 1.0 mol/L 稀盐酸
+  const carbonateAcid: SavedScene = {
+    items: [
+      reagentItem('carbonate-hcl', 'reagent-hcl', -13, 2, 0),
+      solutionItem(
+        'carbonate-flask',
+        'flask',
+        -2,
+        2,
+        { substanceId: 'na2co3-aq', amountMl: 30, concentrationMolPerL: 0.5 },
+        1,
+      ),
+    ],
+  };
+
+  // 硫酸铜与氢氧化钠：烧杯盛 20 mL 0.5 mol/L 蓝色硫酸铜溶液，另备 1.0 mol/L 氢氧化钠溶液
+  const copperHydroxide: SavedScene = {
+    items: [
+      reagentItem('copper-naoh', 'reagent-naoh', -13, 2, 0),
+      solutionItem(
+        'copper-beaker',
+        'beaker',
+        -2,
+        2,
+        { substanceId: 'cuso4-aq', amountMl: 20, concentrationMolPerL: 0.5 },
+        1,
+      ),
+    ],
+  };
+
+  // 稀硫酸与氯化钡：烧杯盛 30 mL 0.5 mol/L 稀硫酸，另备 0.5 mol/L 氯化钡溶液
+  const bariumSulfate: SavedScene = {
+    items: [
+      reagentItem('barium-bacl2', 'reagent-bacl2', -13, 2, 0),
+      solutionItem(
+        'barium-beaker',
+        'beaker',
+        -2,
+        2,
+        { substanceId: 'h2so4-aq', amountMl: 30, concentrationMolPerL: 0.5 },
+        1,
+      ),
+    ],
+  };
+
   return [
     {
       id: 'inorganic-measure-transfer',
@@ -723,7 +814,67 @@ function createInorganicPresets(): readonly CloudSave[] {
         chapter: '第一单元 走进化学世界',
         section: '课题3 走进化学实验室',
       },
-      scene,
+      scene: measureTransfer,
+    },
+    {
+      id: 'inorganic-neutralization',
+      moduleId: 'inorganic',
+      title: '氢氧化钠溶液与稀盐酸的中和反应',
+      description:
+        '烧杯中盛有 40 mL 1.0 mol/L 稀盐酸，把氢氧化钠溶液倒入烧杯，观察中和反应；左侧「教学面板」会显示生成的氯化钠与反应放热带来的温度升高。',
+      textbook: {
+        edition: '人教版',
+        stage: '初中',
+        volume: '九年级下册',
+        chapter: '第十单元 酸和碱',
+        section: '课题2 酸和碱的中和反应',
+      },
+      scene: neutralization,
+    },
+    {
+      id: 'inorganic-carbonate-acid',
+      moduleId: 'inorganic',
+      title: '碳酸钠溶液与稀盐酸反应',
+      description:
+        '锥形瓶中盛有 30 mL 0.5 mol/L 碳酸钠溶液，把稀盐酸倒入锥形瓶，观察气泡（二氧化碳）产生，教学面板记录逸出的气体与反应方程式。',
+      textbook: {
+        edition: '人教版',
+        stage: '初中',
+        volume: '九年级下册',
+        chapter: '第十一单元 盐 化肥',
+        section: '课题1 生活中常见的盐',
+      },
+      scene: carbonateAcid,
+    },
+    {
+      id: 'inorganic-copper-hydroxide',
+      moduleId: 'inorganic',
+      title: '硫酸铜溶液与氢氧化钠溶液反应',
+      description:
+        '烧杯中盛有 20 mL 0.5 mol/L 蓝色硫酸铜溶液，倒入氢氧化钠溶液，生成蓝色氢氧化铜沉淀，溶液蓝色变浅。',
+      textbook: {
+        edition: '人教版',
+        stage: '初中',
+        volume: '九年级下册',
+        chapter: '第十一单元 盐 化肥',
+        section: '课题1 生活中常见的盐',
+      },
+      scene: copperHydroxide,
+    },
+    {
+      id: 'inorganic-barium-sulfate',
+      moduleId: 'inorganic',
+      title: '稀硫酸与氯化钡溶液反应',
+      description:
+        '烧杯中盛有 30 mL 0.5 mol/L 稀硫酸，倒入氯化钡溶液，生成白色硫酸钡沉淀，可用来检验硫酸根离子。',
+      textbook: {
+        edition: '人教版',
+        stage: '初中',
+        volume: '九年级下册',
+        chapter: '第十一单元 盐 化肥',
+        section: '课题1 生活中常见的盐',
+      },
+      scene: bariumSulfate,
     },
   ];
 }

@@ -1,9 +1,10 @@
-import { Scene, type Item } from '../../src/core/scene';
+import { Scene, type ContainerState, type Item } from '../../src/core/scene';
 import { INITIAL_VIEW } from '../../src/data/bench';
 import type { ItemDef } from '../../src/data/items';
 import { ITEM_DEFS } from '../../src/data/items';
 import { liquidVolumeMl } from '../../src/chem/container';
 import { pourLiquid } from '../../src/chem/pour';
+import { settleContainerReaction } from '../../src/chem/reaction';
 import { solveSceneCircuit, type CircuitBranchResult, type CircuitSolution } from '../../src/electricity/circuit';
 import { getTerminals, terminalWorldPosition } from '../../src/electricity/spec';
 import { buildMechanicsBindings, worldToTrackM } from '../../src/mechanics/binding';
@@ -47,6 +48,27 @@ function itemById(scene: Scene, id: string): Item {
   const item = scene.getItem(id);
   if (!item) throw new Error(`场景缺少物品：${id}`);
   return item;
+}
+
+function containerOf(scene: Scene, id: string): ContainerState {
+  const item = itemById(scene, id);
+  if (item.state.kind !== 'container') throw new Error(`${id} 不是容器`);
+  return item.state.container;
+}
+
+function molesIn(container: ContainerState, substanceId: string): number {
+  return container.contents
+    .filter((entry) => entry.substanceId === substanceId)
+    .reduce((sum, entry) => sum + entry.moles, 0);
+}
+
+/** 把试剂瓶里的溶液全部倒入目标容器并推进反应（与实验台倾倒混合相同的两步）。 */
+function pourAndSettle(bottleId: string, targetId: string, scene: Scene): ReturnType<typeof settleContainerReaction> {
+  const bottle = containerOf(scene, bottleId);
+  const target = containerOf(scene, targetId);
+  const poured = pourLiquid(bottle, target, 10000, { keepSource: true });
+  expect(poured.movedMl).toBeGreaterThan(0);
+  return settleContainerReaction(target);
 }
 
 function branch(solution: CircuitSolution, itemId: string): CircuitBranchResult | undefined {
@@ -148,6 +170,19 @@ describe('教材同步实验目录', () => {
       chapter: '第一单元 走进化学世界',
       section: '课题3 走进化学实验室',
     });
+    expect(listCloudSaves('inorganic').map((preset) => preset.textbook.volume)).toEqual([
+      '九年级上册',
+      '九年级下册',
+      '九年级下册',
+      '九年级下册',
+      '九年级下册',
+    ]);
+    expect(listCloudSaves('inorganic').slice(1).map((preset) => preset.textbook.section)).toEqual([
+      '课题2 酸和碱的中和反应',
+      '课题1 生活中常见的盐',
+      '课题1 生活中常见的盐',
+      '课题1 生活中常见的盐',
+    ]);
   });
 
   it('电学实验的导线两端均指向存在的元件接线柱，长度与端点间距一致且不含求解器读数', () => {
@@ -536,5 +571,92 @@ describe('无机化学教材同步实验', () => {
     expect(result.movedMl).toBeCloseTo(40, 6);
     expect(liquidVolumeMl(cylinder.state.container)).toBeCloseTo(0, 6);
     expect(liquidVolumeMl(beaker.state.container)).toBeCloseTo(40, 6);
+  });
+
+  it('每个化学预设都带一份盛液容器与一瓶标准装量试剂，初始不含反应历史', () => {
+    const ids = listCloudSaves('inorganic').filter((preset) => preset.id !== 'inorganic-measure-transfer');
+    expect(ids).toHaveLength(4);
+    for (const preset of ids) {
+      const { scene } = restore(preset);
+      const items = scene.listItems();
+      const bottles = items.filter((item) => ITEM_DEFS[item.defId]?.reagent);
+      const vessels = items.filter((item) => ITEM_DEFS[item.defId]?.capacityMl && !ITEM_DEFS[item.defId]?.reagent);
+      expect(bottles, preset.id).toHaveLength(1);
+      expect(vessels, preset.id).toHaveLength(1);
+      const bottle = containerOf(scene, bottles[0]!.id);
+      expect(liquidVolumeMl(bottle)).toBeCloseTo(80, 4);
+      const vessel = containerOf(scene, vessels[0]!.id);
+      expect(liquidVolumeMl(vessel)).toBeGreaterThan(10);
+      expect(vessel.reactionHistory).toBeUndefined();
+      expect(bottle.reactionHistory).toBeUndefined();
+    }
+  });
+
+  it('氢氧化钠溶液与稀盐酸的中和反应：倒入后完全中和、生成氯化钠并明显放热升温', () => {
+    const { scene } = restore(presetById('inorganic-neutralization'));
+    const beaker = containerOf(scene, 'neutral-beaker');
+    expect(molesIn(beaker, 'hcl-aq')).toBeCloseTo(0.04, 6);
+    expect(liquidVolumeMl(beaker)).toBeCloseTo(40, 4);
+    const startTemp = beaker.tempK;
+
+    const outcome = pourAndSettle('neutral-naoh', 'neutral-beaker', scene);
+    expect(outcome.changed).toBe(true);
+    expect(outcome.reactions.map((record) => record.equation)).toEqual(['HCl + NaOH → H2O + NaCl']);
+    expect(outcome.solidProducedMoles).toEqual({});
+    expect(outcome.gasProducedMoles).toEqual({});
+    expect(molesIn(beaker, 'hcl-aq')).toBeLessThan(1e-4);
+    expect(molesIn(beaker, 'naoh-aq')).toBeGreaterThan(0.035);
+    expect(molesIn(beaker, 'nacl-aq')).toBeGreaterThan(0.039);
+    expect(outcome.deltaTemperatureK).toBeGreaterThan(3);
+    expect(beaker.tempK).toBeGreaterThan(startTemp + 3);
+    expect(beaker.reactionHistory?.map((record) => record.extentMol)[0]).toBeGreaterThan(0.039);
+  });
+
+  it('碳酸钠溶液与稀盐酸反应：产生二氧化碳气泡并从敞口容器逸出', () => {
+    const { scene } = restore(presetById('inorganic-carbonate-acid'));
+    const flask = containerOf(scene, 'carbonate-flask');
+    expect(molesIn(flask, 'na2co3-aq')).toBeCloseTo(0.015, 6);
+
+    const outcome = pourAndSettle('carbonate-hcl', 'carbonate-flask', scene);
+    expect(outcome.changed).toBe(true);
+    expect(outcome.reactions.map((record) => record.equation)).toEqual(['2HCl + Na2CO3 → H2O + CO2 + 2NaCl']);
+    expect(outcome.gasProducedMoles.co2).toBeGreaterThan(0.014);
+    expect(outcome.ventedMoles.co2).toBeGreaterThan(0.014);
+    expect(molesIn(flask, 'na2co3-aq')).toBeLessThan(1e-4);
+    expect(molesIn(flask, 'co2')).toBeLessThan(1e-6);
+    expect(molesIn(flask, 'nacl-aq')).toBeGreaterThan(0.028);
+    expect(molesIn(flask, 'hcl-aq')).toBeCloseTo(0.05, 2);
+  });
+
+  it('硫酸铜溶液与氢氧化钠溶液反应：生成蓝色氢氧化铜沉淀并放热', () => {
+    const { scene } = restore(presetById('inorganic-copper-hydroxide'));
+    const beaker = containerOf(scene, 'copper-beaker');
+    expect(molesIn(beaker, 'cuso4-aq')).toBeCloseTo(0.01, 6);
+    expect(liquidVolumeMl(beaker)).toBeCloseTo(20, 4);
+
+    const outcome = pourAndSettle('copper-naoh', 'copper-beaker', scene);
+    expect(outcome.changed).toBe(true);
+    expect(outcome.reactions.map((record) => record.equation)).toEqual(['CuSO4 + 2NaOH → Cu(OH)2 + Na2SO4']);
+    expect(outcome.solidProducedMoles.cuoh2).toBeGreaterThan(0.009);
+    expect(outcome.solidProducedMoles.cuoh2).toBeLessThan(0.011);
+    expect(outcome.gasProducedMoles).toEqual({});
+    expect(molesIn(beaker, 'cuoh2')).toBeCloseTo(0.01, 2);
+    expect(molesIn(beaker, 'cuso4-aq')).toBeLessThan(0.0005);
+    expect(molesIn(beaker, 'na2so4-aq')).toBeGreaterThan(0.009);
+    expect(outcome.deltaTemperatureK).toBeGreaterThan(1);
+  });
+
+  it('稀硫酸与氯化钡溶液反应：生成白色硫酸钡沉淀', () => {
+    const { scene } = restore(presetById('inorganic-barium-sulfate'));
+    const beaker = containerOf(scene, 'barium-beaker');
+    expect(molesIn(beaker, 'h2so4-aq')).toBeCloseTo(0.015, 6);
+
+    const outcome = pourAndSettle('barium-bacl2', 'barium-beaker', scene);
+    expect(outcome.changed).toBe(true);
+    expect(outcome.reactions.map((record) => record.equation)).toEqual(['BaCl2 + H2SO4 → 2HCl + BaSO4']);
+    expect(outcome.solidProducedMoles.baso4).toBeGreaterThan(0.014);
+    expect(outcome.solidProducedMoles.baso4).toBeLessThan(0.016);
+    expect(molesIn(beaker, 'baso4')).toBeCloseTo(0.015, 2);
+    expect(molesIn(beaker, 'h2so4-aq')).toBeLessThan(0.0005);
   });
 });
