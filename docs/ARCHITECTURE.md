@@ -126,7 +126,7 @@ interface ContainerState {
 - **页面划分**：根目录 `index.html` 是主页；每个开放的板块有同级的独立 HTML（`inorganic.html`、`mechanics.html`、`electricity.html`），各自拥有独立标题、描述与入口脚本，可以单独访问、刷新和分享。
 - **主页**：`src/main.ts` 只初始化主题并渲染板块卡片与页脚声明（`src/ui/home.ts`），卡片是指向对应板块 HTML 的普通链接（`href="./<page>"`），列出各板块可做的实验内容，页脚标注源码仓库地址、GitHub Pages 在线地址与 GPL-3.0 开源声明；主页不加载任何板块代码。未开放的板块渲染为不可点击的「筹备中」卡片。
 - **板块页面**：每个板块的入口脚本在 `src/entries/<id>.ts`，静态引入本板块模块、共享样式与 `src/ui/module-page.ts`。`startModulePage()` 负责初始化主题与主题切换事件委托、设置页面标题、等待 `module.preload()` 预加载素材、等待 `module.create()`（可返回 Promise）完成实验台挂载；素材或模块加载失败时显示错误提示与返回主页链接。实验台左上角「板块」按钮通过整页跳转到 `index.html` 返回主页。
-- **主题与状态**：所有 HTML 都带同一段首屏前内联脚本，读取 `localStorage['zplab:settings']` 并设置根元素 `data-theme` 与 `color-scheme`，避免闪烁；页面间通过本地设置保持亮暗主题。板块之间不共享运行时状态，切换页面即整页跳转。
+- **主题与状态**：所有 HTML 都带同一段首屏前内联脚本，读取 `localStorage['zplab:settings']` 并设置根元素 `data-theme`、`data-palette`（`default` / `colorblind`）与 `color-scheme`，避免闪烁；页面间通过本地设置保持亮暗主题与配色模式。板块之间不共享运行时状态，切换页面即整页跳转。
 - **模块清单**：`src/data/modules.ts` 只保存轻量元信息与页面文件名 `page`，不引入模块实现。`vite.config.ts` 据此为 `rollupOptions.input` 收集主页与各板块 HTML 入口。
 - **加载与分包**：构建后每个板块页面只加载自己的入口 chunk 与共享运行时（`module-page`、主题与样式），主页不会下载任何板块代码；同一板块的素材由 `preload()` 在挂载前预加载。
 - **新增板块**：需要模块实现（`src/modules/<id>/`）、入口脚本（`src/entries/<id>.ts`）、根目录 HTML（`<id>.html`，含统一头部主题脚本）与清单条目四处；`tests/modules/pages.test.ts` 会校验清单、页面与入口脚本一致。
@@ -174,11 +174,11 @@ interface ContainerState {
 - **键盘辅助**（`src/interaction/keyboard-nudge.ts`，无 DOM 依赖）：`nudgeDeltaForKey(key, shiftKey)` 把方向键映射为世界坐标位移（单步 `NUDGE_STEP_CM = 0.5 cm`，与 `GRID_SNAP_CM` 一致；Shift 为 `NUDGE_FAST_MULTIPLIER = 5` 倍即 `2.5 cm`）；`cycleSelection(ids, currentId, direction)` 按绘制层级循环返回下一个 / 上一个选中 id（未选中时正向取首、反向取尾，空列表返回 `null`）；`revealCenter(current, target, view, marginCm)` 计算让目标包围盒完整落入可视范围（默认 `REVEAL_MARGIN_CM = 2 cm` 边距）的最小相机中心平移，已在视野内保持不动、物品大于视野时居中；`selectionKey(ids)` 给出无序选中集合标识。
 - **微调命令与合并**（`src/interaction/commands.ts`、`src/core/command.ts`）：`NudgeItemsCommand` 保存一组物品的初始位置与当前位置（位移取整到 0.001 cm），`tryMerge(ids, dx, dy, now)` 在选中集合相同且距上次微调 `≤ NUDGE_MERGE_WINDOW_MS = 700 ms`（时间未回退）时并入位移并立即 `execute()`，否则返回 `false` 且不改场景；撤销回到首次按键前位置。`CommandStack.top` 暴露栈顶命令，控制器仅在 `lastNudge` 仍是栈顶时尝试合并，任何其他命令入栈或撤销 / 重做后合并自然失效。
 - **控制器接入**（`src/interaction/lab-controller.ts`）：`onKeyDown` 豁免 `INPUT / TEXTAREA / SELECT / contentEditable`，带 Ctrl / ⌘ / Alt 时不处理方向键与方括号。方向键经 `nudgeSelected` 只移动选中的非导线物品（导线由接线柱定位，不参与微调）；`[` / `]` 经 `cycleSelected` 循环选中并调用 `revealItem` 用 `revealCenter` 平移相机；手势进行中（拖拽、连线等）不响应。`setKeyboardEnabled(false)`（存档面板打开）时全部快捷键暂停。
-- **界面提示与焦点**（`src/ui/lab.ts`、`src/styles.css`、`src/modules/electricity/index.ts`、`src/modules/mechanics/index.ts`）：桌面端（非 `pointer: coarse`）提示条追加「方向键 · 移动选中（Shift 加速，[ ] 切换）」，粗指针端仍只显示长按复制；默认画布无障碍说明与电学、力学 `canvasLabel` 补充键盘用法；`.lab-canvas:focus-visible` 绘制 2 px 主题色内描边焦点框（`outline-offset: -2px`）。色弱友好配色仍归 T29 待办。
+- **界面提示与焦点**（`src/ui/lab.ts`、`src/styles.css`、`src/modules/electricity/index.ts`、`src/modules/mechanics/index.ts`）：桌面端（非 `pointer: coarse`）提示条追加「方向键 · 移动选中（Shift 加速，[ ] 切换）」，粗指针端仍只显示长按复制；默认画布无障碍说明与电学、力学 `canvasLabel` 补充键盘用法；`.lab-canvas:focus-visible` 绘制 2 px 主题色内描边焦点框（`outline-offset: -2px`）。色弱友好配色（T29）：`src/ui/theme.ts` 的 `getColorVisionMode / toggleColorVisionMode / syncPaletteToggles` 维护 `palette` 本地设置并设置根元素 `data-palette`，主页页头与实验台工具栏的 `data-action="colorblind-toggle"` 按钮（`assets/ui/colorblind.svg`，`aria-pressed` 同步）可随时开关；`src/styles.css` 在 `[data-palette='colorblind']` 下把 `--success-*` 由绿改为蓝、`--danger*` 由红改为朱橙（教学面板正向 / 反向徽标随之区分）；`src/render/palette.ts` 的 `setPaletteMode('colorblind')` 使 `getScenePalette / getShapePalette` 返回 `COLORBLIND_PALETTES`（仅替换 6 种受力箭头颜色为朱橙 / 天蓝 / 黄 / 青绿 / 紫 / 合力色，造型与结构色不变，SVG 素材预加载缓存不受影响）；切换后 `onThemeChange` 监听者重绘道具栏预览与画布，`initTheme()` 在载入时恢复已保存配色。
 
 ## 8. 存储与实验存档
 
-- 设置类小数据存 `localStorage`（如主题、音效开关与音量 `zplab:settings`，其中 `theme`、`sound`、`volume` 字段并列，`schemaVersion: 1`）；实验存档统一由 `src/storage/` 管理，所有持久化结构都带 `schemaVersion`，读取时容错解析、损坏或旧版本数据忽略而非报错。
+- 设置类小数据存 `localStorage`（如主题、色弱友好配色、音效开关与音量 `zplab:settings`，其中 `theme`、`palette`、`sound`、`volume` 字段并列，`schemaVersion: 1`）；实验存档统一由 `src/storage/` 管理，所有持久化结构都带 `schemaVersion`，读取时容错解析、损坏或旧版本数据忽略而非报错。
 - 不使用 cookies 存储实验数据。不提供云同步与后端上传，模板分享通过本地文件导出 / 导入完成。
 - **统一存档格式**：`SavedScene { items: SavedItem[], view?: SavedView }`（`SAVE_SCHEMA_VERSION = 1`，`src/storage/scene-snapshot.ts`）。`serializeScene(scene, view?)` 只保留用户可编辑状态——容器完整保留（含可选的反应历史 `reactionHistory`，最多 16 条）；电路只保留 `closed / lengthCm / left / right / waypoints / params`，剔除求解器写回的亮度、读数、功率、机械功率、转速等动态量；`params` 只含用户改过的参数键，读取与还原时按元件类型经 `sanitizeCircuitParams` 校验、钳制并丢弃未知字段；`parseSavedScene` 逐条校验（重复 id、非法数值、非法状态、容器缺容量或温度、内容物非法相态或负摩尔数等一律过滤）；`restoreScene(scene, saved, defs)` 清空后按快照还原、跳过未知 `defId` 并按物品定义归一状态，返回 `{ added, skipped }`。
 - **存档记录**：`StoredSave { id, moduleId, kind: 'auto' | 'local', name, schemaVersion, savedAt, scene }`（`src/storage/save-store.ts`）。`kind: 'auto'` 为「通用存档」，每个板块固定一条 `auto:<moduleId>`；`kind: 'local'` 为本地存档，id 以 `local:` 开头，支持保存、按时间倒序列出、读取与删除（`removeLocalSave` 拒绝删除非 `local:` 记录）。
@@ -203,6 +203,7 @@ interface ContainerState {
 | 左右侧栏布局（左侧属性、右侧道具） | 已完成（`src/ui/lab.ts`） |
 | 复制选中物品（属性栏「复制物品」按钮与 Ctrl/⌘+D，保留参数与容器内容物，偏移摆放并选中，一次撤销移除） | 已完成（`DuplicateItemsCommand`、`src/interaction/lab-controller.ts`、`src/ui/lab.ts`、`assets/ui/copy.svg`） |
 | 亮暗主题与 Canvas 调色板 | 已完成（`src/ui/theme.ts`、`src/render/palette.ts`） |
+| 色弱友好配色（主页 / 工具栏开关与本地设置、首屏无闪烁；语义色绿红改为蓝 / 朱橙；Canvas 受力箭头改用色弱易区分配色，造型色不变；窄屏顶栏适配） | 已完成（`src/core/theme.ts`、`src/ui/theme.ts`、`src/render/palette.ts`、`assets/ui/colorblind.svg`、`src/styles.css`、`src/ui/home.ts`、`src/ui/lab.ts`、各页面首屏脚本、`tests/render/palette.test.ts`；T29） |
 | 力学求解器（重力、支持力、摩擦、胡克定律、速度 Verlet 积分） | 已完成（`src/mechanics/`） |
 | 力学交互与可视化（场景绑定、播放控制、参数读数、受力/速度箭头） | 已完成（`src/mechanics/binding.ts`、`simulation.ts`、`src/modules/mechanics/extension.ts`） |
 | 化学引擎：物质库、化学式解析、元素守恒自动配平与反应标准 ΔG° / ΔH° 计算 | 已完成（`src/chem/formula.ts`、`src/data/substances.ts`、`src/chem/balance.ts`） |
@@ -226,4 +227,4 @@ interface ContainerState {
 | 教材同步云存档实验（云存档按人教版教材章节同步：电学 12、力学 3、无机化学 5 共 20 个只读实验，带 `TextbookRef` 教材信息，按册别分组并标注章节，含导线几何自动生成与物理 / 化学校验测试） | 已完成（`src/storage/course-presets.ts`、`src/storage/cloud-saves.ts`、`tests/storage/course-presets.test.ts`；T50，选择面板由 T51 移至 `src/ui/preset-panel.ts`，化学实验由 T62 补充） |
 | 教材同步实验独立选择面板（打开空白实验台自动弹出「选择实验」，可载入预设或从空白开始并可撤销清空；工具栏「教材实验」入口；存档面板移除教材同步实验；来源共用；≤480px 顶栏压缩适配） | 已完成（`src/ui/preset-panel.ts`、`src/ui/lab.ts`、`src/ui/save-panel.ts`、`src/storage/cloud-saves.ts` 的 `groupPresetsByVolume`、`src/styles.css`、`assets/ui/textbook.svg`、`tests/storage/cloud-saves.test.ts`；T51） |
 | 预设引导实验（载入教材同步实验后画布左上角浮出可跳过的分步引导卡片；预设可自带 `guide` 步骤，缺省回退板块通用引导；上一步 / 下一步 / 完成 / 跳过；不限制操作、不改存档） | 已完成（`src/storage/preset-guide.ts`、`src/ui/guide-panel.ts`、`src/ui/lab.ts`、`src/storage/cloud-saves.ts` 的 `guide?`、`src/storage/course-presets.ts`、`src/styles.css`、`tests/storage/preset-guide.test.ts`；T25） |
-| 无障碍：色弱友好配色 | 待办 |
+| 无障碍：色弱友好配色（键盘操作见 T44） | 已完成（T29 + T44） |

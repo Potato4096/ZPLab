@@ -3,7 +3,7 @@
 import { findModule } from '../data/modules';
 import type { LabModule } from '../modules/types';
 import { registerServiceWorker } from '../pwa/register';
-import { initTheme, onThemeChange, syncThemeToggles, toggleTheme } from './theme';
+import { initTheme, onThemeChange, syncPaletteToggles, syncThemeToggles, toggleColorVisionMode, toggleTheme } from './theme';
 
 /** 主页地址：主页与各板块页面同级放在站点根目录。 */
 export const HOME_PAGE = './index.html';
@@ -29,12 +29,15 @@ export async function startModulePage(moduleId: string, moduleDefinition: LabMod
 
   initTheme();
   registerServiceWorker();
-  onThemeChange(() => syncThemeToggles(host));
-  // 实验台主题切换按钮由事件委托统一处理。
+  onThemeChange(() => {
+    syncThemeToggles(host);
+    syncPaletteToggles(host);
+  });
+  // 实验台主题与配色切换按钮由事件委托统一处理。
   document.addEventListener('click', (event) => {
     const target = event.target as HTMLElement | null;
-    if (!target?.closest('[data-action="theme-toggle"]')) return;
-    toggleTheme();
+    if (target?.closest('[data-action="theme-toggle"]')) toggleTheme();
+    else if (target?.closest('[data-action="colorblind-toggle"]')) toggleColorVisionMode();
   });
 
   const manifest = findModule(moduleId);
@@ -52,6 +55,7 @@ export async function startModulePage(moduleId: string, moduleDefinition: LabMod
       },
     });
     syncThemeToggles(host);
+    syncPaletteToggles(host);
     window.scrollTo(0, 0);
   } catch (error) {
     console.error('实验台加载失败', error);

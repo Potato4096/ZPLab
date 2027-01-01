@@ -4,6 +4,7 @@ import back from '../../assets/ui/back.svg?raw';
 import chem from '../../assets/ui/chem.svg?raw';
 import circuit from '../../assets/ui/circuit.svg?raw';
 import close from '../../assets/ui/close.svg?raw';
+import colorblind from '../../assets/ui/colorblind.svg?raw';
 import copy from '../../assets/ui/copy.svg?raw';
 import fit from '../../assets/ui/fit.svg?raw';
 import logo from '../../assets/ui/logo.svg?raw';
@@ -44,6 +45,7 @@ export const ICON = {
   save,
   textbook,
   close,
+  colorblind,
   soundOn,
   soundOff,
 } as const;

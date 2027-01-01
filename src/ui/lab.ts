@@ -22,7 +22,7 @@ import { ICON } from './icons';
 import { createPresetPanel, type PresetPanelHandle } from './preset-panel';
 import { createSavePanel, type SavePanelHandle, type SceneOrigin } from './save-panel';
 import { disposeSfx, getSfx, installSfxUnlock, setSoundVolume, syncSoundToggle, syncSoundVolume, toggleSound } from './sfx';
-import { getTheme, onThemeChange } from './theme';
+import { getTheme, onThemeChange, syncPaletteToggles } from './theme';
 
 export interface LabConfig {
   /** 板块 id，用于区分各板块的通用存档与本地存档。 */
@@ -118,6 +118,7 @@ export async function mountLab(host: HTMLElement, config: LabConfig): Promise<La
           <label class="tool-volume" title="音效音量">
             <input class="tool-volume__range" type="range" min="0" max="100" step="5" value="70" aria-label="音效音量" aria-valuetext="70%" data-sound-volume />
           </label>
+          <button class="tool-btn tool-btn--icon" type="button" data-action="colorblind-toggle" aria-pressed="false" title="开启色弱友好配色" aria-label="开启色弱友好配色">${ICON.colorblind}</button>
           <button class="tool-btn tool-btn--icon" type="button" data-action="theme-toggle" title="切换亮暗主题" aria-label="切换亮暗主题">${ICON.sun}</button>
         </div>
       </header>
@@ -220,7 +221,9 @@ export async function mountLab(host: HTMLElement, config: LabConfig): Promise<La
   const offTheme = onThemeChange(() => {
     renderer.setTheme(getTheme());
     drawPalettePreviews();
+    syncPaletteToggles(root);
   });
+  syncPaletteToggles(root);
 
   // 初次布局后让实验台适应视口
   renderer.render();

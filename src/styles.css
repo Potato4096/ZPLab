@@ -194,6 +194,32 @@
   --props-empty-border: rgba(28, 52, 82, 0.2);
 }
 
+/* 色弱友好配色：把表示「正常 / 正向」的绿换为蓝、把「警示 / 反向」的红换为朱橙，
+   以免红绿色弱用户难以区分；只替换语义色，不改变中性表面与文字配色。 */
+:root[data-palette='colorblind'] {
+  --success-text: #a8dcff;
+  --success-dot: #58b7ff;
+  --success-ring: rgba(88, 183, 255, 0.18);
+  --danger: #f08a4b;
+  --danger-text: #ffb27a;
+  --danger-bg: rgba(240, 138, 75, 0.1);
+  --danger-bg-hover: rgba(240, 138, 75, 0.18);
+  --danger-border: rgba(240, 138, 75, 0.3);
+  --danger-border-hover: rgba(240, 138, 75, 0.46);
+}
+
+[data-theme='light'][data-palette='colorblind'] {
+  --success-text: #1f6fb2;
+  --success-dot: #2b78b8;
+  --success-ring: rgba(31, 111, 178, 0.16);
+  --danger: #b85a1e;
+  --danger-text: #a84a16;
+  --danger-bg: rgba(184, 90, 30, 0.08);
+  --danger-bg-hover: rgba(184, 90, 30, 0.14);
+  --danger-border: rgba(184, 90, 30, 0.3);
+  --danger-border-hover: rgba(184, 90, 30, 0.46);
+}
+
 *,
 *::before,
 *::after {
@@ -378,6 +404,16 @@ dt {
 .theme-toggle:focus-visible {
   outline: 2px solid var(--accent);
   outline-offset: 2px;
+}
+
+.theme-toggle--palette:hover {
+  transform: none;
+}
+
+.theme-toggle[aria-pressed='true'] {
+  border-color: var(--chip-border);
+  background: var(--chip-bg);
+  color: var(--accent);
 }
 
 .hero {
@@ -962,6 +998,12 @@ dt {
 .tool-btn:focus-visible {
   outline: 2px solid var(--accent);
   outline-offset: 1px;
+}
+
+.tool-btn[data-action='colorblind-toggle'][aria-pressed='true'] {
+  border-color: var(--chip-border);
+  background: var(--chip-bg);
+  color: var(--accent);
 }
 
 .tool-btn--ghost {
@@ -2884,6 +2926,31 @@ dt {
 
   .tool-btn--zoom {
     display: none;
+  }
+
+  /* 窄屏新增「色弱友好配色」入口后，触屏可用双指捏合缩放，隐藏 ± 缩放按钮为顶栏腾出空间 */
+  .tool-btn[data-action='zoom-out'],
+  .tool-btn[data-action='zoom-in'] {
+    display: none;
+  }
+}
+
+/* 极窄屏（≤400px）：进一步收紧图标按钮宽度，保证板块标题与力学扩展按钮都能放下 */
+@media (max-width: 400px) {
+  .tool-btn--icon {
+    width: 27px;
+  }
+
+  .tool-btn {
+    padding: 0 4px;
+  }
+
+  .lab-top__left {
+    gap: 4px;
+  }
+
+  .lab-title__name {
+    font-size: 12px;
   }
 }
 

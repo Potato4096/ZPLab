@@ -6,6 +6,11 @@
 
 ### 变更
 
+- 色弱友好配色（T29）：
+  - 设置与主题：`src/core/theme.ts` 新增 `ColorVisionMode`；`src/ui/theme.ts` 新增 `getColorVisionMode` / `toggleColorVisionMode` / `syncPaletteToggles`，`palette` 写入 `zplab:settings`（`schemaVersion: 1`）并设置根元素 `data-palette`，主题或配色变化时通知 Canvas 重绘；四个页面的首屏内联脚本同步读取 `palette`，刷新无闪烁。
+  - 入口：新增 `assets/ui/colorblind.svg` 与 `ICON.colorblind`，主页页头与实验台工具栏新增 `data-action="colorblind-toggle"` 按钮（`aria-pressed` 与「开启 / 关闭色弱友好配色」文案同步，开启时高亮）；`src/main.ts` 与 `src/ui/module-page.ts` 事件委托切换。
+  - 语义配色：`src/styles.css` 的 `:root[data-palette='colorblind']` 与亮色覆盖把 `--success-*` 改为蓝、`--danger*` 改为朱橙（教学面板正向 / 反向徽标随之变化）；`src/render/palette.ts` 新增 `COLORBLIND_PALETTES` 与 `setPaletteMode / getPaletteMode`，受力箭头改用朱橙 / 天蓝 / 黄 / 青绿 / 紫 / 合力色，器皿、木料、金属、电路红黑与台面等造型 / 结构色保持不变；≤480px 隐藏 ± 缩放按钮、≤400px 图标按钮收窄到 27px。
+  - 测试：新增 `tests/render/palette.test.ts`（4 条）；全量 479 条 / 48 个文件通过，`npx tsc --noEmit`、`npm run build` 通过；无头 Edge 端到端 8/8 通过（主页开关与设置写入、亮色语义色、跨页面与刷新保持、选中钩码后画布重力 / 弹力箭头像素由默认 `#c0392b / #1b7f5c` 变为 `#c05621 / #007f6d` 再恢复、390 与 360 宽顶栏不溢出；无脚本异常）。
 - 预设引导实验（T25）：
   - `src/storage/cloud-saves.ts`：`CloudSave` 新增可选 `guide?: readonly string[]`；新增 `src/storage/preset-guide.ts`：`presetGuideFor(preset)` 优先取预设自带步骤（清洗空白行）并回退到板块通用引导（电学 4 步、力学 3 步、无机化学 3 步，未知板块 1 步默认提示），`moduleGuideSteps(moduleId)` 对外提供板块步骤；`src/storage/course-presets.ts` 为 5 个无机化学预设补充 3 条自定义引导。
   - 新增 `src/ui/guide-panel.ts`：`createGuidePanel` 在画布左上角渲染可跳过的引导卡片（「实验引导 · 第 n / m 步」、预设标题、带序号步骤列表、上一步 / 下一步 / 完成引导 / 跳过引导，当前步高亮、已完成步变淡）；`src/ui/lab.ts` 在 `.lab-stage` 内新增 `.lab-guide` 容器，载入预设时弹出引导，从空白开始 / 读取存档 / 导入模板 / 清空实验台时收起，卸载时销毁；`src/styles.css` 新增 `.guide-card*` 样式与 ≤720px 宽、≤560px 高的紧凑适配。

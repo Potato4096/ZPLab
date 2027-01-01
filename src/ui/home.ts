@@ -87,6 +87,7 @@ export function renderHome(host: HTMLElement): void {
             <span class="brand__cn">扎啤实验室</span>
           </div>
           <div class="home-header__right">
+            <button class="theme-toggle theme-toggle--palette" type="button" data-action="colorblind-toggle" aria-pressed="false" aria-label="开启色弱友好配色" title="开启色弱友好配色">${ICON.colorblind}</button>
             <button class="theme-toggle" type="button" data-action="theme-toggle" aria-label="切换亮暗主题">${ICON.sun}</button>
             <span class="home-header__badge">开源 · GPL-3.0</span>
           </div>

@@ -1,6 +1,6 @@
 /** Canvas 渲染配色：深色与亮色两套调色板，保证画布与界面主题一致。 */
 
-import type { Theme } from '../core/theme';
+import type { ColorVisionMode, Theme } from '../core/theme';
 
 export interface ShapePalette {
   glassStroke: string;
@@ -198,12 +198,53 @@ const LIGHT: ScenePalette = {
 
 const PALETTES: Record<Theme, ScenePalette> = { dark: DARK, light: LIGHT };
 
+/**
+ * 色弱友好配色：仅覆盖受力 / 速度等叠加层中容易混淆的红绿语义色，
+ * 改用「朱橙 · 天蓝 · 黄 · 青绿 · 紫」这套对红绿色弱更易区分的组合；
+ * 器皿、金属、木料、电路红黑等中性或结构性配色保持不变（也避免 SVG 素材缓存错配）。
+ */
+const COLORBLIND_PALETTES: Record<Theme, ScenePalette> = {
+  dark: {
+    ...DARK,
+    forceGravity: '#ff8c66',
+    forceNormal: '#58b8ff',
+    forceFriction: '#f2e15c',
+    forceSpring: '#00d1a0',
+    forceApplied: '#d18cff',
+    forceNet: '#ffffff',
+  },
+  light: {
+    ...LIGHT,
+    forceGravity: '#c05621',
+    forceNormal: '#1f6fb2',
+    forceFriction: '#8a6d00',
+    forceSpring: '#007f6d',
+    forceApplied: '#7a3fa8',
+    forceNet: '#16212d',
+  },
+};
+
+let colorVisionMode: ColorVisionMode = 'default';
+
+/** 切换配色模式（由主题管理模块调用）；影响之后所有 Canvas 取色。 */
+export function setPaletteMode(mode: ColorVisionMode): void {
+  colorVisionMode = mode;
+}
+
+export function getPaletteMode(): ColorVisionMode {
+  return colorVisionMode;
+}
+
+function activePalettes(): Record<Theme, ScenePalette> {
+  return colorVisionMode === 'colorblind' ? COLORBLIND_PALETTES : PALETTES;
+}
+
 export function getScenePalette(theme: Theme): ScenePalette {
-  return PALETTES[theme];
+  return activePalettes()[theme];
 }
 
 export function getShapePalette(theme: Theme): ShapePalette {
-  return PALETTES[theme];
+  return activePalettes()[theme];
 }
 
 export const DEFAULT_SHAPE_PALETTE: ShapePalette = DARK;
