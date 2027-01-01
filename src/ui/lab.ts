@@ -13,9 +13,11 @@ import { SceneRenderer } from '../render/renderer';
 import { drawDefPreview } from '../render/shapes';
 import { SceneAutoSaver } from '../storage/auto-save';
 import { listCloudSaves } from '../storage/cloud-saves';
+import { presetGuideFor } from '../storage/preset-guide';
 import { openSaveStore, readAutoSave } from '../storage/save-store';
 import { restoreScene, serializeScene, type RestoreResult, type SavedScene } from '../storage/scene-snapshot';
 import type { LabExtensionFactory } from '../modules/types';
+import { createGuidePanel, type GuidePanelHandle } from './guide-panel';
 import { ICON } from './icons';
 import { createPresetPanel, type PresetPanelHandle } from './preset-panel';
 import { createSavePanel, type SavePanelHandle, type SceneOrigin } from './save-panel';
@@ -131,6 +133,7 @@ export async function mountLab(host: HTMLElement, config: LabConfig): Promise<La
             <p class="lab-empty__title">实验台是空的</p>
             <p class="lab-empty__text">从道具栏选择器材添加到实验台，自由开始实验；也可以点击顶部「教材实验」选择教材同步实验。改动会自动保存为通用存档。</p>
           </div>
+          <div class="lab-guide" data-guide-layer hidden></div>
           <div class="lab-hint" aria-hidden="true">
             ${hints
               .map(([key, text]) => `<span><kbd>${escapeHtml(key)}</kbd> ${escapeHtml(text)}</span>`)
@@ -172,10 +175,12 @@ export async function mountLab(host: HTMLElement, config: LabConfig): Promise<La
   const saveLayer = host.querySelector<HTMLElement>('.save-layer');
   const presetLayer = host.querySelector<HTMLElement>('.preset-layer');
   const emptyHint = host.querySelector<HTMLElement>('[data-empty-hint]');
+  const guideLayer = host.querySelector<HTMLElement>('[data-guide-layer]');
   const toastEl = host.querySelector<HTMLElement>('[data-toast]');
-  if (!root || !canvas || !props || !propsBody || !saveLayer || !presetLayer || !emptyHint || !toastEl) {
+  if (!root || !canvas || !props || !propsBody || !saveLayer || !presetLayer || !emptyHint || !guideLayer || !toastEl) {
     throw new Error('实验台界面初始化失败');
   }
+  let guidePanel: GuidePanelHandle | null = null;
 
   // 所有板块的实验台都从空场景开始；若存在通用存档，稍后自动恢复。
   const scene = new Scene();
@@ -200,6 +205,7 @@ export async function mountLab(host: HTMLElement, config: LabConfig): Promise<La
   const extension = config.extension && toolbarExtra && propsExtra
     ? config.extension({ root, scene, defs, renderer, toolbar: toolbarExtra, propsExtra, commandStack })
     : null;
+  guidePanel = createGuidePanel({ layer: guideLayer });
 
   // 道具栏预览图（来自已预加载的器皿素材，随主题切换重绘）
   const drawPalettePreviews = (): void => {
@@ -555,8 +561,15 @@ export async function mountLab(host: HTMLElement, config: LabConfig): Promise<La
       sceneOrigin = next;
     },
     captureScene: () => serializeScene(scene, controller.getView()),
-    applyScene: applySceneData,
-    clearBench: () => controller.clearAll(),
+    applyScene: (saved) => {
+      // 读取本地存档或导入模板时收起当前预设的引导
+      guidePanel?.close();
+      return applySceneData(saved);
+    },
+    clearBench: () => {
+      guidePanel?.close();
+      return controller.clearAll();
+    },
     getAutoState: () => saver?.getState() ?? { status: 'idle', savedAt: null },
     notify: showToast,
     onOpenChange: (open) => {
@@ -577,8 +590,10 @@ export async function mountLab(host: HTMLElement, config: LabConfig): Promise<La
       sceneOrigin = { kind: 'cloud', id: preset.id, name: preset.title };
       const skipped = result.skipped > 0 ? `（跳过 ${result.skipped} 件本板块不支持的物品）` : '';
       showToast(`已载入教材同步实验《${preset.title}》${skipped}`);
+      guidePanel?.show(presetGuideFor(preset));
     },
     startBlank: () => {
+      guidePanel?.close();
       if (scene.size > 0) {
         controller.clearAll();
         sceneOrigin = { kind: 'auto' };
@@ -647,6 +662,7 @@ export async function mountLab(host: HTMLElement, config: LabConfig): Promise<La
       window.removeEventListener('orientationchange', onViewportResize);
       if (resizeFrame !== 0) cancelAnimationFrame(resizeFrame);
       presetPanel?.destroy();
+      guidePanel?.destroy();
       presetPanel = null;
       savePanel?.destroy();
       savePanel = null;

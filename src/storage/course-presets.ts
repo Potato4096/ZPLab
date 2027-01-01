@@ -807,6 +807,11 @@ function createInorganicPresets(): readonly CloudSave[] {
       moduleId: 'inorganic',
       title: '量取并转移 40 mL 水',
       description: '量筒中盛有 40 mL 水，把量筒拖到烧杯上方倾倒，练习量筒读数与液体转移操作。',
+      guide: [
+        '观察量筒内的水：液面凹液面最低处与 40 mL 刻度平齐。',
+        '把量筒拖到烧杯上方靠近，松手后它会吸附到烧杯右侧。',
+        '向右上方拖动量筒右侧的水滴图标，把水倒入烧杯，比较倒入前后的体积。',
+      ],
       textbook: {
         edition: '人教版',
         stage: '初中',
@@ -822,6 +827,11 @@ function createInorganicPresets(): readonly CloudSave[] {
       title: '氢氧化钠溶液与稀盐酸的中和反应',
       description:
         '烧杯中盛有 40 mL 1.0 mol/L 稀盐酸，把氢氧化钠溶液倒入烧杯，观察中和反应；左侧「教学面板」会显示生成的氯化钠与反应放热带来的温度升高。',
+      guide: [
+        '观察烧杯中盛有 40 mL 1.0 mol/L 稀盐酸。',
+        '把氢氧化钠溶液试剂瓶拖到烧杯上松手吸附，再向右上方拖动水滴图标倒入烧杯。',
+        '选中烧杯，在左侧「教学面板」查看中和反应的方程式、反应进度与温度升高。',
+      ],
       textbook: {
         edition: '人教版',
         stage: '初中',
@@ -837,6 +847,11 @@ function createInorganicPresets(): readonly CloudSave[] {
       title: '碳酸钠溶液与稀盐酸反应',
       description:
         '锥形瓶中盛有 30 mL 0.5 mol/L 碳酸钠溶液，把稀盐酸倒入锥形瓶，观察气泡（二氧化碳）产生，教学面板记录逸出的气体与反应方程式。',
+      guide: [
+        '观察锥形瓶中盛有 30 mL 0.5 mol/L 碳酸钠溶液。',
+        '把稀盐酸试剂瓶拖到锥形瓶上松手吸附，再向右上方拖动水滴图标倒入。',
+        '观察气泡产生；选中锥形瓶，在教学面板查看逸出的二氧化碳与方程式。',
+      ],
       textbook: {
         edition: '人教版',
         stage: '初中',
@@ -852,6 +867,11 @@ function createInorganicPresets(): readonly CloudSave[] {
       title: '硫酸铜溶液与氢氧化钠溶液反应',
       description:
         '烧杯中盛有 20 mL 0.5 mol/L 蓝色硫酸铜溶液，倒入氢氧化钠溶液，生成蓝色氢氧化铜沉淀，溶液蓝色变浅。',
+      guide: [
+        '观察烧杯中盛有 20 mL 0.5 mol/L 蓝色硫酸铜溶液。',
+        '把氢氧化钠溶液试剂瓶拖到烧杯上松手吸附，再向右上方拖动水滴图标倒入。',
+        '观察蓝色氢氧化铜沉淀生成；选中烧杯，在教学面板查看沉淀质量与放热。',
+      ],
       textbook: {
         edition: '人教版',
         stage: '初中',
@@ -867,6 +887,11 @@ function createInorganicPresets(): readonly CloudSave[] {
       title: '稀硫酸与氯化钡溶液反应',
       description:
         '烧杯中盛有 30 mL 0.5 mol/L 稀硫酸，倒入氯化钡溶液，生成白色硫酸钡沉淀，可用来检验硫酸根离子。',
+      guide: [
+        '观察烧杯中盛有 30 mL 0.5 mol/L 稀硫酸。',
+        '把氯化钡溶液试剂瓶拖到烧杯上松手吸附，再向右上方拖动水滴图标倒入。',
+        '观察白色硫酸钡沉淀生成；选中烧杯，在教学面板查看方程式与组成。',
+      ],
       textbook: {
         edition: '人教版',
         stage: '初中',

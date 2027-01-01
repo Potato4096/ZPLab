@@ -28,6 +28,8 @@ export interface CloudSave {
   description: string;
   /** 教材同步信息（对应人教版教材的册别与章节）。 */
   textbook: TextbookRef;
+  /** 预设实验的操作引导步骤（可跳过）；缺省时按板块给出通用引导。 */
+  guide?: readonly string[];
   /** 预设实验的场景快照（与本地存档同一格式，含 schemaVersion 校验）。 */
   scene: SavedScene;
 }

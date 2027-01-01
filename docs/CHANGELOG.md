@@ -6,6 +6,10 @@
 
 ### 变更
 
+- 预设引导实验（T25）：
+  - `src/storage/cloud-saves.ts`：`CloudSave` 新增可选 `guide?: readonly string[]`；新增 `src/storage/preset-guide.ts`：`presetGuideFor(preset)` 优先取预设自带步骤（清洗空白行）并回退到板块通用引导（电学 4 步、力学 3 步、无机化学 3 步，未知板块 1 步默认提示），`moduleGuideSteps(moduleId)` 对外提供板块步骤；`src/storage/course-presets.ts` 为 5 个无机化学预设补充 3 条自定义引导。
+  - 新增 `src/ui/guide-panel.ts`：`createGuidePanel` 在画布左上角渲染可跳过的引导卡片（「实验引导 · 第 n / m 步」、预设标题、带序号步骤列表、上一步 / 下一步 / 完成引导 / 跳过引导，当前步高亮、已完成步变淡）；`src/ui/lab.ts` 在 `.lab-stage` 内新增 `.lab-guide` 容器，载入预设时弹出引导，从空白开始 / 读取存档 / 导入模板 / 清空实验台时收起，卸载时销毁；`src/styles.css` 新增 `.guide-card*` 样式与 ≤720px 宽、≤560px 高的紧凑适配。
+  - 测试：新增 `tests/storage/preset-guide.test.ts`（5 条）；全量 475 条 / 47 个文件通过，`npx tsc --noEmit`、`npm run build` 通过；无头 Edge 端到端 8/8 通过（化学预设引导 3 步与上一步 / 下一步 / 完成引导、切换预设重置并跳过、空白开始自动收起、电学预设回退 4 步通用引导、手机竖屏 390×844 卡片不超出画布舞台；无脚本异常）。
 - 化学教材同步实验补充（T62）：
   - `src/storage/course-presets.ts`：无机化学教材同步实验由 1 个增至 5 个（全部教材同步实验共 20 个），新增九年级下册第十单元课题2「氢氧化钠溶液与稀盐酸的中和反应」、第十一单元课题1「碳酸钠溶液与稀盐酸反应」「硫酸铜溶液与氢氧化钠溶液反应」「稀硫酸与氯化钡溶液反应」；新增 `solutionItem` 与 `reagentItem` 辅助函数，分别按 `reagentContents` 与试剂瓶定义生成预装溶液的容器与标准装量试剂瓶。各预设只含初始摆放与溶液，不含反应结果，按九年级上册（1 个）/ 九年级下册（4 个）两组展示。
   - 测试：`tests/storage/course-presets.test.ts` 新增 5 条化学预设用例（预置组成与标准装量、4 个反应倒入后的方程式、NaCl 生成与升温、CO₂ 逸出、Cu(OH)₂ / BaSO₄ 沉淀量），`tests/storage/cloud-saves.test.ts` 更新分组断言；全量 470 条 / 46 个文件通过，`npx tsc --noEmit`、`npm run build` 通过；无头 Edge 端到端 6/6 通过（无机化学面板显示 5 个实验两组，载入硫酸铜预设保存 2 件物品且烧杯 0.01 mol CuSO₄、试剂瓶 0.08 mol NaOH，教学面板显示组成与「尚未发生反应」，切换到中和预设与刷新恢复均正常；无脚本异常）。
