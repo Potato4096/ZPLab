@@ -64,7 +64,7 @@ interface ContainerState {
 - 开口容器压强等于环境气压；密闭容器由理想气体状态方程 `pV = nRT` 计算。
 - 液面高度由液相总体积除以容器几何截面积得到，溶液颜色由溶质各自的颜色按体积加权混合，水作为无色溶剂不参与混色（只有水时显示水自身颜色）。
 - `contents` 按相态区分条目：`liquid` 为液相（水溶液记为溶质 + 水的液相条目），`solid` 为难溶沉淀（在容器底部另绘沉淀层，属性栏显示「沉淀」行），`gas` 仅在密封容器内保留；试剂瓶（`ItemDef.reagent`）添加时由 `reagentContents` 按浓度与体积生成初始溶液，是**无限取用**的试剂源（倒出后瓶内液体不减少，也不允许向瓶内倒入），瓶身标签由 `reagentLabelForSpec` 在添加道具时按试剂规格固定名称，之后不随液体或反应改变（T57 / T60）；读档时 `stateForDef` 将试剂瓶恢复为标准装量。
-- 倾倒交互（T56，吸附时机与缓动见 T58 / T59，试剂瓶限制见 T60）：拖动盛有液体的容器 A 到另一有余量的容器 B 上（落点在 B 外框外扩 1.5 cm 内）或靠近其右侧吸附位（落点距吸附位置 ≤ 5 cm）后**松开**时，A 吸附到 B 的右侧紧贴（外框 x 相切）并使 A 的倒出嘴与 B 的接收口同高（烧杯倒出嘴取左侧杯沿豁口，其余器皿取瓶口顶部中心；接收口取顶部中心），拖动过程中不吸附；试剂瓶不作为倾倒目标或吸附目标（候选遍历跳过 `def.reagent`）。逻辑位置在松手时立即记入一步命令，画面由 `snap-motion.ts` 的缓出曲线平滑移动到吸附位（`LabController.update(dt)` 驱动渲染偏移 `renderer.snapOffset`，0.18 s + 0.03 s/cm、最长 0.42 s），缓动期间隐藏倾倒按钮，落位后才显示；倒水时容器以自身倒出嘴为旋转轴朝目标一侧倾斜，口部位置保持不动。倾倒控件——水滴图标位于选中容器右侧中点外侧 34 px，按住**向上**拖动同时控制倒出量与倾角（最多 110 px 行程对应 80°、6 px 死区，图标随上拉升高），松手后按液相各物质体积占比转移液体（最多 B 的剩余容量），由化学引擎对 B 结算反应，整个过程（含吸附位置）作为一条命令进入撤销栈；从试剂瓶倒出时 `pourLiquid` 以 `keepSource` 保留源液体。
+- 倾倒交互（T56，吸附时机与缓动见 T58 / T59，试剂瓶限制见 T60）：拖动盛有液体的容器 A 到另一有余量的容器 B 上（落点在 B 外框外扩 1.5 cm 内）或靠近其右侧吸附位（落点距吸附位置 ≤ 5 cm）后**松开**时，A 吸附到 B 的右侧紧贴（外框 x 相切）并使 A 的倒出嘴与 B 的接收口同高（烧杯倒出嘴取左侧杯沿豁口，胶头滴管取底部尖嘴，其余器皿取瓶口顶部中心；接收口取顶部中心），拖动过程中不吸附；试剂瓶不作为倾倒目标或吸附目标（候选遍历跳过 `def.reagent`）。逻辑位置在松手时立即记入一步命令，画面由 `snap-motion.ts` 的缓出曲线平滑移动到吸附位（`LabController.update(dt)` 驱动渲染偏移 `renderer.snapOffset`，0.18 s + 0.03 s/cm、最长 0.42 s），缓动期间隐藏倾倒按钮，落位后才显示；倒水时容器以自身倒出嘴为旋转轴朝目标一侧倾斜，口部位置保持不动。选择倾倒目标（`pour-target.ts` 的 `findPourTarget`）按两容器外框在 x / y 方向的最小间隙求斜距，不超过 `POUR_MAX_GAP_CM = 3.5 cm` 即视为靠近，因此尖嘴对齐容器口的高瘦滴管也能作为倾倒源。倾倒控件——水滴图标位于选中容器右侧中点外侧 34 px，按住**向上**拖动同时控制倒出量与倾角（最多 110 px 行程对应 80°、6 px 死区，图标随上拉升高），松手后按液相各物质体积占比转移液体（最多 B 的剩余容量），由化学引擎对 B 结算反应，整个过程（含吸附位置）作为一条命令进入撤销栈；从试剂瓶倒出时 `pourLiquid` 以 `keepSource` 保留源液体。
 
 ### 3.3 事件
 
@@ -198,6 +198,7 @@ interface ContainerState {
 | 核心内核（时间步、事件、撤销、场景） | 已完成（`src/core/`） |
 | 渲染与实验台交互（缩放、拖拽、命令、信息卡） | 已完成（`src/render/`、`src/interaction/`、`src/ui/lab.ts`） |
 | 器皿与图标 SVG 素材及预加载 | 已完成（`assets/`、`src/render/shape-assets.ts`、`src/ui/icons.ts`） |
+| 化学工具：胶头滴管（2 mL 容器，可先装液再滴入其他容器并触发反应，尖嘴在底部）、漏斗、药匙 | 已完成（`assets/shapes/chemistry/dropper.svg`、`funnel.svg`、`spatula.svg`、`src/data/items.ts`、`src/interaction/pour-geometry.ts`、`src/render/liquid-level.ts`；T61） |
 | 容器倾倒与液体转移（拖到容器上或松手靠近后平滑吸附到目标右侧紧贴、右侧倾倒图标与向上拖动、绕容器口倾斜、容量限制、撤销重做；试剂瓶无限取用且不可倒入，T60） | 已完成（`src/chem/pour.ts`、`src/interaction/pour-target.ts`、`pour-snap.ts`、`pour-geometry.ts`、`pour-badge.ts`、`snap-motion.ts`；吸附时机见 T58，缓动与上拖见 T59） |
 | 左右侧栏布局（左侧属性、右侧道具） | 已完成（`src/ui/lab.ts`） |
 | 复制选中物品（属性栏「复制物品」按钮与 Ctrl/⌘+D，保留参数与容器内容物，偏移摆放并选中，一次撤销移除） | 已完成（`DuplicateItemsCommand`、`src/interaction/lab-controller.ts`、`src/ui/lab.ts`、`assets/ui/copy.svg`） |

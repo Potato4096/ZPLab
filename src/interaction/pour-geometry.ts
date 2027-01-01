@@ -10,13 +10,17 @@ export interface PourPoint {
 
 /** 烧杯左侧杯沿的豁口（局部坐标，cm），与 assets/shapes/chemistry/beaker.svg 一致。 */
 const BEAKER_MOUTH_LOCAL: PourPoint = { x: -3.9, y: -4.85 };
+/** 胶头滴管的尖嘴位于管身最下端中央，离底部约 0.3 cm（与 dropper.svg 的尖嘴一致）。 */
+const DROPPER_TIP_INSET_CM = 0.3;
 
 /**
  * 源容器倒出嘴的局部坐标（相对物品中心，cm）：
- * 烧杯取左侧杯沿豁口，其余器皿取瓶口顶部中心。倾倒倾斜时以此为旋转轴心。
+ * 烧杯取左侧杯沿豁口，胶头滴管取底部尖嘴，其余器皿取瓶口顶部中心。
+ * 倾倒倾斜时以此为旋转轴心。
  */
 export function getPourMouthLocal(def: ItemDef): PourPoint {
   if (def.shape === 'beaker') return { ...BEAKER_MOUTH_LOCAL };
+  if (def.shape === 'dropper') return { x: 0, y: def.heightCm / 2 - DROPPER_TIP_INSET_CM };
   return { x: 0, y: -def.heightCm / 2 };
 }
 

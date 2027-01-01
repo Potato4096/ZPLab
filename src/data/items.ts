@@ -163,6 +163,37 @@ const BASE_ITEM_DEFS: Readonly<Record<string, ItemDef>> = {
     widthCm: 1.4,
     heightCm: 18,
   },
+  dropper: {
+    id: 'dropper',
+    name: '胶头滴管',
+    category: 'tool',
+    categoryLabel: '实验工具',
+    description: '约 2 mL 胶头滴管，用于取用与滴加少量液体：把盛液容器拖到滴管上倒入液体，再把滴管拖到目标容器上滴入，观察少量试剂引起的变色、沉淀或气泡。',
+    shape: 'dropper',
+    widthCm: 2.4,
+    heightCm: 12,
+    capacityMl: 2,
+  },
+  funnel: {
+    id: 'funnel',
+    name: '漏斗',
+    category: 'tool',
+    categoryLabel: '实验工具',
+    description: '普通玻璃漏斗，用于过滤或向小口容器中引流液体。',
+    shape: 'funnel',
+    widthCm: 5.2,
+    heightCm: 11,
+  },
+  spatula: {
+    id: 'spatula',
+    name: '药匙',
+    category: 'tool',
+    categoryLabel: '实验工具',
+    description: '取用粉末或少量固体药品的药匙。',
+    shape: 'spatula',
+    widthCm: 2,
+    heightCm: 13,
+  },
 };
 
 /** 试剂瓶规格：统一的 100 mL 试剂瓶，初始装有 80 mL 溶液。 */
@@ -284,6 +315,9 @@ export const PALETTE_ORDER: readonly string[] = [
   'evaporating-dish',
   'alcohol-lamp',
   'glass-rod',
+  'dropper',
+  'funnel',
+  'spatula',
 ];
 
 export function getItemDef(defId: string): ItemDef | undefined {

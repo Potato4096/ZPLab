@@ -30,6 +30,8 @@ const PROFILES: Record<string, Profile> = {
     if (t < 0.858) return 1 - ((0.564 * (t - 0.704)) / 0.154);
     return 0.436;
   },
+  // 胶头滴管：内腔是等径直细管（下端尖嘴由内腔路径裁剪）
+  dropper: () => 1,
   // 蒸发皿：浅碗，碗壁近似球冠，半径随高度开方增长
   'evaporating-dish': (t) => Math.sqrt(Math.max(0, t)),
   // 非盛液器皿：退化为线性

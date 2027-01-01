@@ -6,6 +6,12 @@
 
 ### 变更
 
+- 滴管与实验工具（T61）：
+  - `src/data/items.ts`：新增 `dropper`（胶头滴管，2 mL 容器，2.4 × 12 cm）、`funnel`（漏斗，5.2 × 11 cm）与 `spatula`（药匙，2 × 13 cm）三个工具定义，`PALETTE_ORDER` 追加（道具栏共 22 项）。
+  - 新增自绘素材 `assets/shapes/chemistry/dropper.svg`（橡胶帽、玻璃细管与尖嘴，含 `#cavity` 内腔）、`funnel.svg`、`spatula.svg`；`src/render/liquid-level.ts` 登记 `dropper` 直管剖面。
+  - `src/interaction/pour-geometry.ts`：`getPourMouthLocal` 对滴管返回底部尖嘴 `(0, heightCm / 2 − 0.3)`，吸附到目标右侧时尖嘴与目标接收口同高。
+  - `src/interaction/pour-target.ts`：`findPourTarget` 的间距改为按外框二维最小间隙（x、y 超出量求斜距，阈值仍为 `POUR_MAX_GAP_CM = 3.5 cm`），高瘦滴管悬在目标右上方时也能被识别为倾倒源。
+  - 测试：新增 `tests/chem/dropper.test.ts` 4 条；全量 465 条 / 46 个文件通过，`npx tsc --noEmit`、`npm run build` 通过；无头 Edge 端到端 2/2 通过（烧杯向滴管倒满 2 mL 0.001 mol CuSO₄，滴管吸附到试管右侧上方 `(14.4, -12.2)` 后滴入生成 Cu(OH)₂ 0.001 mol 并排空；道具栏 22 项、属性栏显示「胶头滴管 2 mL」；无脚本异常）。
 - 教学面板（T23）：
   - `src/core/scene.ts`：新增 `ReactionTermRecord`、`ContainerReactionRecord` 与 `ContainerState.reactionHistory?`（随存档保留的容器反应历史）；`createContainerState` / `cloneItemState` 深拷贝历史，新增 `cloneReactionHistory`；`src/chem/pour.ts` 的 `cloneContainerState` 同步深拷贝。
   - `src/chem/reaction.ts`：`settleContainerReaction` 在反应实际发生后把配平反应（物质 id + 系数）、ΔrG°、ΔrH° 与累计进度并入反应历史，同一方程式多次发生累加进度，最多保留 16 条。

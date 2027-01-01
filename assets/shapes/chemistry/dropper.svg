@@ -1,0 +1,28 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="-1.2 -6 2.4 12">
+  <!-- 胶头滴管：橡胶帽、玻璃细管与尖嘴（容量约 2 mL）。 -->
+  <defs>
+    <path id="cavity" data-cavity="true"
+      data-liquid-x="-0.3" data-liquid-w="0.6" data-liquid-top="-1.75" data-liquid-bottom="5.7"
+      d="M -0.3 -1.75 L -0.3 4.4 L -0.1 5.7 L 0.1 5.7 L 0.3 4.4 L 0.3 -1.75 Z"/>
+  </defs>
+  <g id="base">
+    <path d="M -0.38 -2.6 L -0.38 4.5 L -0.15 5.8 L 0.15 5.8 L 0.38 4.5 L 0.38 -2.6 Z"
+      fill="var(--glass-fill, rgba(158, 196, 228, 0.07))"/>
+    <path d="M -0.5 -2.55 C -1.05 -3.35 -1.05 -4.7 -0.68 -5.45 C -0.4 -5.98 0.4 -5.98 0.68 -5.45 C 1.05 -4.7 1.05 -3.35 0.5 -2.55 Z"
+      fill="#c96a55"/>
+  </g>
+  <g id="overlay" fill="none" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M -0.38 -2.6 L -0.38 4.5 L -0.15 5.8 L 0.15 5.8 L 0.38 4.5 L 0.38 -2.6 Z"
+      stroke="var(--glass-stroke, rgba(205, 224, 242, 0.82))" stroke-width="0.14"/>
+    <path d="M -0.5 -2.55 C -1.05 -3.35 -1.05 -4.7 -0.68 -5.45 C -0.4 -5.98 0.4 -5.98 0.68 -5.45 C 1.05 -4.7 1.05 -3.35 0.5 -2.55 Z"
+      stroke="#8e4434" stroke-width="0.12"/>
+    <path d="M -0.56 -5.3 C -0.5 -4.5 -0.42 -3.6 -0.48 -2.9"
+      stroke="rgba(255, 220, 205, 0.55)" stroke-width="0.12"/>
+    <rect x="-0.52" y="-2.82" width="1.04" height="0.5" rx="0.12"
+      fill="rgba(214, 232, 248, 0.2)" stroke="var(--glass-stroke, rgba(205, 224, 242, 0.82))" stroke-width="0.1"/>
+    <path d="M -0.2 -1.4 L -0.2 4.2"
+      stroke="var(--glass-highlight, rgba(255, 255, 255, 0.42))" stroke-width="0.07"/>
+    <path d="M 0.2 1.2 L 0.36 1.2 M 0.15 2.8 L 0.36 2.8"
+      stroke="var(--tick-stroke, rgba(214, 232, 248, 0.5))" stroke-width="0.055"/>
+  </g>
+</svg>

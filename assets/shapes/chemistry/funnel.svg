@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="-2.6 -5.5 5.2 11">
+  <!-- 玻璃漏斗：锥形斗与斜口长颈。 -->
+  <g id="base">
+    <path d="M -2.45 -5.15 L -0.3 -0.7 L -0.3 5.4 L 0.32 4.6 L 0.32 -0.7 L 2.45 -5.15 Z"
+      fill="var(--glass-fill, rgba(158, 196, 228, 0.07))"/>
+  </g>
+  <g id="overlay" fill="none" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M -2.45 -5.15 L -0.3 -0.7 L -0.3 5.4 L 0.32 4.6 L 0.32 -0.7 L 2.45 -5.15 Z"
+      stroke="var(--glass-stroke, rgba(205, 224, 242, 0.82))" stroke-width="0.16"/>
+    <path d="M -2.62 -5.15 L 2.62 -5.15"
+      stroke="var(--glass-rim, rgba(235, 244, 252, 0.76))" stroke-width="0.18"/>
+    <path d="M -1.95 -4.55 L -0.44 -1.25"
+      stroke="var(--glass-highlight, rgba(255, 255, 255, 0.42))" stroke-width="0.1"/>
+    <path d="M -0.16 -0.4 L -0.16 4.4"
+      stroke="var(--glass-highlight, rgba(255, 255, 255, 0.42))" stroke-width="0.07"/>
+  </g>
+</svg>
