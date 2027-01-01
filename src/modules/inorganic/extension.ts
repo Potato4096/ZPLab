@@ -205,6 +205,35 @@ export function createInorganicExtension(ctx: LabExtensionContext): LabExtension
       </section>
     `
         : '';
+    const complexSection =
+      report.solution && (report.solution.ligands.length > 0 || report.solution.complexIons.length > 0)
+        ? `
+      <section class="teaching-section" data-teaching="complexation">
+        <h3 class="teaching-section__title">配位平衡（25 ℃）</h3>
+        <ul class="teaching-ion-list">
+          ${report.solution.ligands
+            .map(
+              (ligand) => `
+            <li class="teaching-ion" data-teaching="ligand" data-ligand="${escapeHtml(ligand.id)}">
+              <span class="teaching-ion__label">${escapeHtml(ligand.label)}（游离）</span>
+              <span class="teaching-ion__value">${escapeHtml(formatConcentration(ligand.concentrationMolPerL))}</span>
+            </li>`,
+            )
+            .join('')}
+          ${report.solution.complexIons
+            .map(
+              (ion) => `
+            <li class="teaching-ion" data-teaching="complex-ion" data-charge="${ion.charge}" data-complex="${escapeHtml(ion.id)}">
+              <span class="teaching-ion__label">${escapeHtml(ion.label)}</span>
+              <span class="teaching-ion__value">${escapeHtml(formatConcentration(ion.concentrationMolPerL))}</span>
+            </li>`,
+            )
+            .join('')}
+        </ul>
+        <p class="teaching-note">游离配体（如 NH₃）与金属离子按累积稳定常数 β 配位：[ML_n] = β_n·[M]·[L]^n，配位消耗的配体计入物料衡算。配位降低游离金属离子浓度，使难溶电解质的溶解平衡向溶解方向移动——如 AgCl 在氨水中因生成 Ag(NH₃)₂⁺ 而溶解，AgBr、AgI 溶解度依次减小。</p>
+      </section>
+    `
+        : '';
     const ionSection =
       report.solution && report.solution.ions.length > 0
         ? `
@@ -226,7 +255,7 @@ export function createInorganicExtension(ctx: LabExtensionContext): LabExtension
         <p class="teaching-note">Q、K 按容器当前温度与浓度计算；纯液体与固体的活度取 1，水作溶剂不列入浓度项。</p>
       </section>
     `;
-    body.innerHTML = `${stats}${speciesSection}${solidSection}${ionSection}${reactionSection}`;
+    body.innerHTML = `${stats}${speciesSection}${solidSection}${complexSection}${ionSection}${reactionSection}`;
     ctx.propsExtra.hidden = false;
   };
 

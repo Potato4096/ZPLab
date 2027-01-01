@@ -2,6 +2,8 @@ import { describe, expect, it } from 'vitest';
 import { computeSolutionAcidBase, type SolutionAcidBase } from '../../src/chem/acid-base';
 import { computeSolutionAcidBase as computeNoSolids } from '../../src/chem/acid-base';
 import { solveSolubilityEquilibrium } from '../../src/chem/solubility';
+import { metalDistribution, spectatorCenter, systemCenter } from '../../src/chem/complexation';
+import { COMPLEXES, LIGANDS } from '../../src/data/complexes';
 import { buildTeachingReport } from '../../src/chem/teaching';
 import { createContainerState } from '../../src/core/scene';
 import { ION_SYSTEMS, SPECTATOR_IONS } from '../../src/data/ions';
@@ -646,3 +648,392 @@ function stateOfSolution(amounts: Record<string, number>, volumeL: number): Solu
   if (!solution) throw new Error('应得到溶液状态');
   return solution;
 }
+
+function ligandConcentration(solution: SolutionAcidBase, label: string): number {
+  return solution.ligands.find((ligand) => ligand.label === label)?.concentrationMolPerL ?? 0;
+}
+
+function complexConcentration(solution: SolutionAcidBase, label: string): number {
+  return solution.complexIons.find((ion) => ion.label === label)?.concentrationMolPerL ?? 0;
+}
+
+describe('配位平衡数据（complexes.ts）', () => {
+  it('配离子与配体数据自洽：中心离子、配体形态、电荷与 β 均已定义', () => {
+    expect(Object.keys(COMPLEXES).length).toBeGreaterThanOrEqual(3);
+    for (const [id, complex] of Object.entries(COMPLEXES)) {
+      expect(complex.id, id).toBe(id);
+      expect(complex.beta, id).toBeGreaterThan(0);
+      expect(Number.isInteger(complex.ligandCount) && complex.ligandCount > 0, id).toBe(true);
+      const ligand = LIGANDS[complex.ligandId];
+      expect(ligand, id).toBeDefined();
+      const ligandSystem = ligand ? ION_SYSTEMS[ligand.systemId] : undefined;
+      expect(ligandSystem, id).toBeDefined();
+      // 游离配体是中性分子（如 NH₃）
+      expect(ligandSystem?.forms[ligand?.formIndex ?? -1]?.charge, id).toBe(0);
+      // 配体为中性分子，配离子电荷与金属中心起始形态的电荷相同
+      if (complex.center.kind === 'spectator') {
+        const ion = SPECTATOR_IONS[complex.center.ionId];
+        expect(ion, id).toBeDefined();
+        expect(complex.charge, id).toBe(ion?.charge);
+      } else {
+        const form = ION_SYSTEMS[complex.center.systemId]?.forms[0];
+        expect(form, id).toBeDefined();
+        expect(complex.charge, id).toBe(form?.charge);
+      }
+    }
+    expect(COMPLEXES['ag(nh3)2+']?.beta).toBe(1.1e7);
+    expect(COMPLEXES['cu(nh3)42+']?.beta).toBe(2.1e13);
+    expect(COMPLEXES['zn(nh3)42+']?.beta).toBe(2.9e9);
+  });
+
+  it('配位分布：Ag⁺ 在 1 mol/L NH₃ 中几乎全部转为 Ag(NH₃)₂⁺，质量与电荷守恒', () => {
+    const distribution = metalDistribution(spectatorCenter('ag+'), 0.1, 1e-11, new Map([['ammonia', 1]]));
+    const complex = distribution.complexes.find((item) => item.definition.id === 'ag(nh3)2+')?.concentrationMolPerL ?? 0;
+    const beta = 1.1e7;
+    expect(complex).toBeCloseTo((0.1 * beta) / (1 + beta), 6);
+    expect(distribution.freeMetalMolPerL).toBeCloseTo(0.1 / (1 + beta), 9);
+    expect(distribution.freeMetalMolPerL + complex).toBeCloseTo(0.1, 12);
+    expect(distribution.chargeMolPerL).toBeCloseTo(0.1, 12);
+  });
+
+  it('配位分布：Cu²⁺ 在碱性条件下被氨配位，未配位水解形态显著减少、电荷仍守恒', () => {
+    const hydrogenIon = 1e-12;
+    const plain = metalDistribution(systemCenter('copper2'), 0.1, hydrogenIon, new Map());
+    const withAmmonia = metalDistribution(systemCenter('copper2'), 0.1, hydrogenIon, new Map([['ammonia', 0.5]]));
+    const complex = withAmmonia.complexes.find((item) => item.definition.id === 'cu(nh3)42+')?.concentrationMolPerL ?? 0;
+    expect(plain.uncomplexedMolPerL).toBeCloseTo(0.1, 12);
+    expect(withAmmonia.uncomplexedMolPerL).toBeLessThan(1e-6);
+    expect(withAmmonia.uncomplexedMolPerL + complex).toBeCloseTo(0.1, 10);
+    expect(complex).toBeGreaterThan(0.099);
+    // 未配位部分平均电荷约 +1（几乎全是 Cu(OH)⁺），配离子为 +2；未配位越少，总电荷越接近 2×0.1
+    expect(withAmmonia.chargeMolPerL).toBeGreaterThan(2 * 0.1 - 1e-5);
+    expect(withAmmonia.chargeMolPerL).toBeLessThanOrEqual(2 * 0.1 + 1e-12);
+  });
+});
+
+describe('氨配位溶解平衡（T70）', () => {
+  it('AgCl 在 0.1 mol/L 氨水中：生成 Ag(NH₃)₂⁺ 而明显溶解，溶液仍饱和且 Q = Ksp', () => {
+    const solution = solutionOf(
+      { ...water(100), 'nh3-aq': 0.01 },
+      0.1,
+      [{ substanceId: 'agcl', moles: 0.01 }],
+    );
+    const state = solution.solids[0];
+    expect(state?.saturated).toBe(true);
+    expect(state?.netDissolvedMoles ?? 0).toBeGreaterThan(3.8e-4);
+    expect(state?.netDissolvedMoles ?? 0).toBeLessThan(4.3e-4);
+    const complex = complexConcentration(solution, 'Ag(NH₃)₂⁺');
+    const chloride = concentrationOf(solution, 'Cl⁻');
+    expect(complex).toBeCloseTo(4.034e-3, 5);
+    expect(complex).toBeCloseTo((state?.netDissolvedMoles ?? 0) / 0.1, 6);
+    expect(chloride).toBeCloseTo(complex, 6);
+    // 游离 Ag⁺ 极低（不在报告阈值以上），且 Q = [Ag⁺][Cl⁻] = Ksp
+    expect(concentrationOf(solution, 'Ag⁺')).toBe(0);
+    const freeSilver = state?.freeCationMolPerL ?? 0;
+    expect(freeSilver * chloride).toBeCloseTo(1.8e-10, 14);
+    // 配体物料衡算：游离 NH₃ + NH₄⁺ + 2×配离子 = 0.1 mol/L
+    const ligandTotal = ligandConcentration(solution, 'NH₃') + concentrationOf(solution, 'NH₄⁺') + 2 * complex;
+    expect(Math.abs(ligandTotal - 0.1)).toBeLessThan(1e-5);
+    expect(solution.pH).toBeGreaterThan(11.0);
+    expect(solution.pH).toBeLessThan(11.2);
+    expect(solution.acidity).toBe('basic');
+    expect(Math.abs(chargeResidual(solution))).toBeLessThan(1e-6);
+  });
+
+  it('AgCl 在 2 mol/L 氨水中：溶解度随氨浓度显著增大（≈0.08 mol/L），配位比 = β₂[NH₃]²', () => {
+    const solution = solutionOf(
+      { ...water(100), 'nh3-aq': 0.2 },
+      0.1,
+      [{ substanceId: 'agcl', moles: 0.01 }],
+    );
+    const state = solution.solids[0];
+    expect(state?.saturated).toBe(true);
+    expect(state?.netDissolvedMoles ?? 0).toBeGreaterThan(7.8e-3);
+    expect(state?.netDissolvedMoles ?? 0).toBeLessThan(8.5e-3);
+    const complex = complexConcentration(solution, 'Ag(NH₃)₂⁺');
+    const chloride = concentrationOf(solution, 'Cl⁻');
+    const freeAmmonia = ligandConcentration(solution, 'NH₃');
+    expect(complex).toBeCloseTo(0.0815, 3);
+    expect(freeAmmonia).toBeGreaterThan(1.8);
+    expect(freeAmmonia).toBeLessThan(1.86);
+    // β₂ = [Ag(NH₃)₂⁺] / ([Ag⁺]·[NH₃]²)
+    const freeSilver = state?.freeCationMolPerL ?? 0;
+    expect(complex / (freeSilver * freeAmmonia ** 2) / 1.1e7).toBeCloseTo(1, 3);
+    expect(freeSilver * chloride).toBeCloseTo(1.8e-10, 14);
+    const ligandTotal = freeAmmonia + concentrationOf(solution, 'NH₄⁺') + 2 * complex;
+    expect(Math.abs(ligandTotal - 2)).toBeLessThan(1e-4);
+    // 与 0.1 mol/L 氨水相比溶得更多
+    const dilute = solutionOf(
+      { ...water(100), 'nh3-aq': 0.01 },
+      0.1,
+      [{ substanceId: 'agcl', moles: 0.01 }],
+    );
+    expect((state?.netDissolvedMoles ?? 0) / (dilute.solids[0]?.netDissolvedMoles ?? 1)).toBeGreaterThan(15);
+    expect(Math.abs(chargeResidual(solution))).toBeLessThan(1e-6);
+  });
+
+  it('AgCl 固体限量：2 mol/L 氨水把 0.005 mol AgCl 全部溶解，溶液不饱和', () => {
+    const solution = solutionOf(
+      { ...water(100), 'nh3-aq': 0.2 },
+      0.1,
+      [{ substanceId: 'agcl', moles: 0.005 }],
+    );
+    const state = solution.solids[0];
+    expect(state?.saturated).toBe(false);
+    expect(state?.netDissolvedMoles).toBeCloseTo(0.005, 12);
+    expect(concentrationOf(solution, 'Cl⁻')).toBeCloseTo(0.05, 6);
+    expect(complexConcentration(solution, 'Ag(NH₃)₂⁺')).toBeCloseTo(0.05, 4);
+    expect(concentrationOf(solution, 'Ag⁺')).toBe(0);
+    // 固相溶完但没有剩余，Q < Ksp（不饱和）
+    const freeSilver = state?.freeCationMolPerL ?? 0;
+    expect(freeSilver * 0.05).toBeLessThan(1.8e-10);
+    expect(Math.abs(chargeResidual(solution))).toBeLessThan(1e-6);
+  });
+
+  it('氨水溶解的选择性：2 mol/L 氨水中 AgCl 大量溶解，AgBr 少量溶解，AgI 几乎不溶', () => {
+    const dissolved = (substanceId: string): number => {
+      const solution = solutionOf(
+        { ...water(100), 'nh3-aq': 0.2 },
+        0.1,
+        [{ substanceId, moles: 0.01 }],
+      );
+      expect(solution.solids[0]?.saturated).toBe(true);
+      expect(Math.abs(chargeResidual(solution))).toBeLessThan(1e-6);
+      return (solution.solids[0]?.netDissolvedMoles ?? 0) / 0.1;
+    };
+    const agcl = dissolved('agcl');
+    const agbr = dissolved('agbr');
+    const agi = dissolved('agi');
+    expect(agcl).toBeGreaterThan(0.05);
+    expect(agbr).toBeGreaterThan(3e-3);
+    expect(agbr).toBeLessThan(6e-3);
+    expect(agi).toBeGreaterThan(3e-5);
+    expect(agi).toBeLessThan(1e-4);
+    expect(agcl).toBeGreaterThan(agbr * 10);
+    expect(agbr).toBeGreaterThan(agi * 10);
+  });
+
+  it('配体限量：仅 0.004 mol/L 氨水时 AgCl 溶解受氨总量限制，配体物料衡算成立', () => {
+    const solution = solutionOf(
+      { ...water(100), 'nh3-aq': 4e-4 },
+      0.1,
+      [{ substanceId: 'agcl', moles: 0.01 }],
+    );
+    const state = solution.solids[0];
+    expect(state?.saturated).toBe(true);
+    expect(state?.netDissolvedMoles ?? 0).toBeGreaterThan(1.2e-5);
+    expect(state?.netDissolvedMoles ?? 0).toBeLessThan(1.9e-5);
+    const complex = complexConcentration(solution, 'Ag(NH₃)₂⁺');
+    const freeAmmonia = ligandConcentration(solution, 'NH₃');
+    expect(freeAmmonia).toBeGreaterThan(3e-3);
+    expect(freeAmmonia).toBeLessThan(3.8e-3);
+    const ligandTotal = freeAmmonia + concentrationOf(solution, 'NH₄⁺') + 2 * complex;
+    expect(Math.abs(ligandTotal - 0.004)).toBeLessThan(1e-6);
+    // 仍有游离 Ag⁺ 可被报告（浓度在 1e-6 mol/L 量级以上）
+    expect(state?.freeCationMolPerL ?? 0).toBeGreaterThan(5e-7);
+    expect(Math.abs(chargeResidual(solution))).toBeLessThan(1e-7);
+  });
+
+  it('同离子与缓冲：AgCl 在 NH₃/NH₄Cl 混合液中溶解明显受 Cl⁻ 与低 [NH₃] 抑制', () => {
+    const solution = solutionOf(
+      { ...water(100), 'nh3-aq': 0.01, 'nh4cl-aq': 0.01 },
+      0.1,
+      [{ substanceId: 'agcl', moles: 0.01 }],
+    );
+    const state = solution.solids[0];
+    expect(state?.saturated).toBe(true);
+    expect(state?.netDissolvedMoles ?? 0).toBeGreaterThan(1.5e-5);
+    expect(state?.netDissolvedMoles ?? 0).toBeLessThan(2.5e-5);
+    expect(solution.pH).toBeCloseTo(9.25, 1);
+    const complex = complexConcentration(solution, 'Ag(NH₃)₂⁺');
+    const freeSilver = state?.freeCationMolPerL ?? 0;
+    const freeAmmonia = ligandConcentration(solution, 'NH₃');
+    expect(freeSilver * 0.1).toBeCloseTo(1.8e-10, 12);
+    expect(complex / (freeSilver * freeAmmonia ** 2) / 1.1e7).toBeCloseTo(1, 2);
+  });
+
+  it('Cu(OH)₂ 在 1 mol/L 氨水中：生成 Cu(NH₃)₄²⁺ 而溶解，饱和且 Ksp 成立', () => {
+    const solution = solutionOf(
+      { ...water(100), 'nh3-aq': 0.1 },
+      0.1,
+      [{ substanceId: 'cuoh2', moles: 0.01 }],
+    );
+    const state = solution.solids[0];
+    expect(state?.saturated).toBe(true);
+    expect(state?.netDissolvedMoles ?? 0).toBeGreaterThan(3.6e-4);
+    expect(state?.netDissolvedMoles ?? 0).toBeLessThan(4.8e-4);
+    const complex = complexConcentration(solution, 'Cu(NH₃)₄²⁺');
+    expect(complex).toBeGreaterThan(3.6e-3);
+    expect(complex).toBeLessThan(4.8e-3);
+    // 溶解的铜绝大多数以铜氨配离子存在
+    expect(complex / ((state?.netDissolvedMoles ?? 0) / 0.1)).toBeGreaterThan(0.9);
+    expect(concentrationOf(solution, 'Cu²⁺')).toBe(0);
+    const freeCopper = state?.freeCationMolPerL ?? 0;
+    const hydroxide = solution.hydroxideIonMolPerL;
+    expect(hydroxide).toBeGreaterThan(9.5e-3);
+    expect(hydroxide).toBeLessThan(1.07e-2);
+    expect(freeCopper * hydroxide ** 2).toBeCloseTo(2.2e-20, 22);
+    // 电荷守恒：OH⁻ ≈ 2×Cu 配离子 + NH₄⁺（NH₄⁺ 来自氨水自身电离与 Cu 溶解消耗氨释放的碱度）
+    expect(2 * complex + concentrationOf(solution, 'NH₄⁺')).toBeCloseTo(hydroxide, 4);
+    const ligandTotal =
+      ligandConcentration(solution, 'NH₃') + concentrationOf(solution, 'NH₄⁺') + 4 * complex;
+    expect(Math.abs(ligandTotal - 1)).toBeLessThan(1e-5);
+    expect(solution.pH).toBeGreaterThan(11.9);
+    expect(solution.pH).toBeLessThan(12.1);
+    expect(Math.abs(chargeResidual(solution))).toBeLessThan(1e-6);
+  });
+
+  it('Cu(OH)₂ 在 10 mol/L 浓氨水中：溶解度再增大约一个数量级（≈0.1 mol/L）', () => {
+    const solution = solutionOf(
+      { ...water(100), 'nh3-aq': 1 },
+      0.1,
+      [{ substanceId: 'cuoh2', moles: 0.01 }],
+    );
+    const state = solution.solids[0];
+    expect(state?.saturated).toBe(true);
+    expect(state?.netDissolvedMoles ?? 0).toBeGreaterThan(9e-3);
+    expect(state?.netDissolvedMoles ?? 0).toBeLessThan(0.01);
+    const complex = complexConcentration(solution, 'Cu(NH₃)₄²⁺');
+    expect(complex).toBeGreaterThan(0.09);
+    expect(complex).toBeLessThan(0.1);
+    expect(solution.hydroxideIonMolPerL).toBeCloseTo(0.1991, 3);
+    expect(solution.pH).toBeGreaterThan(13.2);
+    const dilute = solutionOf(
+      { ...water(100), 'nh3-aq': 0.1 },
+      0.1,
+      [{ substanceId: 'cuoh2', moles: 0.01 }],
+    );
+    expect((state?.netDissolvedMoles ?? 0) / (dilute.solids[0]?.netDissolvedMoles ?? 1)).toBeGreaterThan(10);
+    const freeCopper = state?.freeCationMolPerL ?? 0;
+    expect(freeCopper * solution.hydroxideIonMolPerL ** 2).toBeCloseTo(2.2e-20, 22);
+    expect(Math.abs(chargeResidual(solution))).toBeLessThan(1e-5);
+  });
+
+  it('Zn(OH)₂ 在 1 mol/L 氨水中：主要生成 Zn(NH₃)₄²⁺，同时保留少量锌酸根', () => {
+    const solution = solutionOf(
+      { ...water(100), 'nh3-aq': 0.1 },
+      0.1,
+      [{ substanceId: 'znoh2', moles: 0.01 }],
+    );
+    const state = solution.solids[0];
+    expect(state?.saturated).toBe(true);
+    expect(state?.netDissolvedMoles ?? 0).toBeGreaterThan(1.7e-4);
+    expect(state?.netDissolvedMoles ?? 0).toBeLessThan(2.4e-4);
+    const ammine = complexConcentration(solution, 'Zn(NH₃)₄²⁺');
+    expect(ammine).toBeCloseTo(1.96e-3, 4);
+    expect(ammine / ((state?.netDissolvedMoles ?? 0) / 0.1)).toBeGreaterThan(0.9);
+    expect(concentrationOf(solution, 'Zn(OH)₄²⁻')).toBeGreaterThan(1e-5);
+    expect(concentrationOf(solution, 'Zn²⁺')).toBe(0);
+    const freeZinc = state?.freeCationMolPerL ?? 0;
+    const hydroxide = solution.hydroxideIonMolPerL;
+    expect(freeZinc * hydroxide ** 2).toBeCloseTo(3e-17, 19);
+    expect(ammine / (freeZinc * ligandConcentration(solution, 'NH₃') ** 4) / 2.9e9).toBeCloseTo(1, 2);
+    const ligandTotal =
+      ligandConcentration(solution, 'NH₃') + concentrationOf(solution, 'NH₄⁺') + 4 * ammine;
+    expect(Math.abs(ligandTotal - 1)).toBeLessThan(1e-5);
+    expect(Math.abs(chargeResidual(solution))).toBeLessThan(1e-5);
+  });
+
+  it('无氨时不受影响：Cu(OH)₂ 纯水中溶解度不变、无配离子与游离配体', () => {
+    const solution = solutionOf({ ...water(100) }, 0.1, [{ substanceId: 'cuoh2', moles: 0.01 }]);
+    const state = solution.solids[0];
+    expect(state?.saturated).toBe(true);
+    expect(state?.netDissolvedMoles ?? 0).toBeGreaterThan(1.5e-8);
+    expect(state?.netDissolvedMoles ?? 0).toBeLessThan(3e-8);
+    expect(solution.pH).toBeGreaterThan(7.4);
+    expect(solution.pH).toBeLessThan(7.8);
+    expect(solution.complexIons).toEqual([]);
+    expect(solution.ligands).toEqual([]);
+    expect((state?.freeCationMolPerL ?? 0) * solution.hydroxideIonMolPerL ** 2).toBeCloseTo(2.2e-20, 22);
+  });
+
+  it('无固相配位：AgNO₃ 0.1 mol/L + NH₃ 1 mol/L，银几乎全部为 Ag(NH₃)₂⁺，游离 NH₃ 减少 0.2 mol/L', () => {
+    const solution = stateOfSolution({ ...water(100), 'agno3-aq': 0.01, 'nh3-aq': 0.1 }, 0.1);
+    expect(solution.solids).toEqual([]);
+    const complex = complexConcentration(solution, 'Ag(NH₃)₂⁺');
+    expect(complex).toBeCloseTo(0.1, 4);
+    expect(concentrationOf(solution, 'Ag⁺')).toBe(0);
+    expect(concentrationOf(solution, 'NO₃⁻')).toBeCloseTo(0.1, 6);
+    const freeAmmonia = ligandConcentration(solution, 'NH₃');
+    expect(freeAmmonia).toBeGreaterThan(0.79);
+    expect(freeAmmonia).toBeLessThan(0.8);
+    const ligandTotal = freeAmmonia + concentrationOf(solution, 'NH₄⁺') + 2 * complex;
+    expect(Math.abs(ligandTotal - 1)).toBeLessThan(1e-5);
+    expect(solution.pH).toBeGreaterThan(11.5);
+    expect(solution.pH).toBeLessThan(11.65);
+    expect(Math.abs(chargeResidual(solution))).toBeLessThan(1e-6);
+  });
+
+  it('无固相配位：CuSO₄ 0.1 mol/L + NH₃ 1 mol/L 生成 Cu(NH₃)₄²⁺（配体消耗 0.4 mol/L），溶液显碱性', () => {
+    const withAmmonia = stateOfSolution({ ...water(100), 'cuso4-aq': 0.01, 'nh3-aq': 0.1 }, 0.1);
+    const complex = complexConcentration(withAmmonia, 'Cu(NH₃)₄²⁺');
+    expect(complex).toBeCloseTo(0.1, 4);
+    expect(concentrationOf(withAmmonia, 'Cu²⁺')).toBe(0);
+    expect(concentrationOf(withAmmonia, 'Cu(OH)⁺')).toBe(0);
+    expect(concentrationOf(withAmmonia, 'SO₄²⁻')).toBeCloseTo(0.1, 6);
+    const freeAmmonia = ligandConcentration(withAmmonia, 'NH₃');
+    expect(freeAmmonia).toBeGreaterThan(0.58);
+    expect(freeAmmonia).toBeLessThan(0.61);
+    const ligandTotal = freeAmmonia + concentrationOf(withAmmonia, 'NH₄⁺') + 4 * complex;
+    expect(Math.abs(ligandTotal - 1)).toBeLessThan(1e-5);
+    expect(withAmmonia.pH).toBeGreaterThan(11.4);
+    expect(withAmmonia.pH).toBeLessThan(11.65);
+    expect(Math.abs(chargeResidual(withAmmonia))).toBeLessThan(1e-6);
+    // 对照：CuSO₄ 溶液本身因 Cu²⁺ 水解显弱酸性，铜以游离 Cu²⁺ 为主
+    const alone = stateOfSolution({ ...water(100), 'cuso4-aq': 0.01 }, 0.1);
+    expect(alone.pH).toBeLessThan(5.5);
+    expect(concentrationOf(alone, 'Cu²⁺')).toBeGreaterThan(0.09);
+    expect(alone.complexIons).toEqual([]);
+  });
+
+  it('无固相配位：Zn(NO₃)₂ 0.1 mol/L + NH₃ 1 mol/L，锌主要以 Zn(NH₃)₄²⁺ 存在并含少量羟基形态', () => {
+    const solution = stateOfSolution({ ...water(100), 'znno32-aq': 0.01, 'nh3-aq': 0.1 }, 0.1);
+    const ammine = complexConcentration(solution, 'Zn(NH₃)₄²⁺');
+    expect(ammine).toBeGreaterThan(0.09);
+    expect(ammine).toBeLessThan(0.1);
+    expect(concentrationOf(solution, 'Zn²⁺')).toBe(0);
+    // 碱性条件下仍有少量锌酸根（两性羟基配离子链）
+    expect(concentrationOf(solution, 'Zn(OH)₄²⁻')).toBeGreaterThan(1e-4);
+    const freeAmmonia = ligandConcentration(solution, 'NH₃');
+    expect(freeAmmonia).toBeGreaterThan(0.57);
+    expect(freeAmmonia).toBeLessThan(0.62);
+    const ligandTotal = freeAmmonia + concentrationOf(solution, 'NH₄⁺') + 4 * ammine;
+    expect(Math.abs(ligandTotal - 1)).toBeLessThan(1e-4);
+    expect(Math.abs(chargeResidual(solution))).toBeLessThan(1e-5);
+  });
+
+  it('仅氨水（无金属离子）：pH 与游离 NH₃ / NH₄⁺ 分布与 T67 一致', () => {
+    const solution = stateOfSolution({ ...water(100), 'nh3-aq': 0.01 }, 0.1);
+    expect(solution.pH).toBeCloseTo(11.12, 1);
+    expect(ligandConcentration(solution, 'NH₃')).toBeCloseTo(0.0987, 3);
+    expect(concentrationOf(solution, 'NH₄⁺')).toBeCloseTo(1.3247e-3, 5);
+    expect(solution.complexIons).toEqual([]);
+    expect(solution.solids).toEqual([]);
+  });
+
+  it('教学面板：AgCl 固体与氨水共存时显示配位平衡（Ag(NH₃)₂⁺、游离 NH₃）与已溶解的固相状态', () => {
+    const container = createContainerState({
+      capacityMl: 500,
+      volumeMl: 500,
+      contents: [
+        { substanceId: 'water', moles: 100 * WATER_MOLES_PER_ML, phase: 'liquid' },
+        { substanceId: 'nh3-aq', moles: 0.01, phase: 'liquid' },
+        { substanceId: 'agcl', moles: 0.001, phase: 'solid' },
+      ],
+      tempK: 298.15,
+      sealed: false,
+    });
+    const report = buildTeachingReport(container);
+    const solution = report.solution;
+    expect(solution).not.toBeNull();
+    const solid = solution?.solids.find((state) => state.substanceId === 'agcl');
+    expect(solid?.saturated).toBe(true);
+    expect(solid?.netDissolvedMoles ?? 0).toBeGreaterThan(3.8e-4);
+    expect(solid?.netDissolvedMoles ?? 0).toBeLessThan(4.3e-4);
+    expect(solution?.complexIons.some((ion) => ion.label === 'Ag(NH₃)₂⁺')).toBe(true);
+    expect(solution?.ligands.some((ligand) => ligand.label === 'NH₃')).toBe(true);
+    // 配离子同时列入主要离子列表
+    expect(solution?.ions.some((ion) => ion.label === 'Ag(NH₃)₂⁺')).toBe(true);
+    expect(solution?.acidity).toBe('basic');
+  });
+});

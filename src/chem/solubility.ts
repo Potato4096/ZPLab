@@ -1,5 +1,5 @@
 /**
- * 难溶电解质的溶解平衡求解（T68，无 DOM 依赖）：
+ * 难溶电解质的溶解平衡与配位平衡求解（T68 / T70，无 DOM 依赖）：
  *
  * 给定 [H⁺] 与溶液中原有离子总量，对容器中存在的各固相求其净溶解量 s_i（mol/L）：
  *
@@ -10,13 +10,22 @@
  * 多个固相共享离子（如 AgCl 与 AgBr 共享 Ag⁺、各种碳酸盐共享 CO₃²⁻）时方程互相耦合，
  * 用带阻尼的牛顿法联立求解；单个固相用对分法求根（残差随 s 单调递增）。
  *
+ * 配位（T70）：金属中心（如 Ag⁺、Cu²⁺、Zn²⁺）与配体（如 NH₃）形成配离子时，
+ * 游离金属浓度取配位分布后的游离离子（`complexation.ts` 的 metalDistribution），
+ * 配体游离浓度由物料衡算  T_配体 = 游离配体总量 + Σ n·[ML_n]  决定：
+ * 在给定 [H⁺] 下对游离配体总量做对数对分（残差随游离量单调递增），每个试值内层解一次
+ * 固相溶解。这样 AgCl 在氨水中因生成 Ag(NH₃)₂⁺ 而溶解、AgBr / AgI 只微溶等结果
+ * 都由 β 与 Ksp 自动给出，不写任何个别反应规则。
+ *
  * 边界：固相溶完为止（s_i ≤ 投料浓度），也可由过饱和溶液析出（s_i < 0，下限为耗尽溶液中的
- * 某离子）；不引入气相（CO₂、H₂S 逸出）与非羟基配合物（如银氨、铜氨）。两性氢氧化物
- * （Al(OH)₃、Zn(OH)₂）在强碱中的溶解已由羟基配离子链的阴离子形态（Al(OH)₄⁻、Zn(OH)₄²⁻）
- * 自动包含，无需额外方程（T69）。
+ * 某离子）；不引入气相（CO₂、H₂S 逸出）与混合配体配合物（只计单一配体的配离子）。
+ * 两性氢氧化物（Al(OH)₃、Zn(OH)₂）在强碱中的溶解已由羟基配离子链的阴离子形态
+ * （Al(OH)₄⁻、Zn(OH)₄²⁻）自动包含，无需额外方程（T69）。
  */
 
-import { ION_SYSTEMS, SPECTATOR_IONS, type IonSystemDef } from '../data/ions';
+import { LIGAND_DEFS, COMPLEX_CENTERS, centerKey, ligandFreeFraction, metalDistribution, spectatorCenter, systemCenter, type MetalDistribution } from './complexation';
+import type { LigandDef } from '../data/complexes';
+import { ION_SYSTEMS, SPECTATOR_IONS } from '../data/ions';
 import { SOLUBILITY_EQUILIBRIA, type SolubilityIonRef } from '../data/solubility';
 import { getSubstance } from '../data/substances';
 import { WATER_ION_PRODUCT, formFractions } from './ion-forms';
@@ -45,12 +54,26 @@ export interface SolidDissolutionState {
   freeAnionMolPerL: number;
 }
 
+/** 某配体在平衡时的游离状态（游离量 = 配体体系总量中未与金属配位的部分，含共轭酸）。 */
+export interface LigandEquilibriumState {
+  ligandId: string;
+  label: string;
+  /** 游离配体体系总浓度（如 NH₄⁺ + NH₃，mol/L）。 */
+  freeSystemMolPerL: number;
+  /** 游离配体分子浓度（如 [NH₃]，mol/L）。 */
+  freeMoleculeMolPerL: number;
+}
+
 export interface SolubilityEquilibriumResult {
   solids: SolidDissolutionState[];
   /** 包含固相溶入贡献后的各质子化体系总浓度（mol/L）。 */
   systemTotals: Map<string, number>;
   /** 包含固相溶入贡献后的各强电解质离子总浓度（mol/L）。 */
   spectatorTotals: Map<string, number>;
+  /** 溶液中存在配体体系时的游离配体状态（没有则不列）。 */
+  ligands: LigandEquilibriumState[];
+  /** 存在游离配体时各金属中心的配位分布（键为 centerKey）；没有游离配体时为空。 */
+  metalDistributions: Map<string, MetalDistribution>;
 }
 
 interface SolidModel {
@@ -78,11 +101,12 @@ export interface SolveSolubilityParams {
 
 interface SolveContext {
   hydrogenIon: number;
-  fractions: Map<string, number[]>;
   baseSystems: Map<string, number>;
   baseSpectators: Map<string, number>;
   models: SolidModel[];
   lnKsp: number[];
+  /** 游离配体分子浓度（mol/L），键为配体 id。 */
+  ligandMolPerL: Map<string, number>;
 }
 
 /** 物质是否有溶解平衡模型（带 Ksp 且登记了溶解方程）。 */
@@ -107,7 +131,7 @@ function addContribution(
   }
 }
 
-/** 某离子在当前总浓度与 [H⁺] 下的游离形态浓度；无该离子（浓度为 0）时返回 NaN。 */
+/** 某离子在当前总浓度、[H⁺] 与游离配体浓度下的游离形态浓度；无该离子（浓度为 0）时返回 NaN。 */
 function freeConcentration(
   ref: SolubilityIonRef,
   context: SolveContext,
@@ -117,20 +141,23 @@ function freeConcentration(
   if (ref.kind === 'hydroxide') return WATER_ION_PRODUCT / context.hydrogenIon;
   if (ref.kind === 'spectator') {
     const total = spectators.get(ref.ionId) ?? 0;
-    return total > 0 ? total : Number.NaN;
+    if (!(total > 0)) return Number.NaN;
+    const distribution = metalDistribution(spectatorCenter(ref.ionId), total, context.hydrogenIon, context.ligandMolPerL);
+    const value = distribution.uncomplexedFormMolPerL[0] ?? 0;
+    return value > 0 ? value : Number.NaN;
   }
   const total = systems.get(ref.systemId) ?? 0;
-  const fraction = context.fractions.get(ref.systemId)?.[ref.formIndex] ?? 0;
-  const value = total * fraction;
+  if (!(total > 0)) return Number.NaN;
+  const distribution = metalDistribution(systemCenter(ref.systemId), total, context.hydrogenIon, context.ligandMolPerL);
+  const value = distribution.uncomplexedFormMolPerL[ref.formIndex] ?? 0;
   return value > 0 ? value : Number.NaN;
 }
 
-/** 体系在给定 [H⁺] 下的分布分数缓存。 */
-function buildContext(params: SolveSolubilityParams): SolveContext {
+/** 体系在给定 [H⁺] 与游离配体浓度下的求解上下文。 */
+function buildContext(params: SolveSolubilityParams, ligandMolPerL: Map<string, number>): SolveContext {
   const baseSystems = new Map(params.systemTotals);
   const baseSpectators = new Map(params.spectatorTotals);
   const models: SolidModel[] = [];
-  const systemIds = new Set<string>();
   for (const input of params.solids) {
     if (!(input.moles > 0) || !(params.volumeL > 0)) continue;
     const definition = SOLUBILITY_EQUILIBRIA[input.substanceId];
@@ -150,7 +177,6 @@ function buildContext(params: SolveSolubilityParams): SolveContext {
       let available = 0;
       if (ref.kind === 'system') {
         available = params.systemTotals.get(ref.systemId) ?? 0;
-        systemIds.add(ref.systemId);
       } else {
         available = params.spectatorTotals.get(ref.ionId) ?? 0;
       }
@@ -168,18 +194,13 @@ function buildContext(params: SolveSolubilityParams): SolveContext {
       scale: Math.max(scale, 1e-300),
     });
   }
-  const fractions = new Map<string, number[]>();
-  for (const systemId of systemIds) {
-    const definition = ION_SYSTEMS[systemId];
-    if (definition) fractions.set(systemId, formFractions(definition, params.hydrogenIon));
-  }
   return {
     hydrogenIon: params.hydrogenIon,
-    fractions,
     baseSystems,
     baseSpectators,
     models,
     lnKsp: models.map((model) => Math.log(model.ksp)),
+    ligandMolPerL,
   };
 }
 
@@ -363,11 +384,28 @@ function solveActive(
 }
 
 /**
- * 对给定的 [H⁺] 求解全部固相的溶解平衡。
- * 返回包含固相贡献的总浓度与各固相状态（净溶解量、是否饱和、游离离子浓度）。
+ * 在给定 [H⁺] 与各配体游离总量（`freeLigandSystemTotals`）下求解全部固相的溶解平衡。
+ * 返回包含固相贡献的总浓度、各固相状态、游离配体与金属中心的配位分布。
  */
-export function solveSolubilityEquilibrium(params: SolveSolubilityParams): SolubilityEquilibriumResult {
-  const context = buildContext(params);
+function solveCore(
+  params: SolveSolubilityParams,
+  freeLigandSystemTotals: ReadonlyMap<string, number>,
+): SolubilityEquilibriumResult {
+  const ligandMolPerL = new Map<string, number>();
+  const ligands: LigandEquilibriumState[] = [];
+  for (const ligand of LIGAND_DEFS) {
+    const freeSystem = freeLigandSystemTotals.get(ligand.id) ?? 0;
+    if (!(freeSystem > 0)) continue;
+    const freeMolecule = freeSystem * ligandFreeFraction(ligand, params.hydrogenIon);
+    ligandMolPerL.set(ligand.id, freeMolecule);
+    ligands.push({
+      ligandId: ligand.id,
+      label: ligand.label,
+      freeSystemMolPerL: freeSystem,
+      freeMoleculeMolPerL: freeMolecule,
+    });
+  }
+  const context = buildContext(params, ligandMolPerL);
   const models = context.models;
   const amounts = new Array<number>(models.length).fill(0);
   const clamped = new Array<boolean>(models.length).fill(false);
@@ -419,6 +457,13 @@ export function solveSolubilityEquilibrium(params: SolveSolubilityParams): Solub
     addContribution(model.cation, model.cationCount, amounts[index] as number, finalSystems, finalSpectators);
     addContribution(model.anion, model.anionCount, amounts[index] as number, finalSystems, finalSpectators);
   }
+  // 配体体系只保留未配位的游离部分（已配位的配体计入 metalDistributions 的配离子中），
+  // 这样电荷守恒与离子列表使用的都是游离配体（含其共轭酸）的平衡浓度。
+  for (const ligand of LIGAND_DEFS) {
+    const freeSystem = freeLigandSystemTotals.get(ligand.id);
+    if (freeSystem === undefined || !finalSystems.has(ligand.systemId)) continue;
+    finalSystems.set(ligand.systemId, freeSystem);
+  }
 
   const solids: SolidDissolutionState[] = models.map((model, index) => {
     const amount = amounts[index] as number;
@@ -434,12 +479,128 @@ export function solveSolubilityEquilibrium(params: SolveSolubilityParams): Solub
     };
   });
 
-  return { solids, systemTotals: finalSystems, spectatorTotals: finalSpectators };
+  const metalDistributions = new Map<string, MetalDistribution>();
+  if (ligandMolPerL.size > 0) {
+    for (const entry of COMPLEX_CENTERS) {
+      const total =
+        entry.center.kind === 'system'
+          ? (finalSystems.get(entry.center.systemId) ?? 0)
+          : (finalSpectators.get(entry.center.ionId) ?? 0);
+      if (!(total > 0)) continue;
+      metalDistributions.set(
+        entry.key,
+        metalDistribution(entry.center, total, params.hydrogenIon, ligandMolPerL),
+      );
+    }
+  }
+
+  return {
+    solids,
+    systemTotals: finalSystems,
+    spectatorTotals: finalSpectators,
+    ligands,
+    metalDistributions,
+  };
+}
+
+/** 可能提供金属中心的键：原溶液中已有的离子体系 / 强电解质离子，以及可能溶出的固相离子。 */
+function potentialCenterKeys(params: SolveSolubilityParams): Set<string> {
+  const keys = new Set<string>();
+  for (const [systemId, concentration] of params.systemTotals) {
+    if (concentration > 0) keys.add(centerKey(systemCenter(systemId)));
+  }
+  for (const [ionId, concentration] of params.spectatorTotals) {
+    if (concentration > 0) keys.add(centerKey(spectatorCenter(ionId)));
+  }
+  for (const input of params.solids) {
+    if (!(input.moles > 0) || !(params.volumeL > 0)) continue;
+    const definition = SOLUBILITY_EQUILIBRIA[input.substanceId];
+    const ksp = getSubstance(input.substanceId)?.ksp;
+    if (!definition || !(ksp !== undefined && ksp > 0)) continue;
+    for (const ref of [definition.cation, definition.anion]) {
+      if (ref.kind === 'system') keys.add(centerKey(systemCenter(ref.systemId)));
+      else if (ref.kind === 'spectator') keys.add(centerKey(spectatorCenter(ref.ionId)));
+    }
+  }
+  return keys;
+}
+
+/** 平衡结果中与某配体结合的配体总量（mol/L，= Σ n·[ML_n]）。 */
+function ligandBoundAmount(result: SolubilityEquilibriumResult, ligandId: string): number {
+  let bound = 0;
+  for (const distribution of result.metalDistributions.values()) {
+    for (const complex of distribution.complexes) {
+      if (complex.definition.ligandId === ligandId) {
+        bound += complex.definition.ligandCount * complex.concentrationMolPerL;
+      }
+    }
+  }
+  return bound;
+}
+
+/** 在给定 [H⁺] 下对单个配体做物料衡算，更新并返回其游离总量（mol/L）。 */
+function relaxLigand(
+  params: SolveSolubilityParams,
+  ligand: LigandDef,
+  freeLigandSystemTotals: Map<string, number>,
+): number {
+  const total = params.systemTotals.get(ligand.systemId) ?? 0;
+  const tolerance = Math.max(total * 1e-13, 1e-300);
+  freeLigandSystemTotals.set(ligand.id, total);
+  const upperResult = solveCore(params, freeLigandSystemTotals);
+  if (!(ligandBoundAmount(upperResult, ligand.id) > tolerance)) return total;
+  let logLow = Math.log10(Math.max(total * 1e-45, 1e-300));
+  let logHigh = Math.log10(total);
+  for (let iteration = 0; iteration < 60; iteration += 1) {
+    const logMid = (logLow + logHigh) / 2;
+    const freeTotal = 10 ** logMid;
+    freeLigandSystemTotals.set(ligand.id, freeTotal);
+    const result = solveCore(params, freeLigandSystemTotals);
+    const residual = freeTotal + ligandBoundAmount(result, ligand.id) - total;
+    if (Math.abs(residual) <= tolerance) return freeTotal;
+    if (residual > 0) logHigh = logMid;
+    else logLow = logMid;
+    if (logHigh - logLow < 1e-13) break;
+  }
+  return 10 ** ((logLow + logHigh) / 2);
+}
+
+/**
+ * 对给定的 [H⁺] 求解全部固相的溶解平衡（含配体的配位平衡与物料衡算）。
+ * 返回包含固相贡献的总浓度、各固相状态（净溶解量、是否饱和、游离离子浓度）、
+ * 游离配体状态与各金属中心的配位分布。
+ */
+export function solveSolubilityEquilibrium(params: SolveSolubilityParams): SolubilityEquilibriumResult {
+  const freeLigandSystemTotals = new Map<string, number>();
+  for (const ligand of LIGAND_DEFS) {
+    const total = params.systemTotals.get(ligand.systemId) ?? 0;
+    if (total > 0) freeLigandSystemTotals.set(ligand.id, total);
+  }
+  const potential = potentialCenterKeys(params);
+  const activeLigands = LIGAND_DEFS.filter((ligand) => {
+    if (!((params.systemTotals.get(ligand.systemId) ?? 0) > 0)) return false;
+    return COMPLEX_CENTERS.some(
+      (entry) => potential.has(entry.key) && entry.complexes.some((complex) => complex.ligandId === ligand.id),
+    );
+  });
+  if (activeLigands.length === 0) return solveCore(params, freeLigandSystemTotals);
+
+  for (let round = 0; round < 4; round += 1) {
+    let changed = false;
+    for (const ligand of activeLigands) {
+      const previous = freeLigandSystemTotals.get(ligand.id) ?? 0;
+      const next = relaxLigand(params, ligand, freeLigandSystemTotals);
+      freeLigandSystemTotals.set(ligand.id, next);
+      if (!(previous > 0) || Math.abs(next - previous) > 1e-10 * Math.max(next, previous)) changed = true;
+    }
+    if (!changed || activeLigands.length === 1) break;
+  }
+  return solveCore(params, freeLigandSystemTotals);
 }
 
 /** 供调试与测试：体系在给定 [H⁺] 下的分布分数。 */
 export function fractionsAt(systemId: string, hydrogenIon: number): number[] | undefined {
-  const definition: IonSystemDef | undefined = ION_SYSTEMS[systemId];
+  const definition = ION_SYSTEMS[systemId];
   return definition ? formFractions(definition, hydrogenIon) : undefined;
 }
 

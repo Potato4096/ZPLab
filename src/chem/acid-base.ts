@@ -1,28 +1,32 @@
 /**
- * 溶液酸碱平衡与离子组成（T67 / T68，无 DOM 依赖）：
+ * 溶液酸碱平衡、离子组成与配位平衡（T67 / T68 / T70，无 DOM 依赖）：
  *
  * 由容器中实际存在的物质与其电离组成（`src/data/ions.ts`），以及容器中的难溶固体
- * （`src/data/solubility.ts` 的溶解方程与物质库 Ksp），在 298.15 K 下联立：
+ * （`src/data/solubility.ts` 的溶解方程与物质库 Ksp）和配离子（`src/data/complexes.ts` 的 β），
+ * 在 298.15 K 下联立：
  *
- *   电荷守恒： [H⁺] − Kw/[H⁺] + Σ C_s · z̄_s([H⁺]) + Σ c_j · z_j = 0
+ *   电荷守恒： [H⁺] − Kw/[H⁺] + Σ C_s · z̄_s([H⁺], [L]) + Σ c_j · z_j = 0
  *   溶解平衡： Q_i = (f_M·T_M)^{a_i} · (f_X·T_X)^{b_i} ≤ Ksp_i（有固相剩余时取等号）
+ *   配位平衡： [ML_n] = β_n · [M] · [L]^n，配体物料衡算 T_L = 游离配体 + Σ n·[ML_n]
  *
- * 其中 z̄_s 是某质子化体系按当前 [H⁺] 加权的平均电荷（由各级 pKa 给出），C_s、c_j 是
- * 溶于液相的各质子化体系总量与强电解质离子；固相溶入的离子计入 C_s、c_j（`solubility.ts`）。
- * 外层在 [H⁺] 的对数坐标上对电荷守恒二分（电荷随 [H⁺] 单调），内层对给定 [H⁺] 解固相溶解量。
- * pH = −lg[H⁺]，并按 [H⁺] 与 [OH⁻] 的分布给出全部离子的浓度。
+ * 其中 z̄_s 是某金属中心在给定 [H⁺] 与游离配体浓度下对电荷的平均贡献（未配位的水解链
+ * 加上配离子）；C_s、c_j 是溶于液相的各质子化体系总量与强电解质离子；固相溶入的离子计入
+ * C_s、c_j（`solubility.ts`）。外层在 [H⁺] 的对数坐标上对电荷守恒二分（电荷随 [H⁺] 单调），
+ * 内层对给定 [H⁺] 解固相溶解与配体物料衡算。pH = −lg[H⁺]，并按分布给出全部离子与配离子的浓度。
  *
  * 建模范围：以水为溶剂的稀溶液（25 ℃ 常数）；铝、锌计完整的羟基配离子链（含阴离子形态
  * Al(OH)₄⁻、Zn(OH)₃⁻、Zn(OH)₄²⁻，T69 起两性氢氧化物可在强碱中溶解），其余金属离子只计
- * 第一级水解；铬酸根 / 重铬酸根、氯酸根、高锰酸根等按强电解质离子计，不计其进一步缩合与水解；
- * 固相只计溶解 / 析出（不含气相逸出与氨 / 卤素等非羟基配合物）。
+ * 第一级水解；银、铜、锌另计氨配离子（T70，只计单配体、整比配离子，中间配位数并入 β_n）；
+ * 铬酸根 / 重铬酸根、氯酸根、高锰酸根等按强电解质离子计，不计其进一步缩合与水解；
+ * 固相只计溶解 / 析出（不含气相逸出）。
  */
 
-import { ION_SYSTEMS, SPECTATOR_IONS, SUBSTANCE_IONIZATION, type IonSystemDef } from '../data/ions';
+import { centerKey, spectatorCenter, systemCenter, type MetalDistribution } from './complexation';
+import { ION_SYSTEMS, SPECTATOR_IONS, SUBSTANCE_IONIZATION } from '../data/ions';
 import { averageCharge, formFractions, WATER_ION_PRODUCT } from './ion-forms';
 import {
-  hasDissolutionModel,
   solveSolubilityEquilibrium,
+  type LigandEquilibriumState,
   type SolidDissolutionState,
   type SolidPhaseAmount,
 } from './solubility';
@@ -40,6 +44,7 @@ export const ION_REPORT_MAX_COUNT = 12;
 const LOG_SEARCH_MIN = Math.log(1e-20);
 const LOG_SEARCH_MAX = Math.log(100);
 const BISECTION_ITERATIONS = 100;
+const LOG_BISECTION_TOLERANCE = 1e-10;
 
 export type SolutionAcidity = 'acidic' | 'neutral' | 'basic';
 
@@ -51,6 +56,13 @@ export interface SolutionIon {
   concentrationMolPerL: number;
 }
 
+/** 配位平衡中游离配体分子的浓度（如 NH₃）。 */
+export interface SolutionLigand {
+  id: string;
+  label: string;
+  concentrationMolPerL: number;
+}
+
 /** 溶液的酸碱平衡结果。 */
 export interface SolutionAcidBase {
   /** pH = −lg[H⁺]，按 298.15 K 计算。 */
@@ -58,10 +70,14 @@ export interface SolutionAcidBase {
   hydrogenIonMolPerL: number;
   hydroxideIonMolPerL: number;
   acidity: SolutionAcidity;
-  /** 主要离子（按浓度从大到小，含 H⁺ 与 OH⁻）。 */
+  /** 主要离子（按浓度从大到小，含 H⁺、OH⁻ 与配离子）。 */
   ions: SolutionIon[];
   /** 容器中各难溶固体的溶解平衡状态（没有固相时为空）。 */
   solids: SolidDissolutionState[];
+  /** 配位平衡：游离配体分子（如 NH₃）浓度；没有配体时为空。 */
+  ligands: SolutionLigand[];
+  /** 配位平衡：主要配离子（按浓度从大到小，同时已计入 ions）。 */
+  complexIons: SolutionIon[];
 }
 
 export function describeAcidity(acidity: SolutionAcidity): string {
@@ -74,23 +90,35 @@ interface SolutionTotals {
   systems: ReadonlyMap<string, number>;
   spectators: ReadonlyMap<string, number>;
   solidStates: SolidDissolutionState[];
+  distributions: ReadonlyMap<string, MetalDistribution>;
+  ligands: readonly LigandEquilibriumState[];
 }
 
 function netCharge(totals: SolutionTotals, hydrogenIon: number): number {
   let total = hydrogenIon - WATER_ION_PRODUCT / hydrogenIon;
   for (const [systemId, concentration] of totals.systems) {
-    const definition: IonSystemDef | undefined = ION_SYSTEMS[systemId];
+    const distribution = totals.distributions.get(centerKey(systemCenter(systemId)));
+    if (distribution) {
+      total += distribution.chargeMolPerL;
+      continue;
+    }
+    const definition = ION_SYSTEMS[systemId];
     if (definition) total += concentration * averageCharge(definition, hydrogenIon);
   }
   for (const [ionId, concentration] of totals.spectators) {
+    const distribution = totals.distributions.get(centerKey(spectatorCenter(ionId)));
+    if (distribution) {
+      total += distribution.chargeMolPerL;
+      continue;
+    }
     total += (SPECTATOR_IONS[ionId]?.charge ?? 0) * concentration;
   }
   return total;
 }
 
 /**
- * 由容器中已溶解物质的量、液相体积与存在的难溶固体，求溶液酸碱状态。
- * 不是水溶液（没有水或没有液相体积）时返回 undefined。
+ * 由容器中已溶解物质的量、液相体积与存在的难溶固体，求溶液酸碱状态、
+ * 离子组成与配位平衡。不是水溶液（没有水或没有液相体积）时返回 undefined。
  */
 export function computeSolutionAcidBase(
   amounts: Readonly<Record<string, number>>,
@@ -116,11 +144,7 @@ export function computeSolutionAcidBase(
     }
   }
 
-  const usesSolids = solids.some((solid) => solid.moles > 0 && hasDissolutionModel(solid.substanceId));
   const totalsAt = (hydrogenIon: number): SolutionTotals => {
-    if (!usesSolids) {
-      return { systems: systemTotals, spectators: spectatorTotals, solidStates: [] };
-    }
     const result = solveSolubilityEquilibrium({
       hydrogenIon,
       systemTotals,
@@ -132,6 +156,8 @@ export function computeSolutionAcidBase(
       systems: result.systemTotals,
       spectators: result.spectatorTotals,
       solidStates: result.solids,
+      distributions: result.metalDistributions,
+      ligands: result.ligands,
     };
   };
 
@@ -141,6 +167,7 @@ export function computeSolutionAcidBase(
     const logMid = (logLow + logHigh) / 2;
     if (netCharge(totalsAt(Math.exp(logMid)), Math.exp(logMid)) > 0) logHigh = logMid;
     else logLow = logMid;
+    if (logHigh - logLow < LOG_BISECTION_TOLERANCE) break;
   }
   const hydrogenIon = Math.exp((logLow + logHigh) / 2);
   const hydroxideIon = WATER_ION_PRODUCT / hydrogenIon;
@@ -150,15 +177,46 @@ export function computeSolutionAcidBase(
     Math.abs(pH - 7) <= PH_NEUTRAL_TOLERANCE ? 'neutral' : pH < 7 ? 'acidic' : 'basic';
 
   const ions: SolutionIon[] = [];
+  const complexIons: SolutionIon[] = [];
+  const pushIon = (ion: SolutionIon): void => {
+    ions.push(ion);
+  };
+  const pushComplex = (complex: MetalDistribution['complexes'][number]): void => {
+    if (complex.concentrationMolPerL < ION_REPORT_MIN_CONCENTRATION_MOL_PER_L) return;
+    const ion: SolutionIon = {
+      id: complex.definition.id,
+      label: complex.definition.label,
+      charge: complex.definition.charge,
+      concentrationMolPerL: complex.concentrationMolPerL,
+    };
+    ions.push(ion);
+    complexIons.push(ion);
+  };
   for (const [systemId, concentration] of totals.systems) {
     const definition = ION_SYSTEMS[systemId];
     if (!definition || !(concentration > 0)) continue;
+    const distribution = totals.distributions.get(centerKey(systemCenter(systemId)));
+    if (distribution) {
+      definition.forms.forEach((form, index) => {
+        if (form.charge === 0) return;
+        const formConcentration = distribution.uncomplexedFormMolPerL[index] ?? 0;
+        if (formConcentration < ION_REPORT_MIN_CONCENTRATION_MOL_PER_L) return;
+        pushIon({
+          id: `${systemId}:${index}`,
+          label: form.label,
+          charge: form.charge,
+          concentrationMolPerL: formConcentration,
+        });
+      });
+      for (const complex of distribution.complexes) pushComplex(complex);
+      continue;
+    }
     const fractions = formFractions(definition, hydrogenIon);
     definition.forms.forEach((form, index) => {
       if (form.charge === 0) return;
       const formConcentration = concentration * (fractions[index] as number);
       if (formConcentration < ION_REPORT_MIN_CONCENTRATION_MOL_PER_L) return;
-      ions.push({
+      pushIon({
         id: `${systemId}:${index}`,
         label: form.label,
         charge: form.charge,
@@ -168,8 +226,23 @@ export function computeSolutionAcidBase(
   }
   for (const [ionId, concentration] of totals.spectators) {
     const definition = SPECTATOR_IONS[ionId];
-    if (!definition || concentration < ION_REPORT_MIN_CONCENTRATION_MOL_PER_L) continue;
-    ions.push({
+    if (!definition) continue;
+    const distribution = totals.distributions.get(centerKey(spectatorCenter(ionId)));
+    if (distribution) {
+      const freeIon = distribution.uncomplexedFormMolPerL[0] ?? 0;
+      if (freeIon >= ION_REPORT_MIN_CONCENTRATION_MOL_PER_L) {
+        pushIon({
+          id: ionId,
+          label: definition.label,
+          charge: definition.charge,
+          concentrationMolPerL: freeIon,
+        });
+      }
+      for (const complex of distribution.complexes) pushComplex(complex);
+      continue;
+    }
+    if (concentration < ION_REPORT_MIN_CONCENTRATION_MOL_PER_L) continue;
+    pushIon({
       id: ionId,
       label: definition.label,
       charge: definition.charge,
@@ -185,7 +258,28 @@ export function computeSolutionAcidBase(
     ions.push({ id: 'h+', label: 'H⁺', charge: 1, concentrationMolPerL: hydrogenIon });
     ions.push({ id: 'oh-', label: 'OH⁻', charge: -1, concentrationMolPerL: hydroxideIon });
   }
-  ions.sort((a, b) => b.concentrationMolPerL - a.concentrationMolPerL);
+  ions.sort((a, b) => {
+    const diff = b.concentrationMolPerL - a.concentrationMolPerL;
+    // 浓度在数值精度内相等时（如中性水中 H⁺ 与 OH⁻）固定把 H⁺ 排在前面，保证输出顺序稳定
+    if (Math.abs(diff) <= 1e-9 * Math.max(a.concentrationMolPerL, b.concentrationMolPerL)) {
+      if (a.id === 'h+' && b.id === 'oh-') return -1;
+      if (a.id === 'oh-' && b.id === 'h+') return 1;
+      return 0;
+    }
+    return diff;
+  });
+  complexIons.sort((a, b) => b.concentrationMolPerL - a.concentrationMolPerL);
+
+  const ligands: SolutionLigand[] = [];
+  for (const ligand of totals.ligands) {
+    if (!(ligand.freeMoleculeMolPerL > 0)) continue;
+    ligands.push({
+      id: ligand.ligandId,
+      label: ligand.label,
+      concentrationMolPerL: ligand.freeMoleculeMolPerL,
+    });
+  }
+  ligands.sort((a, b) => b.concentrationMolPerL - a.concentrationMolPerL);
 
   return {
     pH,
@@ -194,5 +288,7 @@ export function computeSolutionAcidBase(
     acidity,
     ions: ions.slice(0, ION_REPORT_MAX_COUNT),
     solids: totals.solidStates,
+    ligands,
+    complexIons: complexIons.slice(0, ION_REPORT_MAX_COUNT),
   };
 }

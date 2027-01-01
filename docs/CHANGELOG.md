@@ -6,6 +6,15 @@
 
 ### 变更
 
+- 氨配离子的溶解平衡（T70）：
+  - 新增 `src/data/complexes.ts`：配体 NH₃（氨体系中性的 NH₃ 形态）与三种氨配离子——Ag(NH₃)₂⁺（β = 1.1×10⁷，中心 Ag⁺）、Cu(NH₃)₄²⁺（β = 2.1×10¹³，中心 Cu²⁺）、Zn(NH₃)₄²⁺（β = 2.9×10⁹，中心 Zn²⁺）；中间配位数并入总累积常数 β_n，配体为中性分子故配离子电荷与中心离子相同。
+  - 新增 `src/chem/complexation.ts`：`metalDistribution(center, T, [H⁺], [L])` 按 `T_u = T/D`、`D = 1 + f₀·Σβ_n[L]^n`、`[ML_n] = β_n·f₀·T_u·[L]^n` 给出未配位各水解形态、游离金属离子、配离子浓度与电荷贡献；未登记配离子的中心退化为普通 [H⁺] 分布。
+  - `src/chem/solubility.ts`：Ksp 方程中的游离离子浓度改用配位分布；在给定 [H⁺] 下对活跃配体的游离总量做对数对分求物料衡算 `T_L = F + Σn·[ML_n]`（上界配合量可忽略时直接取 F = T_L），每个试值内层解一次固相溶解，多配体坐标迭代；配体体系在结果中只保留游离部分（电荷守恒、NH₄⁺/NH₃ 分布与离子列表均用游离氨），结果新增 `ligands` 与 `metalDistributions`。
+  - `src/chem/acid-base.ts`：每次联立求解溶解 / 配位平衡（无固相无配体走快速路径，结果与 T67 一致）；金属中心的电荷与离子列表按配位分布给出；`SolutionAcidBase` 新增 `complexIons` 与 `ligands`；外层 [H⁺] 二分增加收敛早停（log 区间 < 1e-10）；离子浓度在数值精度内相等时固定 H⁺ 排在 OH⁻ 前（中性水输出顺序稳定）。
+  - 教学面板（`src/modules/inorganic/extension.ts`）：新增「配位平衡（25 ℃）」区块（`data-teaching="complexation"`），列出游离配体（`data-teaching="ligand"`）与配离子（`data-teaching="complex-ion"`，带 `data-complex` 与电荷），并说明配位使难溶电解质溶解平衡移动（AgCl 溶于氨水，AgBr / AgI 依次更难溶）。
+  - 结果：AgCl 在 0.1 / 2 mol/L 氨水中溶解 4.03×10⁻³ / 0.0815 mol/L（固相限量 0.005 mol 时全溶不饱和），2 mol/L 氨水中 AgCl（0.0815）> AgBr（4.65×10⁻³）> AgI（6.0×10⁻⁵）；配体限量（0.004 mol/L NH₃）时 AgCl 仅溶 1.54×10⁻⁴ mol/L，NH₃/NH₄Cl 缓冲 + Cl⁻ 同离子时 1.96×10⁻⁴ mol/L；Cu(OH)₂ 在 1 / 10 mol/L 氨水中溶解 4.19×10⁻³ / 0.099 mol/L（主要 Cu(NH₃)₄²⁺，pH 12.0 / 13.3）；Zn(OH)₂ 在 1 mol/L 氨水中 Zn(NH₃)₄²⁺ 1.96×10⁻³ mol/L 为主并保留约 4×10⁻⁵ mol/L 锌酸根；无固相 AgNO₃ / CuSO₄ / Zn(NO₃)₂ 与 1 mol/L 氨水生成配离子并消耗游离配体（Ag(NH₃)₂⁺、Cu(NH₃)₄²⁺ 均 0.1 mol/L），CuSO₄ 溶液由 pH 5.02 变为 11.51；不含氨体系结果不变。
+  - 测试：`tests/chem/solubility.test.ts` 新增 19 条（共 56 条：配位数据自洽、配位分布质量 / 电荷守恒、AgCl 氨溶与 β / Ksp / 配体衡算、选择性、固相限量、配体限量、同离子与缓冲、Cu(OH)₂ / Zn(OH)₂ 氨溶、无氨对照、无固相银氨 / 铜氨 / 锌氨、仅氨水、教学面板）；全量 605 条 / 52 个文件通过，`npx tsc --noEmit`、`npm run build` 通过；无头 Edge 端到端 `zplab-e2e-t70.mjs` 5/5 通过。
+  - 边界：只计 NH₃ 一种配体与整比配离子，不含卤配离子 / 混合配体配合物；配位不改写容器内容物，反应发现与配平不读取配位 / 溶解平衡模块；不含气相逸出与氧化态建模；β / pKa / Ksp 固定 25 ℃。
 - 两性氢氧化物在强碱中的溶解（T69）：
   - `src/data/ions.ts`：`aluminum` 体系补全为 5 形态 Al³⁺ / Al(OH)²⁺ / Al(OH)₂⁺ / Al(OH)₃(aq) / Al(OH)₄⁻（pKa 5.0 / 5.1 / 6.7 / 6.7），`zinc2` 体系补全为 5 形态 Zn²⁺ / Zn(OH)⁺ / Zn(OH)₂(aq) / Zn(OH)₃⁻ / Zn(OH)₄²⁻（pKa 9.0 / 7.9 / 11.5 / 11.1），首级 pKa 与 T67 一致；β₄ 与物质库 Ksp 联立给出 Al(OH)₃(s)+OH⁻ ⇌ Al(OH)₄⁻ 的 K ≈ 0.41、Zn(OH)₂(s)+2OH⁻ ⇌ Zn(OH)₄²⁻ 的 K ≈ 0.95（教学量级，注释已写明）。
   - 求解器零改动：`src/chem/solubility.ts` 与 `src/chem/acid-base.ts` 按游离形态分布分数与 Ksp 联立、以体系平均电荷（可为负）计入电荷守恒，高 pH 下自动得到两性溶解；仅更新两文件的建模范围注释与教学面板「沉淀溶解平衡」区块说明（补充 Al(OH)₄⁻、Zn(OH)₄²⁻ 等羟基配离子）。
