@@ -1,0 +1,23 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="-0.9 -7 1.8 14">
+  <!-- 试管夹：木制长柄，顶端张开的夹口，中部金属弹簧销。 -->
+  <g id="base">
+    <path d="M -0.22 -3.4 L -0.62 -6.9 L -0.5 -7 L 0.5 -7 L 0.62 -6.9 L 0.22 -3.4 Z"
+      fill="var(--wood-light, #e2bd8a)"/>
+    <path d="M -0.2 -3.6 L -0.2 6.9 C -0.2 7 0.2 7 0.2 6.9 L 0.2 -3.6 Z"
+      fill="var(--wood-dark, #a97b48)"/>
+  </g>
+  <g id="overlay" fill="none" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M -0.22 -3.4 L -0.62 -6.9 L -0.5 -7 L 0.5 -7 L 0.62 -6.9 L 0.22 -3.4 Z"
+      stroke="var(--wood-stroke, #6f5231)" stroke-width="0.1"/>
+    <path d="M -0.2 -3.6 L -0.2 6.9 C -0.2 7 0.2 7 0.2 6.9 L 0.2 -3.6 Z"
+      stroke="var(--wood-stroke, #6f5231)" stroke-width="0.1"/>
+    <path d="M -0.05 -6.6 L -0.05 -3.6"
+      stroke="rgba(255, 255, 255, 0.4)" stroke-width="0.07"/>
+    <circle cx="0" cy="-2.9" r="0.14" fill="var(--metal-dark, #7d8ea0)"
+      stroke="var(--metal-stroke, #46576a)" stroke-width="0.05"/>
+    <path d="M -0.2 1.6 L 0.2 1.6" stroke="var(--metal-dark, #7d8ea0)" stroke-width="0.1"/>
+    <circle cx="0" cy="5.4" r="0.5" stroke="var(--metal-dark, #7d8ea0)" stroke-width="0.11"/>
+    <path d="M -0.7 -6.55 L -0.52 -5.4" stroke="var(--metal-light, #d7e0e9)" stroke-width="0.16"/>
+    <path d="M 0.7 -6.55 L 0.52 -5.4" stroke="var(--metal-light, #d7e0e9)" stroke-width="0.16"/>
+  </g>
+</svg>

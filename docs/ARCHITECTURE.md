@@ -134,7 +134,7 @@ interface ContainerState {
 
 ## 7.1 素材资源
 
-- 静态图形一律以独立 SVG 文件存放在仓库根目录 `assets/`，按用途与板块分目录：界面图标 `assets/ui/`，站点图标 `assets/brand/favicon.svg`，物品造型 `assets/shapes/chemistry/`（器皿）、`assets/shapes/mechanics/`（力学器材）、`assets/shapes/electricity/`（电路元件与动态部件）；业务代码只导入引用，不直接拼路径或内联 SVG，也不使用 `public/` 原样复制目录（`vite.config.ts` 设 `publicDir: false`）。
+- 静态图形一律以独立 SVG 文件存放在仓库根目录 `assets/`，按用途与板块分目录：界面图标 `assets/ui/`，站点图标 `assets/brand/favicon.svg`，物品造型 `assets/shapes/chemistry/`（器皿与实验道具）、`assets/shapes/mechanics/`（力学器材）、`assets/shapes/electricity/`（电路元件与动态部件）；业务代码只导入引用，不直接拼路径或内联 SVG，也不使用 `public/` 原样复制目录（`vite.config.ts` 设 `publicDir: false`）。
 - 器皿 SVG 的 `viewBox` 与物品包围盒一致（cm），内部分 `base` / `overlay` 两层并在 `<defs>` 中声明内腔 `#cavity`；加载器按主题替换配色变量后预解码为图像缓存，渲染层只叠合图层并绘制动态液体。
 - 新增物品造型只需在 `assets/shapes/<板块>/` 添加与 `ItemShape` 同名的 SVG 文件（`shape-assets.ts` 对三个板块目录做 `import.meta.glob` 预加载；如开关闭合态 `switch-closed.svg` 由后续渲染按状态选用）；独立于物品形状的叠加素材按名取用，如导线两端按路径切线方向旋转绘制的接线夹 `wire-clip.svg`、滑动变阻器滑片 `rheostat-slider.svg`、电阻箱旋钮 `resistance-dial.svg` 与电动机转子 `motor-rotor.svg`；图标与物品素材均为自绘，来源登记在 `docs/CREDITS.md`。
 

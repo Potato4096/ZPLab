@@ -6,6 +6,10 @@
 
 ### 变更
 
+- 补齐常用实验道具（T73）：
+  - `src/data/items.ts`：新增 9 件常用化学实验道具——实验工具试管夹（1.8 × 14 cm）、镊子（1.4 × 10 cm）、燃烧匙（2 × 17 cm）；新增 `support`（支撑器材）类别并加入铁架台（13 × 27 cm，含底座 / 立杆 / 铁圈 / 夹持臂）、三脚架（12 × 11 cm）、石棉网（12.5 × 12.5 cm）；测量工具温度计（1.1 × 16 cm，−20–110 ℃）、pH 试纸（2.8 × 7 cm，pH 1–14）与托盘天平（15 × 12 cm，0–200 g）各带规格 `meta`；`PALETTE_ORDER` 追加 9 项，道具栏共 31 项。
+  - 素材：`assets/shapes/chemistry/` 新增同名分层 SVG（`#base` / `#overlay` + `var(--…)` 主题配色，pH 试纸为固定纸色不随主题换色），viewBox 尺寸与 `widthCm` / `heightCm` 一致；新道具为普通可拖拽物品（plain 状态），不参与倾倒 / 电路 / 反应。
+  - 测试：新增 `tests/chem/tools.test.ts` 4 条（顺序与定义一一对应、类别归属、素材分层与尺寸一致、测量类规格文字）；全量 627 条 / 54 文件通过，`npx tsc --noEmit`、`npm run build` 通过；无头 Edge 端到端 5/5（道具栏 31 项、点击添加铁架台 / 托盘天平 / 温度计 / 石棉网且属性栏类别与规格正确、刷新后保留在自动存档、无脚本异常）。
 - 卤配离子（Cl⁻ / Br⁻ / I⁻）的配位溶解（T72）：
   - `src/data/complexes.ts`：`LigandDef` 的配体来源改为 `LigandSource` 可辨识联合——`system`（质子化体系中的中性形态，如 NH₃）或 `spectator`（强电解质离子，如 Cl⁻、Br⁻、I⁻）；新增 3 种卤配体与 4 种二配位卤配离子：AgCl₂⁻（β₂ = 1.1×10⁵）、AgBr₂⁻（2.1×10⁷）、AgI₂⁻（5.5×10¹¹）、CuCl₂⁻（3.0×10⁵），电荷 = 中心起始形态电荷 + 2 × 配体电荷（均为 −1）。
   - `src/chem/complexation.ts`：`ligandFreeFraction` 对强电解质配体返回 1（全部以游离离子存在）；`metalDistribution` 的 `D = 1 + f₀·Σβ_n[L]^n` 与电荷贡献对阴离子配体直接适用，无需改动。

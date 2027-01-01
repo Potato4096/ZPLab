@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="-1 -8.5 2 17">
+  <!-- 燃烧匙：细长金属柄，末端小勺，用于盛放可燃物做燃烧实验。 -->
+  <g id="base">
+    <rect x="-0.09" y="-8.3" width="0.18" height="12.4" rx="0.09" fill="var(--metal-light, #d7e0e9)"/>
+    <path d="M -0.62 4.1 C -0.62 4.05 0.62 4.05 0.62 4.1 C 0.68 5.2 0.42 6.4 0 6.5 C -0.42 6.4 -0.68 5.2 -0.62 4.1 Z"
+      fill="var(--metal-dark, #7d8ea0)"/>
+  </g>
+  <g id="overlay" fill="none" stroke-linecap="round" stroke-linejoin="round">
+    <rect x="-0.09" y="-8.3" width="0.18" height="12.4" rx="0.09" stroke="var(--metal-stroke, #46576a)" stroke-width="0.06"/>
+    <circle cx="0" cy="-7.9" r="0.22" stroke="var(--metal-dark, #7d8ea0)" stroke-width="0.09"/>
+    <path d="M -0.62 4.1 C -0.62 4.05 0.62 4.05 0.62 4.1 C 0.68 5.2 0.42 6.4 0 6.5 C -0.42 6.4 -0.68 5.2 -0.62 4.1 Z"
+      stroke="var(--metal-stroke, #46576a)" stroke-width="0.08"/>
+    <path d="M -0.42 4.6 C -0.4 5.3 -0.25 6 0 6.15" stroke="rgba(255, 255, 255, 0.45)" stroke-width="0.07"/>
+    <path d="M -0.03 -7.9 L -0.03 -3.4" stroke="rgba(255, 255, 255, 0.45)" stroke-width="0.05"/>
+  </g>
+</svg>

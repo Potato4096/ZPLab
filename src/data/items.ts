@@ -24,6 +24,7 @@ export type ItemCategory =
   | 'tool'
   | 'mechanics'
   | 'measure'
+  | 'support'
   | 'circuit'
   | 'reagent';
 
@@ -194,6 +195,99 @@ const BASE_ITEM_DEFS: Readonly<Record<string, ItemDef>> = {
     widthCm: 2,
     heightCm: 13,
   },
+  'test-tube-clamp': {
+    id: 'test-tube-clamp',
+    name: '试管夹',
+    category: 'tool',
+    categoryLabel: '实验工具',
+    description: '木制试管夹，夹持试管后从管口向上套入进行加热，避免烫手。',
+    shape: 'test-tube-clamp',
+    widthCm: 1.8,
+    heightCm: 14,
+  },
+  tweezers: {
+    id: 'tweezers',
+    name: '镊子',
+    category: 'tool',
+    categoryLabel: '实验工具',
+    description: '不锈钢镊子，用于夹取块状固体、称量纸上的药品等。',
+    shape: 'tweezers',
+    widthCm: 1.4,
+    heightCm: 10,
+  },
+  'combustion-spoon': {
+    id: 'combustion-spoon',
+    name: '燃烧匙',
+    category: 'tool',
+    categoryLabel: '实验工具',
+    description: '长柄燃烧匙，盛放硫、木炭等可燃物后伸入集气瓶进行燃烧实验。',
+    shape: 'combustion-spoon',
+    widthCm: 2,
+    heightCm: 17,
+  },
+  'iron-stand': {
+    id: 'iron-stand',
+    name: '铁架台',
+    category: 'support',
+    categoryLabel: '支撑器材',
+    description: '带铁圈与夹持臂的铁架台，用于固定与支撑烧瓶、试管等反应容器。',
+    shape: 'iron-stand',
+    widthCm: 13,
+    heightCm: 27,
+  },
+  tripod: {
+    id: 'tripod',
+    name: '三脚架',
+    category: 'support',
+    categoryLabel: '支撑器材',
+    description: '金属三脚架，上面垫石棉网后可对烧杯等容器加热。',
+    shape: 'tripod',
+    widthCm: 12,
+    heightCm: 11,
+  },
+  'wire-gauze': {
+    id: 'wire-gauze',
+    name: '石棉网',
+    category: 'support',
+    categoryLabel: '支撑器材',
+    description: '带石棉圆芯的铁丝网，架在三脚架上使容器受热均匀、不致炸裂。',
+    shape: 'wire-gauze',
+    widthCm: 12.5,
+    heightCm: 12.5,
+  },
+  thermometer: {
+    id: 'thermometer',
+    name: '温度计',
+    category: 'measure',
+    categoryLabel: '测量工具',
+    description: '红液玻璃温度计，量程约 -20–110 ℃，用于测量液体或环境温度。',
+    shape: 'thermometer',
+    widthCm: 1.1,
+    heightCm: 16,
+    meta: '量程 -20–110 ℃',
+  },
+  'ph-paper': {
+    id: 'ph-paper',
+    name: 'pH 试纸',
+    category: 'measure',
+    categoryLabel: '测量工具',
+    description: '广泛 pH 试纸，蘸取待测液后与标准比色卡对照读出酸碱度。',
+    shape: 'ph-paper',
+    widthCm: 2.8,
+    heightCm: 7,
+    meta: 'pH 1–14',
+  },
+  balance: {
+    id: 'balance',
+    name: '托盘天平',
+    category: 'measure',
+    categoryLabel: '测量工具',
+    description: '托盘天平，用于称量药品与器材的质量，使用前先调零。',
+    shape: 'balance',
+    widthCm: 15,
+    heightCm: 12,
+    meta: '称量 0–200 g',
+  },
 };
 
 /** 试剂瓶规格：统一的 100 mL 试剂瓶，初始装有 80 mL 溶液。 */
@@ -318,6 +412,15 @@ export const PALETTE_ORDER: readonly string[] = [
   'dropper',
   'funnel',
   'spatula',
+  'test-tube-clamp',
+  'tweezers',
+  'combustion-spoon',
+  'iron-stand',
+  'tripod',
+  'wire-gauze',
+  'thermometer',
+  'ph-paper',
+  'balance',
 ];
 
 export function getItemDef(defId: string): ItemDef | undefined {

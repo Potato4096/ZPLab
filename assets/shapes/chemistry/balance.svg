@@ -1,0 +1,28 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="-7.5 -6 15 12">
+  <!-- 托盘天平：底座、立柱与横梁，两枚吊盘，指针与平衡螺母。 -->
+  <g id="base">
+    <path d="M -4.6 3.2 L 4.6 3.2 L 5.4 5.5 L -5.4 5.5 Z" fill="var(--metal-dark, #7d8ea0)"/>
+    <rect x="-0.32" y="-2.9" width="0.64" height="6.2" rx="0.14" fill="var(--metal-light, #d7e0e9)"/>
+    <rect x="-6.3" y="-3.1" width="12.6" height="0.42" rx="0.14" fill="var(--metal-light, #d7e0e9)"/>
+    <path d="M -6.3 -2.7 L -5.5 0.4" stroke="var(--metal-dark, #7d8ea0)" stroke-width="0.12"/>
+    <path d="M 6.3 -2.7 L 5.5 0.4" stroke="var(--metal-dark, #7d8ea0)" stroke-width="0.12"/>
+    <ellipse cx="-5.4" cy="0.9" rx="1.9" ry="0.5" fill="var(--metal-light, #d7e0e9)"/>
+    <ellipse cx="5.4" cy="0.9" rx="1.9" ry="0.5" fill="var(--metal-light, #d7e0e9)"/>
+    <path d="M -0.32 -4.6 L 0.32 -4.6 L 0 -3.1 Z" fill="var(--metal-light, #d7e0e9)"/>
+    <circle cx="0" cy="-5.1" r="0.28" fill="var(--metal-dark, #7d8ea0)"/>
+    <circle cx="-6" cy="-2.89" r="0.26" fill="none" stroke="var(--metal-dark, #7d8ea0)" stroke-width="0.14"/>
+    <circle cx="6" cy="-2.89" r="0.26" fill="none" stroke="var(--metal-dark, #7d8ea0)" stroke-width="0.14"/>
+  </g>
+  <g id="overlay" fill="none" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M -4.6 3.2 L 4.6 3.2 L 5.4 5.5 L -5.4 5.5 Z" stroke="var(--metal-stroke, #46576a)" stroke-width="0.12"/>
+    <rect x="-0.32" y="-2.9" width="0.64" height="6.2" rx="0.14" stroke="var(--metal-stroke, #46576a)" stroke-width="0.09"/>
+    <rect x="-6.3" y="-3.1" width="12.6" height="0.42" rx="0.14" stroke="var(--metal-stroke, #46576a)" stroke-width="0.09"/>
+    <ellipse cx="-5.4" cy="0.9" rx="1.9" ry="0.5" stroke="var(--metal-stroke, #46576a)" stroke-width="0.09"/>
+    <ellipse cx="5.4" cy="0.9" rx="1.9" ry="0.5" stroke="var(--metal-stroke, #46576a)" stroke-width="0.09"/>
+    <path d="M -0.32 -4.6 L 0.32 -4.6 L 0 -3.1 Z" stroke="var(--metal-stroke, #46576a)" stroke-width="0.07"/>
+    <path d="M 0 -5.38 L 0 -3.1" stroke="var(--metal-stroke, #46576a)" stroke-width="0.1"/>
+    <path d="M -0.14 -3 L -0.14 3" stroke="rgba(255, 255, 255, 0.5)" stroke-width="0.07"/>
+    <path d="M -6.1 -2.9 L -4.9 -2.9" stroke="rgba(255, 255, 255, 0.4)" stroke-width="0.08"/>
+    <path d="M -6.3 -3.1 L 6.3 -3.1" stroke="rgba(255, 255, 255, 0.35)" stroke-width="0.07"/>
+  </g>
+</svg>

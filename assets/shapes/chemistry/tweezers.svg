@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="-0.7 -5 1.4 10">
+  <!-- 镊子：顶端连体的两条金属臂，向下收细成尖。 -->
+  <g id="base">
+    <path d="M -0.5 -4.9 C -0.5 -5.05 0.5 -5.05 0.5 -4.9 L 0.14 4.4 L 0.06 4.9 L -0.06 4.9 L -0.14 4.4 Z"
+      fill="var(--metal-light, #d7e0e9)"/>
+  </g>
+  <g id="overlay" fill="none" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M -0.5 -4.9 C -0.5 -5.05 0.5 -5.05 0.5 -4.9 L 0.14 4.4 L 0.06 4.9 L -0.06 4.9 L -0.14 4.4 Z"
+      stroke="var(--metal-stroke, #46576a)" stroke-width="0.08"/>
+    <path d="M -0.22 -4.4 L -0.14 3.6" stroke="rgba(255, 255, 255, 0.55)" stroke-width="0.07"/>
+    <path d="M 0 2.6 L 0 4.4" stroke="var(--metal-dark, #7d8ea0)" stroke-width="0.06" opacity="0.7"/>
+  </g>
+</svg>

@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="-6 -5.5 12 11">
+  <!-- 三脚架：环形支架面与三条金属腿。 -->
+  <g id="base">
+    <ellipse cx="0" cy="-3.9" rx="4.5" ry="1.05" fill="var(--metal-light, #d7e0e9)"/>
+    <path d="M -4.1 -3.6 L -5.4 5.1" stroke="var(--metal-dark, #7d8ea0)" stroke-width="0.5"/>
+    <path d="M 4.1 -3.6 L 5.4 5.1" stroke="var(--metal-dark, #7d8ea0)" stroke-width="0.5"/>
+    <path d="M 0 -3 L 0 5.1" stroke="var(--metal-dark, #7d8ea0)" stroke-width="0.5" opacity="0.85"/>
+  </g>
+  <g id="overlay" fill="none" stroke-linecap="round">
+    <ellipse cx="0" cy="-3.9" rx="4.5" ry="1.05" stroke="var(--metal-stroke, #46576a)" stroke-width="0.12"/>
+    <ellipse cx="0" cy="-3.75" rx="4.5" ry="1" stroke="var(--metal-stroke, #46576a)" stroke-width="0.08"/>
+    <path d="M -4.3 -4.1 L -4.6 -3.5" stroke="var(--metal-stroke, #46576a)" stroke-width="0.4"/>
+    <path d="M 4.3 -4.1 L 4.6 -3.5" stroke="var(--metal-stroke, #46576a)" stroke-width="0.4"/>
+    <path d="M -4.06 -3.5 L -5.4 5.1" stroke="var(--metal-stroke, #46576a)" stroke-width="0.1"/>
+    <path d="M 4.06 -3.5 L 5.4 5.1" stroke="var(--metal-stroke, #46576a)" stroke-width="0.1"/>
+    <path d="M 0 -3 L 0 5.1" stroke="var(--metal-stroke, #46576a)" stroke-width="0.1" opacity="0.85"/>
+    <path d="M -3.4 -4.15 L -4.5 -3.3" stroke="rgba(255, 255, 255, 0.45)" stroke-width="0.1"/>
+  </g>
+</svg>
